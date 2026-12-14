@@ -1,0 +1,592 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<surge-skin name="Pazo" category="Pazo" author="Valongo Audio" authorURL="https://github.com/valongo-audio/pazo" version="2">
+  <globals>
+    <window-size x="1020" y="632"/>
+    <defaultimage directory="SVG/"/>
+    <image id="pazo_bg" resource="SVG/bg_pazo_modular.svg"/>
+    <background image="pazo_bg"/>
+
+    <!-- Bundled SIL OFL 1.1 Inter static fonts -->
+    <default-font family="Inter-Regular"/>
+    <font id="fonts.widgets.modbutton" family="Inter-SemiBold" size="9"/>
+    <font id="fonts.widgets.multiswitch" family="Inter-SemiBold" size="8"/>
+    <font id="fonts.system.display" family="Inter-Regular" size="9"/>
+
+    <!-- Pazo Architectural Slate & Semantic Palette -->
+    <color id="pazo_bg" value="#12151B"/>
+    <color id="pazo_card" value="#1A1F28"/>
+    <color id="pazo_recess" value="#0E1117"/>
+    <color id="pazo_utility" value="#141820"/>
+    <color id="pazo_border" value="#2A3242"/>
+    <color id="pazo_border_soft" value="#222936"/>
+    <color id="pazo_text" value="#E6ECF5"/>
+    <color id="pazo_text_muted" value="#8B95A8"/>
+    <color id="pazo_text_dim" value="#5A657A"/>
+    <color id="pazo_amber" value="#F2A93B"/>
+    <color id="pazo_amber_dim" value="#6B4C1D"/>
+    <color id="pazo_cyan" value="#38BDF8"/>
+    <color id="pazo_coral" value="#F06A52"/>
+    <color id="pazo_emerald" value="#34D399"/>
+    <color id="pazo_violet" value="#A78BFA"/>
+    <color id="pazo_violet_dim" value="#44376B"/>
+    <color id="pazo_ice" value="#60A5FA"/>
+    <color id="pazo_mod_pos" value="#4ADE80"/>
+    <color id="pazo_empty" value="#00000000"/>
+
+    <!-- Patch Browser -->
+    <color id="patchbrowser.background" value="pazo_recess"/>
+    <color id="patchbrowser.foreground" value="pazo_text"/>
+    <color id="patchbrowser.text" value="pazo_text"/>
+    <color id="patchbrowser.text.hover" value="pazo_amber"/>
+    <color id="patchbrowser.tooltip.border" value="pazo_border"/>
+    <color id="patchbrowser.tooltip.background" value="pazo_card"/>
+    <color id="patchbrowser.tooltip.text" value="pazo_text"/>
+    <color id="patchbrowser.typeahead.border" value="pazo_border"/>
+    <color id="patchbrowser.typeahead.background" value="pazo_card"/>
+    <color id="patchbrowser.typeahead.background.highlight" value="pazo_recess"/>
+    <color id="patchbrowser.typeahead.text" value="pazo_text"/>
+    <color id="patchbrowser.typeahead.text.highlight" value="pazo_amber"/>
+    <color id="patchbrowser.typeahead.subtext" value="pazo_text_muted"/>
+    <color id="patchbrowser.typeahead.subtext.highlight" value="pazo_text_muted"/>
+    <color id="patchbrowser.typeahead.separator" value="pazo_border"/>
+
+    <!-- Oscillator Display (Cyan) -->
+    <color id="osc.display.background" value="pazo_recess"/>
+    <color id="osc.line.bounds" value="pazo_border_soft"/>
+    <color id="osc.line.center" value="pazo_border"/>
+    <color id="osc.waveform" value="pazo_cyan"/>
+    <color id="osc.waveform.animated" value="#7DD3FC"/>
+    <color id="osc.waveform.dots" value="pazo_border"/>
+    <color id="osc.waveform.gradient.start" value="#38BDF848"/>
+    <color id="osc.waveform.gradient.end" value="#38BDF805"/>
+    <color id="osc.waveform3d.current" value="pazo_cyan"/>
+    <color id="osc.waveform3d.fill.gradient.start" value="#38BDF840"/>
+    <color id="osc.waveform3d.fill.gradient.end" value="#38BDF806"/>
+    <color id="osc.type.text" value="pazo_text"/>
+    <color id="osc.type.text.hover" value="#FFFFFF"/>
+    <color id="osc.wavename.background" value="pazo_card"/>
+    <color id="osc.wavename.frame" value="pazo_border"/>
+    <color id="osc.wavename.frame.hover" value="pazo_cyan"/>
+    <color id="osc.wavename.text" value="pazo_text"/>
+    <color id="osc.wavename.text.hover" value="#FFFFFF"/>
+
+    <!-- Sliders & Menus -->
+    <color id="slider.light.label" value="pazo_text_muted"/>
+    <color id="slider.dark.label" value="pazo_text_muted"/>
+    <color id="slider.modulation.positive" value="pazo_mod_pos"/>
+    <color id="slider.modulation.negative" value="#94A3B8"/>
+    <color id="menu.name" value="pazo_text_muted"/>
+    <color id="menu.name.hover" value="pazo_text"/>
+    <color id="menu.name.deactivated" value="pazo_text_dim"/>
+    <color id="menu.value" value="pazo_text"/>
+    <color id="menu.value.hover" value="#FFFFFF"/>
+    <color id="menu.value.deactivated" value="pazo_text_dim"/>
+    <color id="filtermenu.value" value="pazo_text"/>
+    <color id="filtermenu.value.hover" value="#FFFFFF"/>
+
+    <!-- Scene Numberfields -->
+    <color id="scene.split_poly.text" value="pazo_text"/>
+    <color id="scene.split_poly.text.hover" value="pazo_amber"/>
+    <color id="scene.pbrange.text" value="pazo_text"/>
+    <color id="scene.pbrange.text.hover" value="pazo_cyan"/>
+    <color id="scene.keytrackroot.text" value="pazo_text"/>
+    <color id="scene.keytrackroot.text.hover" value="pazo_coral"/>
+
+    <!-- Waveshaper Preview (Coral) -->
+    <color id="waveshaper.text" value="pazo_text_muted"/>
+    <color id="waveshaper.text.hover" value="pazo_text"/>
+    <color id="waveshaper.waveform" value="pazo_coral"/>
+    <color id="waveshaper.waveform.hover" value="#FFFFFF"/>
+    <color id="waveshaper.waveform.dots" value="pazo_border"/>
+    <color id="waveshaper.preview.background" value="pazo_recess"/>
+    <color id="waveshaper.preview.border" value="pazo_border"/>
+    <color id="waveshaper.preview.text" value="pazo_text"/>
+
+    <!-- Hero Macros & Modulation Grid (Amber Macros + Violet Active + Quiet Unused) -->
+    <color id="modbutton.macro.slider.background" value="pazo_recess"/>
+    <color id="modbutton.macro.slider.border" value="pazo_border_soft"/>
+    <color id="modbutton.macro.slider.fill" value="pazo_amber"/>
+    <color id="modbutton.macro.slider.currentvalue" value="#FFFFFF"/>
+
+    <color id="modbutton.unused.fill" value="#151923"/>
+    <color id="modbutton.unused.frame" value="#232A38"/>
+    <color id="modbutton.unused.frame.hover" value="pazo_amber"/>
+    <color id="modbutton.unused.text" value="pazo_text_dim"/>
+    <color id="modbutton.unused.text.hover" value="pazo_text"/>
+
+    <color id="modbutton.used.fill" value="#24211D"/>
+    <color id="modbutton.used.frame" value="pazo_amber"/>
+    <color id="modbutton.used.frame.hover" value="#FFFFFF"/>
+    <color id="modbutton.used.text" value="pazo_text"/>
+    <color id="modbutton.used.text.hover" value="#FFFFFF"/>
+    <color id="modbutton.used.text.usedmod.hover" value="pazo_amber"/>
+
+    <color id="modbutton.selected.fill" value="#252038"/>
+    <color id="modbutton.selected.frame" value="pazo_violet"/>
+    <color id="modbutton.selected.frame.hover" value="#FFFFFF"/>
+    <color id="modbutton.selected.text" value="#FFFFFF"/>
+    <color id="modbutton.selected.text.hover" value="#FFFFFF"/>
+    <color id="modbutton.selected.text.usedmod.hover" value="pazo_amber"/>
+
+    <color id="modbutton.selected.used.fill" value="#2B243E"/>
+    <color id="modbutton.selected.used.frame" value="pazo_amber"/>
+    <color id="modbutton.selected.used.frame.hover" value="#FFFFFF"/>
+    <color id="modbutton.selected.used.text" value="#FFFFFF"/>
+    <color id="modbutton.selected.used.text.hover" value="#FFFFFF"/>
+    <color id="modbutton.selected.used.text.usedmod.hover" value="pazo_amber"/>
+
+    <color id="modbutton.armed.fill" value="#163022"/>
+    <color id="modbutton.armed.frame" value="pazo_mod_pos"/>
+    <color id="modbutton.armed.frame.hover" value="#FFFFFF"/>
+    <color id="modbutton.armed.text" value="#FFFFFF"/>
+    <color id="modbutton.armed.text.hover" value="#FFFFFF"/>
+    <color id="modbutton.armed.text.usedmod.hover" value="pazo_mod_pos"/>
+
+    <!-- LFO & Step Sequencer (Violet) -->
+    <color id="lfo.title.text" value="pazo_violet"/>
+    <color id="lfo.waveform.background" value="pazo_recess"/>
+    <color id="lfo.waveform.dots" value="pazo_border_soft"/>
+    <color id="lfo.waveform.ruler.text" value="pazo_text_dim"/>
+    <color id="lfo.waveform.ruler.ticks" value="pazo_border"/>
+    <color id="lfo.waveform.ruler.ticks.small" value="#A78BFA55"/>
+    <color id="lfo.waveform.ruler.ticks.extended" value="pazo_border_soft"/>
+    <color id="lfo.waveform.bounds" value="pazo_border_soft"/>
+    <color id="lfo.waveform.center" value="pazo_border"/>
+    <color id="lfo.waveform.envelope" value="#A78BFA44"/>
+    <color id="lfo.waveform.wave" value="pazo_violet"/>
+    <color id="lfo.waveform.wave.deactivated" value="#A78BFA55"/>
+    <color id="lfo.waveform.wave.ghosted" value="#A78BFA55"/>
+    <color id="lfo.type.selected.background" value="pazo_violet"/>
+    <color id="lfo.type.selected.text" value="#0B0E14"/>
+    <color id="lfo.type.unselected.text" value="pazo_text_muted"/>
+
+    <color id="lfo.stepseq.background" value="pazo_recess"/>
+    <color id="lfo.stepseq.column.shadow" value="#080A0F"/>
+    <color id="lfo.stepseq.step.fill" value="pazo_violet"/>
+    <color id="lfo.stepseq.step.fill.disabled" value="pazo_border"/>
+    <color id="lfo.stepseq.step.fill.outside" value="pazo_border"/>
+    <color id="lfo.stepseq.loop.outside.step.primary" value="#141820"/>
+    <color id="lfo.stepseq.loop.outside.step.secondary" value="#181D27"/>
+    <color id="lfo.stepseq.loop.step.primary" value="pazo_recess"/>
+    <color id="lfo.stepseq.loop.step.secondary" value="#121620"/>
+    <color id="lfo.stepseq.loop.markers" value="pazo_amber"/>
+    <color id="lfo.stepseq.trigger.click" value="pazo_text"/>
+    <color id="lfo.stepseq.drag.line" value="pazo_text"/>
+    <color id="lfo.stepseq.envelope" value="#A78BFA44"/>
+    <color id="lfo.stepseq.wave" value="pazo_violet"/>
+    <color id="lfo.stepseq.button.background" value="pazo_card"/>
+    <color id="lfo.stepseq.button.border" value="pazo_border"/>
+    <color id="lfo.stepseq.button.hover" value="pazo_violet"/>
+    <color id="lfo.stepseq.button.arrow" value="pazo_text_muted"/>
+    <color id="lfo.stepseq.button.arrow.hover" value="#0B0E14"/>
+    <color id="lfo.stepseq.popup.background" value="pazo_card"/>
+    <color id="lfo.stepseq.popup.border" value="pazo_amber"/>
+    <color id="lfo.stepseq.popup.text" value="pazo_text"/>
+
+    <!-- FX Rack & Grid (Ice Blue) -->
+    <color id="effect.label.separator" value="pazo_border"/>
+    <color id="effect.label.text" value="pazo_ice"/>
+    <color id="effect.label.presetname" value="pazo_text_muted"/>
+    <color id="effect.menu.text" value="pazo_text"/>
+    <color id="effect.menu.text.hover" value="pazo_ice"/>
+    <color id="effect.grid.scene.background" value="pazo_empty"/>
+    <color id="effect.grid.scene.border" value="pazo_border"/>
+    <color id="effect.grid.scene.text" value="pazo_text_dim"/>
+    <color id="effect.grid.scene.background.hover" value="#60A5FA24"/>
+    <color id="effect.grid.scene.border.hover" value="pazo_ice"/>
+    <color id="effect.grid.scene.text.hover" value="pazo_text"/>
+    <color id="effect.grid.unselected.background" value="#161D2A"/>
+    <color id="effect.grid.unselected.border" value="pazo_border"/>
+    <color id="effect.grid.unselected.text" value="pazo_text_muted"/>
+    <color id="effect.grid.unselected.background.hover" value="#60A5FA24"/>
+    <color id="effect.grid.unselected.border.hover" value="pazo_ice"/>
+    <color id="effect.grid.unselected.text.hover" value="pazo_text"/>
+    <color id="effect.grid.selected.background" value="#1E304B"/>
+    <color id="effect.grid.selected.border" value="pazo_ice"/>
+    <color id="effect.grid.selected.text" value="#FFFFFF"/>
+    <color id="effect.grid.selected.background.hover" value="#263E62"/>
+    <color id="effect.grid.selected.border.hover" value="#FFFFFF"/>
+    <color id="effect.grid.selected.text.hover" value="#FFFFFF"/>
+    <color id="effect.grid.bypassed.background" value="pazo_recess"/>
+    <color id="effect.grid.bypassed.border" value="pazo_border_soft"/>
+    <color id="effect.grid.bypassed.text" value="pazo_text_dim"/>
+    <color id="effect.grid.bypassed.background.hover" value="#60A5FA1A"/>
+    <color id="effect.grid.bypassed.border.hover" value="pazo_text_dim"/>
+    <color id="effect.grid.bypassed.text.hover" value="pazo_text_muted"/>
+    <color id="effect.grid.bypassed.selected.background" value="#241D15"/>
+    <color id="effect.grid.bypassed.selected.border" value="pazo_amber_dim"/>
+    <color id="effect.grid.bypassed.selected.text" value="pazo_amber"/>
+    <color id="effect.grid.bypassed.selected.background.hover" value="#2E2419"/>
+    <color id="effect.grid.bypassed.selected.border.hover" value="pazo_amber"/>
+    <color id="effect.grid.bypassed.selected.text.hover" value="pazo_amber"/>
+
+    <!-- VU Meter -->
+    <color id="vumeter.background" value="pazo_recess"/>
+    <color id="vumeter.border" value="pazo_border"/>
+    <color id="vumeter.level.low" value="pazo_emerald"/>
+    <color id="vumeter.level.low.notch" value="pazo_recess"/>
+    <color id="vumeter.level.mid" value="pazo_amber"/>
+    <color id="vumeter.level.mid.notch" value="pazo_recess"/>
+    <color id="vumeter.level.high" value="pazo_coral"/>
+    <color id="vumeter.level.high.notch" value="pazo_recess"/>
+    <color id="vumeter.level.gr" value="pazo_amber"/>
+    <color id="vumeter.level.gr.notch" value="pazo_recess"/>
+
+    <!-- Overlays, Dialogs, MSEG, Formula, Modlist, VKB -->
+    <color id="overlay.background" value="#0B0E14CC"/>
+    <color id="modlist.border" value="pazo_border"/>
+    <color id="modlist.text" value="pazo_text"/>
+    <color id="modlist.text.dimmed" value="pazo_text_dim"/>
+    <color id="modlist.arrows" value="pazo_amber"/>
+
+    <color id="msegeditor.background" value="pazo_recess"/>
+    <color id="msegeditor.curve" value="pazo_violet"/>
+    <color id="msegeditor.curve.deformed" value="#A78BFA70"/>
+    <color id="msegeditor.curve.highlight" value="pazo_amber"/>
+    <color id="msegeditor.panel" value="pazo_card"/>
+    <color id="msegeditor.panel.text" value="pazo_text"/>
+    <color id="msegeditor.axis.line" value="pazo_border"/>
+    <color id="msegeditor.axis.text" value="pazo_text_muted"/>
+    <color id="msegeditor.axis.text.secondary" value="pazo_text_dim"/>
+    <color id="msegeditor.fill.gradient.start" value="#A78BFA60"/>
+    <color id="msegeditor.fill.gradient.end" value="#A78BFA08"/>
+    <color id="msegeditor.numberfield.text" value="pazo_text"/>
+    <color id="msegeditor.numberfield.text.hover" value="pazo_amber"/>
+    <color id="msegeditor.loop.marker" value="pazo_amber"/>
+    <color id="msegeditor.loop.region.axis" value="#FFFFFF28"/>
+    <color id="msegeditor.loop.region.border" value="#F2A93B90"/>
+    <color id="msegeditor.loop.region.fill" value="#F2A93B10"/>
+
+    <color id="formulaeditor.background" value="pazo_recess"/>
+    <color id="formulaeditor.text" value="pazo_text"/>
+    <color id="formulaeditor.highlight" value="pazo_card"/>
+    <color id="formulaeditor.linenumber.background" value="pazo_card"/>
+    <color id="formulaeditor.linenumber.text" value="pazo_text_dim"/>
+    <color id="formulaeditor.lua.bracket" value="pazo_text_muted"/>
+    <color id="formulaeditor.lua.comment" value="pazo_text_dim"/>
+    <color id="formulaeditor.lua.identifier" value="pazo_cyan"/>
+    <color id="formulaeditor.lua.interpunction" value="pazo_text_muted"/>
+    <color id="formulaeditor.lua.keyword" value="pazo_emerald"/>
+    <color id="formulaeditor.lua.number" value="pazo_violet"/>
+    <color id="formulaeditor.lua.string" value="pazo_amber"/>
+    <color id="formulaeditor.debugger.row.primary" value="pazo_card"/>
+    <color id="formulaeditor.debugger.row.secondary" value="pazo_utility"/>
+    <color id="formulaeditor.debugger.text" value="pazo_text_muted"/>
+    <color id="formulaeditor.debugger.text.subscriptions" value="pazo_text_dim"/>
+
+    <color id="dialog.background" value="pazo_card"/>
+    <color id="dialog.border" value="pazo_border"/>
+    <color id="dialog.titlebar.background" value="pazo_bg"/>
+    <color id="dialog.titlebar.text" value="pazo_text"/>
+    <color id="dialog.button.background" value="#1F2633"/>
+    <color id="dialog.button.border" value="pazo_border"/>
+    <color id="dialog.button.text" value="pazo_text"/>
+    <color id="dialog.button.hover.background" value="pazo_amber"/>
+    <color id="dialog.button.hover.border" value="pazo_amber"/>
+    <color id="dialog.button.hover.text" value="#0B0E14"/>
+    <color id="dialog.button.pressed.background" value="pazo_cyan"/>
+    <color id="dialog.button.pressed.border" value="pazo_cyan"/>
+    <color id="dialog.button.pressed.text" value="#0B0E14"/>
+    <color id="dialog.textfield.focus" value="pazo_amber"/>
+    <color id="dialog.textfield.border" value="pazo_border"/>
+    <color id="dialog.textfield.background" value="pazo_recess"/>
+    <color id="dialog.textfield.text" value="pazo_text"/>
+    <color id="dialog.label.text" value="pazo_text_muted"/>
+    <color id="dialog.checkbox.border" value="pazo_border"/>
+    <color id="dialog.checkbox.tick" value="pazo_amber"/>
+
+    <color id="multiswitch.background" value="pazo_recess"/>
+    <color id="multiswitch.border" value="pazo_border"/>
+    <color id="multiswitch.separator" value="pazo_border_soft"/>
+    <color id="multiswitch.text.deactivated" value="pazo_text_dim"/>
+    <color id="multiswitch.text" value="pazo_text_muted"/>
+    <color id="multiswitch.on.text" value="#0B0E14"/>
+    <color id="multiswitch.hover.text" value="pazo_text"/>
+    <color id="multiswitch.hoveron.text" value="#0B0E14"/>
+    <color id="multiswitch.on.fill" value="pazo_amber"/>
+    <color id="multiswitch.hover.fill" value="#283244"/>
+    <color id="multiswitch.hoveron.fill" value="pazo_amber"/>
+    <color id="multiswitch.hoveron.border" value="#FFFFFF"/>
+
+    <color id="vkb.key.mouse_over" value="#38BDF866"/>
+    <color id="vkb.key.pressed" value="pazo_amber"/>
+    <color id="vkb.octave.background" value="pazo_card"/>
+    <color id="vkb.octave.arrow" value="pazo_text_muted"/>
+    <color id="vkb.wheel.background" value="pazo_recess"/>
+    <color id="vkb.wheel.border" value="pazo_border"/>
+    <color id="vkb.wheel.value" value="pazo_amber"/>
+
+    <!-- Custom Images (Color-Coded Handles, TempoSync Overlays, Filter Pills) -->
+    <image id="TEMPOSYNC_HORIZONTAL_OVERLAY" resource="SVG/ts_horiz.svg"/>
+    <image id="TEMPOSYNC_VERTICAL_OVERLAY" resource="SVG/ts_vert.svg"/>
+
+    <image id="h_cyan" resource="SVG/hslider_cyan.svg"/>
+    <image id="h_cyan_hover" resource="SVG/hslider_cyan_hover.svg"/>
+    <image id="v_cyan" resource="SVG/vslider_cyan.svg"/>
+    <image id="v_cyan_hover" resource="SVG/vslider_cyan_hover.svg"/>
+
+    <image id="h_coral" resource="SVG/hslider_coral.svg"/>
+    <image id="h_coral_hover" resource="SVG/hslider_coral_hover.svg"/>
+    <image id="v_coral" resource="SVG/vslider_coral.svg"/>
+    <image id="v_coral_hover" resource="SVG/vslider_coral_hover.svg"/>
+
+    <image id="h_emerald" resource="SVG/hslider_emerald.svg"/>
+    <image id="h_emerald_hover" resource="SVG/hslider_emerald_hover.svg"/>
+    <image id="v_emerald" resource="SVG/vslider_emerald.svg"/>
+    <image id="v_emerald_hover" resource="SVG/vslider_emerald_hover.svg"/>
+
+    <image id="h_violet" resource="SVG/hslider_violet.svg"/>
+    <image id="h_violet_hover" resource="SVG/hslider_violet_hover.svg"/>
+    <image id="v_violet" resource="SVG/vslider_violet.svg"/>
+    <image id="v_violet_hover" resource="SVG/vslider_violet_hover.svg"/>
+
+    <image id="h_ice" resource="SVG/hslider_ice.svg"/>
+    <image id="h_ice_hover" resource="SVG/hslider_ice_hover.svg"/>
+
+    <image id="h_amber" resource="SVG/hslider_amber.svg"/>
+    <image id="h_amber_hover" resource="SVG/hslider_amber_hover.svg"/>
+
+    <image id="h_muted" resource="SVG/hslider_muted.svg"/>
+    <image id="h_muted_hover" resource="SVG/hslider_muted_hover.svg"/>
+    <image id="v_muted" resource="SVG/vslider_muted.svg"/>
+    <image id="v_muted_hover" resource="SVG/vslider_muted_hover.svg"/>
+
+    <image id="filter_pill_f1" resource="SVG/filter_menu_f1.svg"/>
+    <image id="filter_pill_f1_hover" resource="SVG/filter_menu_f1_hover.svg"/>
+    <image id="filter_pill_f2" resource="SVG/filter_menu_f2.svg"/>
+    <image id="filter_pill_f2_hover" resource="SVG/filter_menu_f2_hover.svg"/>
+  </globals>
+
+  <component-classes>
+    <class name="pazo-h-cyan" parent="Slider" handle_image="h_cyan" handle_hover_image="h_cyan_hover" font_family="Inter-Regular" font_size="9"/>
+    <class name="pazo-v-cyan" parent="Slider" handle_image="v_cyan" handle_hover_image="v_cyan_hover"/>
+    <class name="pazo-h-coral" parent="Slider" handle_image="h_coral" handle_hover_image="h_coral_hover" font_family="Inter-Regular" font_size="9"/>
+    <class name="pazo-v-coral" parent="Slider" handle_image="v_coral" handle_hover_image="v_coral_hover"/>
+    <class name="pazo-h-emerald" parent="Slider" handle_image="h_emerald" handle_hover_image="h_emerald_hover" font_family="Inter-Regular" font_size="9"/>
+    <class name="pazo-v-emerald" parent="Slider" handle_image="v_emerald" handle_hover_image="v_emerald_hover"/>
+    <class name="pazo-h-violet" parent="Slider" handle_image="h_violet" handle_hover_image="h_violet_hover" font_family="Inter-Regular" font_size="9"/>
+    <class name="pazo-v-violet" parent="Slider" handle_image="v_violet" handle_hover_image="v_violet_hover"/>
+    <class name="pazo-h-ice" parent="Slider" handle_image="h_ice" handle_hover_image="h_ice_hover" font_family="Inter-Regular" font_size="9"/>
+    <class name="pazo-h-amber" parent="Slider" handle_image="h_amber" handle_hover_image="h_amber_hover" font_family="Inter-SemiBold" font_size="9"/>
+    <class name="pazo-h-muted" parent="Slider" handle_image="h_muted" handle_hover_image="h_muted_hover" font_family="Inter-Regular" font_size="9"/>
+    <class name="pazo-v-muted" parent="Slider" handle_image="v_muted" handle_hover_image="v_muted_hover"/>
+  </component-classes>
+
+  <controls>
+    <!-- ===== TOP HEADER (y=0..48) ===== -->
+    <control ui_identifier="global.active_scene" x="126" y="3" w="40" h="42"/>
+    <control ui_identifier="global.scene_mode" x="170" y="3" w="40" h="42"/>
+    <control ui_identifier="scene.splitpoint" x="215" y="10" w="43" h="13"/>
+    <control ui_identifier="scene.polylimit" x="215" y="32" w="43" h="13"/>
+
+    <control ui_identifier="controls.patch_browser" x="270" y="5" w="390" h="28"/>
+    <control ui_identifier="controls.category.prevnext" x="270" y="35"/>
+    <control ui_identifier="controls.patch.prevnext" x="342" y="35"/>
+    <control ui_identifier="controls.action.undo" x="574" y="35" w="16" h="12"/>
+    <control ui_identifier="controls.action.redo" x="593" y="35" w="16" h="12"/>
+    <control ui_identifier="controls.patch.save" x="623" y="35" w="37" h="12"/>
+
+    <control ui_identifier="controls.status.panel" x="670" y="4"/>
+    <control ui_identifier="global.fx_bypass" x="708" y="5" w="135" h="27"/>
+    <control ui_identifier="global.character" x="708" y="34" w="135" h="12"/>
+
+    <control ui_identifier="controls.vu_meter" x="872" y="6" w="123" h="13"/>
+    <control ui_identifier="global.volume" class="pazo-h-amber" x="864" y="21"/>
+
+    <!-- ===== BAY 1: SOURCE — OSCILLATOR (Cyan, x=10..170) ===== -->
+    <control ui_identifier="osc.select" x="89" y="59" w="75" h="13"/>
+    <control ui_identifier="osc.display" x="19" y="76" w="141" h="96"/>
+    <control ui_identifier="osc.keytrack" x="19" y="175" w="47" h="11"/>
+    <control ui_identifier="osc.retrigger" x="69" y="175" w="47" h="10"/>
+    <control ui_identifier="osc.octave" x="17" y="188" w="96" h="18"/>
+    <control ui_identifier="osc.type" x="115" y="188" w="49" h="18"/>
+
+    <control ui_identifier="osc.param.panel" x="20" y="212"/>
+    <control ui_identifier="osc.pitch" class="pazo-h-cyan"/>
+    <control ui_identifier="osc.param_1" class="pazo-h-cyan"/>
+    <control ui_identifier="osc.param_2" class="pazo-h-cyan"/>
+    <control ui_identifier="osc.param_3" class="pazo-h-cyan"/>
+    <control ui_identifier="osc.param_4" class="pazo-h-cyan"/>
+    <control ui_identifier="osc.param_5" class="pazo-h-cyan"/>
+    <control ui_identifier="osc.param_6" class="pazo-h-cyan"/>
+    <control ui_identifier="osc.param_7" class="pazo-h-cyan"/>
+
+    <!-- ===== BAY 1: MIXER (Cyan, x=176..330, y=54..210) ===== -->
+    <control ui_identifier="mixer.panel" x="182" y="76"/>
+    <control ui_identifier="mixer.mute_o1" x="1" y="0" w="18" h="11"/>
+    <control ui_identifier="mixer.mute_o2" x="21" y="0" w="18" h="11"/>
+    <control ui_identifier="mixer.mute_o3" x="41" y="0" w="18" h="11"/>
+    <control ui_identifier="mixer.mute_ring12" x="61" y="0" w="18" h="11"/>
+    <control ui_identifier="mixer.mute_ring23" x="81" y="0" w="18" h="11"/>
+    <control ui_identifier="mixer.mute_noise" x="101" y="0" w="18" h="11"/>
+
+    <control ui_identifier="mixer.solo_o1" x="1" y="13" w="18" h="11"/>
+    <control ui_identifier="mixer.solo_o2" x="21" y="13" w="18" h="11"/>
+    <control ui_identifier="mixer.solo_o3" x="41" y="13" w="18" h="11"/>
+    <control ui_identifier="mixer.solo_ring12" x="61" y="13" w="18" h="11"/>
+    <control ui_identifier="mixer.solo_ring23" x="81" y="13" w="18" h="11"/>
+    <control ui_identifier="mixer.solo_noise" x="101" y="13" w="18" h="11"/>
+
+    <control ui_identifier="mixer.route_o1" x="2" y="26" w="16" h="9"/>
+    <control ui_identifier="mixer.route_o2" x="22" y="26" w="16" h="9"/>
+    <control ui_identifier="mixer.route_o3" x="42" y="26" w="16" h="9"/>
+    <control ui_identifier="mixer.route_ring12" x="62" y="26" w="16" h="9"/>
+    <control ui_identifier="mixer.route_ring23" x="82" y="26" w="16" h="9"/>
+    <control ui_identifier="mixer.route_noise" x="102" y="26" w="16" h="9"/>
+
+    <control ui_identifier="mixer.level_o1" class="pazo-v-cyan" y="38"/>
+    <control ui_identifier="mixer.level_o2" class="pazo-v-cyan" y="38"/>
+    <control ui_identifier="mixer.level_o3" class="pazo-v-cyan" y="38"/>
+    <control ui_identifier="mixer.level_ring12" class="pazo-v-muted" y="38"/>
+    <control ui_identifier="mixer.level_ring23" class="pazo-v-muted" y="38"/>
+    <control ui_identifier="mixer.level_noise" class="pazo-v-cyan" y="38"/>
+    <control ui_identifier="mixer.level_prefiltergain" class="pazo-v-cyan" y="38"/>
+
+    <!-- ===== BAY 1: VOICE / PITCH / DRIFT (Muted Utility, x=176..330, y=216..414) ===== -->
+    <control ui_identifier="scene.playmode" x="180" y="236" w="50" h="47"/>
+    <control ui_identifier="scene.pbrange_dn" x="236" y="244" w="30" h="13"/>
+    <control ui_identifier="scene.pbrange_up" x="270" y="244" w="30" h="13"/>
+    <control ui_identifier="scene.octave" x="232" y="264" w="96" h="18"/>
+
+    <control ui_identifier="scene.fmdepth" class="pazo-h-muted" x="183" y="290"/>
+    <control ui_identifier="scene.drift" class="pazo-h-muted" x="183" y="312"/>
+    <control ui_identifier="scene.noise_color" class="pazo-h-muted" x="183" y="334"/>
+    <control ui_identifier="scene.pitch" class="pazo-h-muted" x="183" y="356"/>
+    <control ui_identifier="scene.portamento" class="pazo-h-muted" x="183" y="378"/>
+
+    <!-- ===== BAY 2: ROUTING, FILTERS & WAVESHAPER (Coral, x=338..672) ===== -->
+    <control ui_identifier="scene.fmrouting" x="350" y="76" w="134" h="52"/>
+    <control ui_identifier="filter.config" x="504" y="76" w="134" h="53"/>
+    <control ui_identifier="filter.filter_preview" x="648" y="80" w="11" h="11"/>
+
+    <!-- Filter 1 (Left, Primary Coral) -->
+    <control ui_identifier="filter.type_1" x="348" y="138" w="124" h="21"
+             glyph_active="false" image="filter_pill_f1" hover_image="filter_pill_f1_hover"/>
+    <control ui_identifier="filter.subtype_1" x="475" y="140" w="12" h="18"/>
+    <control ui_identifier="filter.cutoff_1" class="pazo-h-coral" x="346" y="164"/>
+    <control ui_identifier="filter.resonance_1" class="pazo-h-coral" x="346" y="188"/>
+
+    <!-- Filter 2 (Right, Subdued Coral) -->
+    <control ui_identifier="filter.type_2" x="514" y="138" w="124" h="21"
+             glyph_active="false" image="filter_pill_f2" hover_image="filter_pill_f2_hover"/>
+    <control ui_identifier="filter.subtype_2" x="641" y="140" w="12" h="18"/>
+    <control ui_identifier="filter.cutoff_2" class="pazo-h-muted" x="512" y="164"/>
+    <control ui_identifier="filter.f2_offset_mode" x="654" y="167" w="12" h="17"/>
+    <control ui_identifier="filter.resonance_2" class="pazo-h-muted" x="512" y="188"/>
+    <control ui_identifier="filter.f2_link_resonance" x="654" y="191" w="13" h="18"/>
+
+    <!-- Balance & Feedback -->
+    <control ui_identifier="filter.balance" class="pazo-h-coral" x="346" y="218"/>
+    <control ui_identifier="filter.feedback" class="pazo-h-coral" x="512" y="218"/>
+
+    <!-- Keytrack, HPF, Waveshaper, Filter EnvMod -->
+    <control ui_identifier="scene.keytrack_root" x="352" y="274" w="43" h="14"/>
+    <control ui_identifier="filter.keytrack_1" class="pazo-v-muted" x="350" y="302"/>
+    <control ui_identifier="filter.keytrack_2" class="pazo-v-muted" x="378" y="302"/>
+    <control ui_identifier="filter.highpass" class="pazo-v-coral" x="414" y="302"/>
+
+    <control ui_identifier="filter.waveshaper_type" x="472" y="302" w="34" h="47"/>
+    <control ui_identifier="filter.waveshaper_prevnext" x="473" y="354"/>
+    <control ui_identifier="filter.waveshaper_preview" x="494" y="370" w="11" h="11"/>
+    <control ui_identifier="filter.waveshaper_drive" class="pazo-v-coral" x="516" y="302"/>
+
+    <control ui_identifier="filter.envmod_1" class="pazo-v-coral" x="588" y="302"/>
+    <control ui_identifier="filter.envmod_2" class="pazo-v-muted" x="620" y="302"/>
+
+    <!-- ===== BAY 3: ENVELOPES & SCENE OUT (Emerald, x=680..848) ===== -->
+    <control ui_identifier="feg.panel" x="694" y="71"/>
+    <control ui_identifier="feg.mode" x="108" y="0" w="34" h="18"/>
+    <control ui_identifier="feg.attack_shape" x="2" y="0" w="20" h="18"/>
+    <control ui_identifier="feg.decay_shape" x="26" y="0" w="20" h="18"/>
+    <control ui_identifier="feg.release_shape" x="74" y="0" w="20" h="18"/>
+    <control ui_identifier="feg.attack" class="pazo-v-emerald" x="0" y="18"/>
+    <control ui_identifier="feg.decay" class="pazo-v-emerald" x="24" y="18"/>
+    <control ui_identifier="feg.sustain" class="pazo-v-emerald" x="48" y="18"/>
+    <control ui_identifier="feg.release" class="pazo-v-emerald" x="72" y="18"/>
+
+    <control ui_identifier="aeg.panel" x="694" y="191"/>
+    <control ui_identifier="aeg.mode" x="108" y="0" w="34" h="18"/>
+    <control ui_identifier="aeg.attack_shape" x="2" y="0" w="20" h="18"/>
+    <control ui_identifier="aeg.decay_shape" x="26" y="0" w="20" h="18"/>
+    <control ui_identifier="aeg.release_shape" x="74" y="0" w="20" h="18"/>
+    <control ui_identifier="aeg.attack" class="pazo-v-emerald" x="0" y="18"/>
+    <control ui_identifier="aeg.decay" class="pazo-v-emerald" x="24" y="18"/>
+    <control ui_identifier="aeg.sustain" class="pazo-v-emerald" x="48" y="18"/>
+    <control ui_identifier="aeg.release" class="pazo-v-emerald" x="72" y="18"/>
+    <control ui_identifier="scene.velocity_sensitivity" class="pazo-v-muted" x="792" y="209"/>
+    <control ui_identifier="scene.gain" class="pazo-v-muted" x="816" y="209"/>
+
+    <control ui_identifier="scene.output.panel" x="688" y="309"/>
+    <control ui_identifier="scene.volume" class="pazo-h-emerald" x="0" y="0"/>
+    <control ui_identifier="scene.pan" class="pazo-h-muted" x="0" y="19"/>
+    <control ui_identifier="scene.width" class="pazo-h-muted" x="0" y="38"/>
+    <control ui_identifier="scene.send_fx_1" class="pazo-h-emerald" x="0" y="57"/>
+    <control ui_identifier="scene.send_fx_2" class="pazo-h-emerald" x="0" y="76"/>
+    <control ui_identifier="scene.send_fx_3" class="pazo-h-emerald" x="0" y="57"/>
+    <control ui_identifier="scene.send_fx_4" class="pazo-h-emerald" x="0" y="76"/>
+
+    <!-- ===== RIGHT INSPECTOR: FX RACK (Ice Blue, x=856..1010) ===== -->
+    <control ui_identifier="fx.selector" x="864" y="73" w="139" h="57"/>
+    <control ui_identifier="global.fx1_return" class="pazo-h-muted" x="863" y="136"/>
+    <control ui_identifier="global.fx2_return" class="pazo-h-muted" x="863" y="158"/>
+    <control ui_identifier="global.fx3_return" class="pazo-h-muted" x="863" y="136"/>
+    <control ui_identifier="global.fx4_return" class="pazo-h-muted" x="863" y="158"/>
+
+    <control ui_identifier="fx.type" x="867" y="192" w="133" h="18"/>
+    <control ui_identifier="fx.preset.name" x="867" y="214" w="95" h="12"/>
+    <control ui_identifier="fx.preset.prevnext" x="966" y="214"/>
+    <control ui_identifier="fx.param.panel" x="863" y="232"/>
+    <control ui_identifier="fx.param_1" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_2" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_3" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_4" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_5" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_6" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_7" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_8" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_9" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_10" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_11" class="pazo-h-ice"/>
+    <control ui_identifier="fx.param_12" class="pazo-h-ice"/>
+
+    <control ui_identifier="controls.surge_menu" x="950" y="599" w="50" h="15"/>
+
+    <!-- ===== BOTTOM PERFORMANCE CONSOLE: MACROS & MODULATION ===== -->
+    <control ui_identifier="controls.modulation.panel" x="72" y="431"/>
+
+    <!-- ===== BOTTOM LFO SCULPTOR (Violet, y=518..622) ===== -->
+    <control ui_identifier="lfo.presets" x="16" y="535" w="13" h="11"/>
+    <control ui_identifier="lfo.title" x="16" y="549" w="12" h="64"/>
+
+    <control ui_identifier="lfo.main.panel" x="40" y="531"/>
+    <control ui_identifier="lfo.rate" class="pazo-h-violet" x="0" y="0"/>
+    <control ui_identifier="lfo.phase" class="pazo-h-violet" x="0" y="20"/>
+    <control ui_identifier="lfo.deform" class="pazo-h-violet" x="0" y="40"/>
+    <control ui_identifier="lfo.amplitude" class="pazo-h-violet" x="0" y="60"/>
+
+    <control ui_identifier="lfo.trigger_mode" x="190" y="537" w="51" h="39"/>
+    <control ui_identifier="lfo.unipolar" x="190" y="595" w="51" h="14"/>
+
+    <control ui_identifier="lfo.shape" x="250" y="533" w="359" h="82"/>
+    <control ui_identifier="lfo.mseg_editor" x="614" y="536" w="11" h="11"/>
+
+    <control ui_identifier="lfo.envelope.panel" x="642" y="532"/>
+    <control ui_identifier="lfo.delay" class="pazo-v-violet" x="0" y="0"/>
+    <control ui_identifier="lfo.attack" class="pazo-v-violet" x="28" y="0"/>
+    <control ui_identifier="lfo.hold" class="pazo-v-violet" x="56" y="0"/>
+    <control ui_identifier="lfo.decay" class="pazo-v-violet" x="84" y="0"/>
+    <control ui_identifier="lfo.sustain" class="pazo-v-violet" x="112" y="0"/>
+    <control ui_identifier="lfo.release" class="pazo-v-violet" x="140" y="0"/>
+
+    <!-- ===== ALIGNED BUILT-IN OVERLAYS ===== -->
+    <control ui_identifier="msegeditor.window" x="10" y="54" w="838" h="360"/>
+    <control ui_identifier="formulaeditor.window" x="10" y="54" w="838" h="360"/>
+    <control ui_identifier="tuningeditor.window" x="10" y="54" w="838" h="568"/>
+    <control ui_identifier="wtseditor.window" x="176" y="54" w="834" h="568"/>
+    <control ui_identifier="modlist.window" x="176" y="54" w="672" h="568"/>
+    <control ui_identifier="filter.filter_analysis.window" x="338" y="250" w="334" h="164"/>
+    <control ui_identifier="filter.waveshaper_analysis.window" x="338" y="250" w="334" h="164"/>
+    <control ui_identifier="oscilloscope.window" x="176" y="54" w="672" h="360"/>
+    <control ui_identifier="controls.patch.save.window" x="270" y="54" w="390" h="310"/>
+  </controls>
+</surge-skin>

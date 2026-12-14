@@ -1,0 +1,28 @@
+{
+  "name": "Two Pads",
+  "target": {
+    "instrument": "Fixture Drum Rack",
+    "version": "1",
+    "kit": "Two Pads",
+    "midi_mode": "Per-pad channel",
+    "routing": "Rack input, default channel 10"
+  },
+  "evidence": {
+    "kind": "user",
+    "source": "pad-export.txt",
+    "reference": "Two Pads assignments",
+    "revision": "1",
+    "target": {
+      "instrument": "Fixture Drum Rack",
+      "version": "1",
+      "kit": "Two Pads",
+      "midi_mode": "Per-pad channel",
+      "routing": "Rack input, default channel 10"
+    }
+  },
+  "channel": 10,
+  "rows": [
+    {"name": "Low", "role": "kick", "out": 61, "reference": "Pad A"},
+    {"name": "High", "role": "snare", "out": 73, "ch": 3, "reference": "Pad B"}
+  ]
+}

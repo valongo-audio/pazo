@@ -1,0 +1,9 @@
+Synthetic pad export, revision 1
+Instrument: Fixture Drum Rack, version 1
+Preset: Two Pads
+MIDI mode: Per-pad channel
+Routing: Rack input, default channel 10
+
+Two Pads assignments
+Pad A ("Low"): MIDI note 61, default channel 10, kick
+Pad B ("High"): MIDI note 73, override channel 3, snare

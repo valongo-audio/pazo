@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "type": "song",
+  "name": "Two Pads Workflow",
+  "parts": [
+    {
+      "name": "Opening",
+      "bars": 1,
+      "length": 16,
+      "groove": {"rate": "1/16"},
+      "rows": [
+        {"instrument": "kick", "steps": "1000100010001000"},
+        {"instrument": "snare", "steps": "0000100000001000"}
+      ]
+    },
+    {
+      "name": "Ending",
+      "bars": 1,
+      "length": 16,
+      "groove": {"rate": "1/16"},
+      "rows": [
+        {"instrument": "kick", "steps": "1000000000000000"}
+      ]
+    }
+  ]
+}

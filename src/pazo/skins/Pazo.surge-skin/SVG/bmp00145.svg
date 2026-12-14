@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="180" viewBox="0 0 20 180" fill="none">
+<rect x="0.5" y="0.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,0)"><path d="M4 14 Q6 5 16 4" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="18.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,18)"><path d="M4 14 L16 4" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="36.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,36)"><path d="M4 14 Q14 13 16 4" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="54.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,54)"><path d="M4 4 Q6 13 16 14" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="72.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,72)"><path d="M4 4 L16 14" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="90.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,90)"><path d="M4 4 Q14 5 16 14" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="108.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,108)"><path d="M4 4 Q6 13 16 14" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="126.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,126)"><path d="M4 4 L16 14" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+<rect x="0.5" y="144.5" width="19" height="17" rx="3" fill="#1F2633" stroke="#2A3242" stroke-width="0.8"/>
+<g transform="translate(0,144)"><path d="M4 4 Q14 5 16 14" stroke="#34D399" stroke-width="1.6" stroke-linecap="round"/></g>
+</svg>

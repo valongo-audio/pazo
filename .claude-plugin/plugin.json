@@ -1,0 +1,9 @@
+{
+  "name": "pazo",
+  "version": "1.0.0-beta.1",
+  "description": "Local MCP server and command-line tools for Trado",
+  "author": {
+    "name": "Valongo Audio"
+  },
+  "license": "AGPL-3.0-or-later"
+}

@@ -1,0 +1,145 @@
+# Vital Empirical Authoring Reference
+
+Empirically verified parameter scales, synthesis traps, the full synthesis palette, custom wavetable frames, frequency rules for the mix for **Vital 1.x / 1.6.4** (compatible with `create_vital_preset` and `edit_vital_preset` in `pazo-mcp`).
+
+## 1. JSON Structure & 64-Slot Modulation Matrix
+
+- `.vital` files are plain UTF-8 JSON with root metadata (`preset_name`, `preset_style`, `author: "Valongo Audio"`, single-line `comments`, `macro1..4`, `synth_version`, `tuning`) and `settings` (~776 numeric keys + `modulations`, `wavetables`, `lfos`, `sample`).
+- `settings.modulations` has **64 slots** (`0..63`), each `{"source": "...", "destination": "..."}`.
+- Each slot `i` (`0..63`) is controlled by 5 **1-indexed** parameters (`N = i + 1`, `1..64`):
+  - `modulation_N_amount` (depth, typically `-1.0 .. +1.0`)
+  - `modulation_N_bipolar` (`0.0` unipolar, `1.0` bipolar)
+  - `modulation_N_bypass` (`0.0` active, `1.0` bypassed)
+  - `modulation_N_power` (curve shape; see §2.4)
+  - `modulation_N_stereo` (`0.0` mono, `1.0` L/R inverted)
+- Verified native sources: `env_1..6`, `lfo_1..8`, `random_1..4`, `macro_control_1..4`, `velocity`, `mod_wheel`, `slide`, `aftertouch`, `lift`, `pitch_wheel`, `note`, `note_in_octave`, `random`, `stereo`.
+
+## 2. Empirical Rules, Formulas & Traps
+
+### 2.1 Filters (`filter_1_*`, `filter_2_*`)
+
+| `filter_1_model` | Model | Practical Character |
+|---:|---|---|
+| `0` | **Analog** | Clean and neutral; ideal for smooth pads, keys, and transparent plucks |
+| `1` | **Dirty** | Warm internal saturation; **at 24 dB (`style = 1`) + `filter_1_drive`, outperforms Analog and Ladder on punchy analog bass** |
+| `2` | **Ladder** | Classic slope; loses more sub weight at high resonance than Dirty |
+| `3` | **Digital** | Surgical; ideal on `filter_2` as a clean HPF or for crisp arps |
+| `4` | **Diode** | Acid / resonant bite; aggressive resonance character |
+| `5` | **Formant** | Vocal formant sculpting (`formant_x`, `formant_y`) |
+| `6` | **Comb** | Metallic resonator / plucked string |
+| `7` | **Phaser** | Multi-notch phase filtering |
+
+- **`filter_1_style`** (Analog / Dirty / Digital): `0` = **12 dB**, `1` = **24 dB**, `2` = Notch Blend, `3` = Notch Spread, `4` = B/P/N.
+- **`filter_1_blend`**: `0.0` = **LP**, `1.0` = **BP**, `2.0` = **HP** (continuous).
+- **MIDI semitone cutoff scale (`8..136`, shared by filters, EQ, delay, chorus, reverb pre-filters):** `f = 440 * 2^((cutoff - 69) / 12)` (or pass `_hz` suffixes to `pazo-mcp`):
+
+| MIDI Semitones | `36` | `44` | `48` | `60` | `72` | `84` | `96` | `108` | `120` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Approx. Hz** | 65 | 104 | 131 | **262 (C4)** | 523 | 1047 | 2093 | 4186 | 8372 |
+
+- **Keytracking (`filter_1_keytrack`):** `-1.0..+1.0` (`0.5..0.8` gives natural analog tracking across octaves).
+- **Init trap:** `filter_1_on` is `0.0` in raw Vital init; moving cutoff does nothing unless `filter_1_on = 1.0`.
+
+### 2.2 Oscillator Routing
+
+| `osc_N_destination` | Destination | Effect |
+|---:|---|---|
+| `0` | **Filter 1** | Through Filter 1 (must be on, or the oscillator is silent) |
+| `1` | **Filter 2** | Through Filter 2 (must be on) |
+| `2` | **Filter 1 + 2** | Parallel through both filters |
+| `3` | **Effects** | Skips the filters, goes straight to the FX chain (EQ high-pass still applies) |
+| `4` | **Direct Out** | Skips filters and FX (no EQ high-pass: mind the low end) |
+| `5..13` | **Single FX** | Chorus, Compressor, Delay, Distortion, EQ, FX Filter, Flanger, Phaser, Reverb |
+
+An unfiltered oscillator into Effects is a perfectly valid design (FM, fold, sync and wavetable motion rarely need a low-pass). To chain Filter 1 → Filter 2 in series, set `filter_2_on = 1.0` and `filter_2_filter_input = 1.0`.
+
+### 2.3 Envelopes (`t^0.25` Fourth-Root Scale)
+
+Vital stores `env_N_attack`, `env_N_decay`, and `env_N_release` as the fourth root of seconds: `raw = t^0.25`, `t = raw^4` (or pass `_ms` / `_s` suffixes to `pazo-mcp`):
+
+| Time | Raw JSON | Typical Use |
+|---:|---:|---|
+| `0.5 ms` | `0.1495` | Instant transient |
+| `5 ms` | `0.2659` | Click-free fast bass/pluck attack |
+| `10 ms` | `0.3162` | Clean analog attack |
+| `30 ms` | `0.4162` | Soft keys / lead attack |
+| `90 ms` | `0.5476` | Short release |
+| `164 ms` | `0.6360` | Tight bass / arp release |
+| `250 ms` | `0.7071` | Pluck decay / medium release |
+| `500 ms` | `0.8409` | Medium filter or chord decay |
+| `1.0 s` | `1.0000` | Long decay |
+| `2.0 s` | `1.1892` | Slow pad swell / release |
+| `4.0 s` | `1.4142` | Ambient pad tail |
+
+`env_N_decay_power` and `env_N_release_power` default to `-2.0` (natural exponential curve; `0.0` is linear). `env_N_sustain` is linear `0.0..1.0`.
+
+### 2.4 `modulation_N_power` Polarity & Cutoff Depth
+
+- **`modulation_N_power < 0` is convex:** keeps mid velocities (`v = 60..85`) controlled and opens decisively on accents (`v = 105..120`).
+- `0.0` = linear; `> 0` = concave (opens early on soft notes, flattens at top).
+- `velocity_track` (`-1.0..+1.0`, typically `0.15..0.45`) scales VCA amplitude **after** the filter without changing brightness.
+- `filter_1_cutoff` spans `128` semitones (`8..136`): `amount = 0.25` ≈ `+32 st` (~2.7 octaves); `amount = 0.36` ≈ `+46 st`.
+
+### 2.5 Portamento (`log2(seconds)`)
+
+- `duration_s = 2^portamento_time`: `-10.0` = off, `-4.5` ≈ `44 ms`, `-4.0` = `62.5 ms`, `-3.0` = `125 ms`, `-2.5` ≈ `177 ms`, `-2.0` = `250 ms`.
+- `portamento_force = 0.0` glides only on overlapping legato notes; `1.0` glides always.
+- `portamento_scale = 1.0` scales glide time with interval distance; negative `portamento_slope` (e.g. `-1.5`) gives exponential analog pitch glide.
+- Vital ignores MIDI `CC 65` and `CC 5`.
+
+### 2.6 Analog Drift, Unison, Stereo Hygiene & FX Enums
+
+- **Analog drift:** `random_1` unsynced (`random_1_sync = 0.0`, `random_1_style = 0.0` Perlin, `random_1_frequency = -2.5..-1.5` ≈ `0.18..0.35 Hz`) → `voice_tune` (`amount = 0.01..0.02`). Styles: `0` Perlin, `1` S&H, `2` Sine Interp, `3` Lorenz.
+- **Unison detune (`osc_N_unison_detune`):** stored as `sqrt(%)` (`4.472` = 20%, too wide for bass). Subtle analog thickness: `1.4..2.4` (~2–6%); wide pads/supersaws: `3.0..4.5`.
+- **Bass low-end hygiene:** `osc_N_stereo_spread <= 0.35` on low oscs; `reverb_pre_low_cutoff >= 45.0` (~110 Hz); `delay_filter_cutoff >= 55.0` (~196 Hz).
+- **Poly `< 120 Hz` hygiene (`chords`, `pad`):** `eq_on = 1.0`, `eq_low_mode = 1.0` (High-Pass), `eq_low_cutoff = 44.0..48.0` (104–131 Hz), `reverb_pre_low_cutoff >= 50.0`.
+- **FX enums:** `distortion_type`: `0` Soft Clip, `1` Hard Clip, `2` Linear Fold, `3` Sine Fold, `4` Bit Crush, `5` Down Sample. `delay_style`: `0` Mono, `1` Stereo, `2` Ping Pong, `3` Mid Ping Pong.
+
+### 2.7 Exact Gain Formula (`volume`) & Level Calibration
+
+`volume = (dB + 80)^2`, inverse `dB = sqrt(volume) - 80` (or pass `volume_db` to `pazo-mcp`):
+
+| `volume` | Vital Gain | Relative to Init |
+|---:|---:|---|
+| `4621.3` | `-12.02 dB` | `-6.0 dB` |
+| `5038.2` | `-9.02 dB` | `-3.0 dB` |
+| `5473.0` | `-6.02 dB` | Init (0 dB ref.) |
+| `5925.9` | `-3.02 dB` | `+3.0 dB` |
+| `6400.0` | `0.00 dB` | `+6.02 dB` |
+
+**One-shot RMS calibration:** if `validate_audio` measures active RMS = `R` dBFS and you want `T` dBFS (inside the role window), compute `delta_db = T - R` and set `new_volume = (sqrt(current_volume) + delta_db)^2`. On `chords`/`pad`, the single note sits lower (window `-24..-10 dBFS`) so the 4-note chord at `v = 120` stays below `peak = 0.98`; lower `volume` or `osc_N_level` rather than adding saturation you did not want for the sound.
+
+### 2.8 Wavetables: Built-In and Custom
+
+Each `Wave Source` keyframe holds exactly `2048` float32 samples at `position` `0..256` (`osc_N_wave_frame`). Multi-frame tables only come alive when something moves `osc_N_wave_frame` (an envelope, LFO, velocity, `CC 1`, `CC 74`, a Macro).
+
+- **Built-in (pass the name):** single-frame `saw`, `warm_saw`, `supersaw_bright`, `square`, `triangle`, `sine`, `sub`, `noise`; two-frame `pulse`, `saw_pulse`, `organ`, `bell`, `vocal`; five/six-frame sweeps `pwm`, `harmonic_sweep`, `formant_sweep`, `fold`, `sync_sweep`, `stepped`.
+- **Custom (pass a dict):** `{"name": "Hollow Glass", "frames": [frame, ...]}` with 1–64 frames, positions `0..256` (spread evenly when omitted). Each frame uses exactly one of:
+  - `"harmonics": [[k, amp], [k, amp, phase], ...]` — additive partials (`k = 1..512`); odd-only, sparse, inverted or high-partial spectra all work.
+  - `"pulse": duty` (`0.05..0.95`), `"formants": [c1, c2, ...]` (+ optional `"bandwidth"`), `"samples": [...]` (8–8192 points of one cycle), or `"shape": "<built-in name>"`.
+
+## 3. Synthesis Palette & Frequency Rules
+
+### 3.1 The palette (pick per sound, not per role)
+
+| Area | Options |
+|---|---|
+| **Sources** | 3 wavetable oscillators (built-in or custom frames), `sample_on`, `osc_N_transpose` `-48..+48`, `osc_N_tune`, `osc_N_level`, `osc_N_pan`, `osc_N_phase` / `osc_N_random_phase` |
+| **Warp** (`osc_N_distortion_type`) | `1` Sync, `2` Formant, `3` Quantize, `4` Bend, `5` Squeeze, `6` Pulse, `7`/`8` FM ← other osc, `9` FM ← sample, `10`/`11` RM ← other osc, `12` RM ← sample; depth `osc_N_distortion_amount` |
+| **Spectral morph** (`osc_N_spectral_morph_type`) | `1` Vocode, `2` Formant Scale, `3` Harmonic Stretch, `4` Inharmonic Stretch, `5` Smear, `6` Random Amplitudes, `7` Low Pass, `8` High Pass, `9` Phase Disperse, `10` Shepard Tone, `11` Spectral Time Skew |
+| **Unison** | `osc_N_unison_voices` `1..16`, `osc_N_unison_detune`, `osc_N_stack_style` (Octave, Power Chord, Major/Minor Chord, Harmonics…), `osc_N_frame_spread` |
+| **Filters** | optional; 8 models (§2.1), styles, `blend` LP↔BP↔HP, `drive`, `keytrack`, Formant `x/y`, Comb `blend_transpose` |
+| **Modulation** | `env_2..6`, `lfo_1..8` (sync, one-shot via `lfo_N_sync_type`), `random_1..4`, `note`, `velocity`, `aftertouch`, `stereo`; curves via `modulation_N_power` |
+| **FX** | chorus, compressor, delay, distortion (6 types), EQ, filter_fx, flanger, phaser, reverb — each optional |
+
+### 3.2 Frequency rules for the mix (the only defaults roles add)
+
+| Role | What the role guarantees | Rules of thumb |
+|---|---|---|
+| `bass` | mono, legato, filtered sends | Keep `< 120 Hz` mono (`osc_N_stereo_spread <= 0.35` on low unison oscs); reverb `pre_low_cutoff >= 45` (~110 Hz), delay `filter_cutoff >= 55` (~196 Hz) |
+| `melody` | mono, legato, EQ high-pass ~82 Hz | Room above the bass; vibrato and glide are free choices |
+| `arpeggio` | 8 voices, EQ high-pass ~92 Hz | Short tails keep repeated notes clear |
+| `chords` | 16 voices (min 4), EQ high-pass ~110 Hz | Mind the 4-note chord headroom; leave `200–500 Hz` room if the bass is busy there |
+| `pad` | 16 voices (min 4), EQ high-pass ~117 Hz | Keep its weight above the bass and below the lead's presence band |
+
+The cutoff scale in §2.1 converts these Hz values. Everything else — source, filter, envelope, motion, space — is the sound designer's call.

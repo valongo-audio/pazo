@@ -1,0 +1,919 @@
+"""Idempotent cross-platform (macOS, Linux, Windows) setup for Pazo multi-client
+skills, MCP registration, and Vital bank.
+
+Used by both ``pazo setup`` and ``./install.sh`` / ``install.ps1`` so skill links
+and MCP server registration stay in sync across Antigravity, Claude Code,
+Claude Desktop, VS Code / Copilot, OpenAI Codex, OpenCode, and Cursor.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .paths import (
+    claude_desktop_config_dir,
+    normalize_platform,
+    opencode_config_dir,
+    surge_pazo_skin_dir,
+    vital_user_presets_root,
+    vscode_user_config_dir,
+)
+from .surge_content import install_surge_additional_content
+
+ALL_CLIENTS: tuple[str, ...] = (
+    "antigravity",
+    "claude-code",
+    "claude-desktop",
+    "vscode",
+    "codex",
+    "opencode",
+    "cursor",
+    "lm-studio",
+)
+
+VALID_PROFILES: tuple[str, ...] = ("full", "trado")
+DEFAULT_SETUP_PROFILE = "trado"
+# Wave 1 Trado-only profile links only skills/trado (which bundles PROFILE.md,
+# LIVE-EDITING.md, SONG-SCHEMA.md, STYLE-AUTHORING.md, and GROOVE-PALETTE.md).
+# skills/pazo targets the full multi-track suite (Casal/Reza/Vital/Surge XT).
+TRADO_PROFILE_SKILLS: tuple[str, ...] = ("trado",)
+
+
+def bundled_surge_skin_dir() -> Path:
+    """Return path to the bundled Pazo.surge-skin directory inside the pazo package."""
+    return Path(__file__).resolve().parent / "skins" / "Pazo.surge-skin"
+
+
+def _dirs_have_identical_files(src: Path, dst: Path) -> bool:
+    if not dst.is_dir():
+        return False
+    src_files = {p.relative_to(src): p for p in src.rglob("*") if p.is_file()}
+    dst_files = {p.relative_to(dst): p for p in dst.rglob("*") if p.is_file()}
+    if set(src_files.keys()) != set(dst_files.keys()):
+        return False
+    for rel, sp in src_files.items():
+        if sp.read_bytes() != dst_files[rel].read_bytes():
+            return False
+    return True
+
+
+def install_surge_skin(
+    *,
+    home: Path | None = None,
+    platform_name: str | None = None,
+    env: dict[str, str] | None = None,
+    dry_run: bool = False,
+    uninstall: bool = False,
+    source_dir: Path | None = None,
+) -> Path:
+    """Idempotently copy (or remove) Pazo.surge-skin in the user's Surge XT Skins directory."""
+    resolved_home = (home or Path.home()).expanduser().resolve()
+    plat = normalize_platform(platform_name)
+    src = (source_dir or bundled_surge_skin_dir()).resolve()
+    dst = surge_pazo_skin_dir(resolved_home, platform_name=plat, env=env)
+
+    if uninstall:
+        if not dst.exists():
+            return dst
+        skin_xml = dst / "skin.xml"
+        skin_text = skin_xml.read_text(encoding="utf-8", errors="ignore") if skin_xml.is_file() else ""
+        is_pazo_skin = 'author="Valongo Audio"' in skin_text
+        if not is_pazo_skin:
+            print(f"  [SKIP        ] {'Surge Pazo Skin':18s} {dst} is not a Pazo-managed skin (left untouched)")
+            return dst
+        if dry_run:
+            print(f"  [WOULD REMOVE] {'Surge Pazo Skin':18s} {dst}")
+        else:
+            shutil.rmtree(dst)
+            print(f"  [REMOVED     ] {'Surge Pazo Skin':18s} {dst}")
+        return dst
+
+    if not (src / "skin.xml").is_file():
+        raise FileNotFoundError(f"Bundled Surge XT skin not found at {src}")
+
+    if _dirs_have_identical_files(src, dst):
+        print(f"  [OK          ] {'Surge Pazo Skin':18s} {dst}")
+        return dst
+
+    action = "WOULD UPDATE" if dst.exists() else "WOULD INSTALL"
+    if dry_run:
+        print(f"  [{action:12s}] {'Surge Pazo Skin':18s} {dst}")
+        return dst
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    done_label = "UPDATED" if dst.exists() else "INSTALLED"
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst)
+    print(f"  [{done_label:12s}] {'Surge Pazo Skin':18s} {dst}")
+    return dst
+
+
+def resolve_repo_root() -> Path:
+    """Find the root containing Pazo's skills and rules in a checkout or wheel."""
+    env_root = os.environ.get("PAZO_ROOT")
+    if env_root:
+        return Path(env_root).expanduser().resolve()
+    package_root = Path(__file__).resolve().parent
+    if (package_root / "skills").is_dir():
+        return package_root
+    return package_root.parents[1]
+
+
+def find_uv(home: Path, *, platform_name: str | None = None) -> str:
+    """Return absolute path to uv if discoverable, falling back to 'uv'."""
+    plat = normalize_platform(platform_name)
+    which = shutil.which("uv")
+    if which:
+        return which
+    if plat == "win32":
+        candidates = [
+            home / ".local/bin/uv.exe",
+            home / ".cargo/bin/uv.exe",
+            home / "AppData/Local/uv/uv.exe",
+        ]
+    else:
+        candidates = [
+            home / ".local/bin/uv",
+            home / ".cargo/bin/uv",
+            Path("/opt/homebrew/bin/uv"),
+            Path("/usr/local/bin/uv"),
+        ]
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return "uv"
+
+
+def _pazo_mcp_command(repo_root: Path, uv_bin: str, *, profile: str = "full") -> list[str]:
+    if not (repo_root / "pyproject.toml").is_file():
+        cmd = [sys.executable, "-m", "pazo.mcp_server"]
+    else:
+        cmd = [
+            uv_bin,
+            "run",
+            "--no-project",
+            "--python",
+            "3.12",
+            "--with",
+            "mcp>=1.0.0",
+            "--with-editable",
+            str(repo_root),
+            "pazo-mcp",
+        ]
+    if profile != "full":
+        cmd.extend(["--profile", profile])
+    return cmd
+
+
+def build_pazo_mcp_entry(
+    repo_root: Path,
+    uv_bin: str,
+    *,
+    include_stdio_type: bool = False,
+    profile: str = "full",
+) -> dict[str, Any]:
+    """Build the standard MCP config for a source checkout or installed wheel."""
+    command, *args = _pazo_mcp_command(repo_root, uv_bin, profile=profile)
+    entry: dict[str, Any] = {}
+    if include_stdio_type:
+        entry["type"] = "stdio"
+    entry["command"] = command
+    entry["args"] = args
+    entry["env"] = {
+        "PAZO_ROOT": str(repo_root),
+    }
+    return entry
+
+
+def build_opencode_mcp_entry(repo_root: Path, uv_bin: str, *, profile: str = "full") -> dict[str, Any]:
+    """Build the OpenCode `mcp.pazo-mcp` local stdio config dict."""
+    return {
+        "type": "local",
+        "command": _pazo_mcp_command(repo_root, uv_bin, profile=profile),
+        "environment": {
+            "PAZO_ROOT": str(repo_root),
+        },
+        "enabled": True,
+    }
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        if mode is not None:
+            os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    _atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
+
+
+def _strip_jsonc(raw: str) -> str:
+    """Strip // and /* */ comments and trailing commas outside string literals."""
+    out: list[str] = []
+    i = 0
+    n = len(raw)
+    in_str = False
+    while i < n:
+        ch = raw[i]
+        if in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(raw[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and raw[i + 1] == "/":
+            i += 2
+            while i < n and raw[i] not in ("\n", "\r"):
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and raw[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (raw[i] == "*" and raw[i + 1] == "/"):
+                i += 1
+            i = min(n, i + 2)
+            continue
+        out.append(ch)
+        i += 1
+    no_comments = "".join(out)
+    return re.sub(r",(\s*[}\]])", r"\1", no_comments)
+
+
+def _loads_jsonc(raw: str) -> Any:
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return json.loads(_strip_jsonc(raw))
+
+
+def _is_dir_link(path: Path) -> bool:
+    return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
+
+
+def _create_dir_link(skill_src: Path, link_path: Path, *, platform_name: str) -> None:
+    try:
+        os.symlink(skill_src, link_path, target_is_directory=True)
+    except OSError:
+        if platform_name != "win32":
+            raise
+        # Fallback to NTFS directory junction on Windows when Developer Mode / admin is disabled.
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link_path), str(skill_src)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+
+def _remove_dir_link(link_path: Path) -> None:
+    if hasattr(link_path, "is_junction") and link_path.is_junction() and not link_path.is_symlink():
+        link_path.rmdir()
+    else:
+        link_path.unlink()
+
+
+def _sync_skill_symlink(
+    label: str,
+    target_dir: Path,
+    skill_src: Path,
+    *,
+    platform_name: str = "darwin",
+    dry_run: bool,
+    uninstall: bool,
+) -> None:
+    link_path = target_dir / skill_src.name
+    src_resolved = skill_src.resolve()
+
+    if uninstall:
+        if _is_dir_link(link_path):
+            if link_path.resolve() == src_resolved:
+                if dry_run:
+                    print(f"  [WOULD UNLINK] {label:18s} {link_path}")
+                else:
+                    _remove_dir_link(link_path)
+                    print(f"  [UNLINKED    ] {label:18s} {link_path}")
+            else:
+                print(f"  [SKIP        ] {label:18s} {link_path} points elsewhere ({link_path.resolve()})")
+        return
+
+    if _is_dir_link(link_path):
+        if link_path.resolve() == src_resolved:
+            print(f"  [OK          ] {label:18s} {link_path} -> {skill_src}")
+            return
+        if dry_run:
+            print(f"  [WOULD RELINK] {label:18s} {link_path} -> {skill_src}")
+        else:
+            _remove_dir_link(link_path)
+            _create_dir_link(skill_src, link_path, platform_name=platform_name)
+            print(f"  [RELINKED    ] {label:18s} {link_path} -> {skill_src}")
+        return
+
+    if link_path.exists():
+        print(f"  [SKIP        ] {label:18s} {link_path} exists and is not a symlink (left untouched)")
+        return
+
+    if dry_run:
+        print(f"  [WOULD LINK  ] {label:18s} {link_path} -> {skill_src}")
+    else:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        _create_dir_link(skill_src, link_path, platform_name=platform_name)
+        print(f"  [LINKED      ] {label:18s} {link_path} -> {skill_src}")
+
+
+def _cleanup_stale_repo_skill_links(
+    label: str,
+    target_dir: Path,
+    skills_src: Path,
+    active_names: set[str],
+    *,
+    dry_run: bool,
+) -> None:
+    """Remove stale symlinks in target_dir that point into this repo's skills/ (e.g., renamed drum-kit -> reza)."""
+    if not target_dir.is_dir():
+        return
+    skills_root = skills_src.resolve()
+    for entry in sorted(target_dir.iterdir()):
+        if not entry.is_symlink():
+            continue
+        if entry.name in active_names:
+            continue
+        try:
+            raw_target = Path(os.readlink(entry))
+            resolved_target = (entry.parent / raw_target).resolve() if not raw_target.is_absolute() else raw_target.resolve()
+        except OSError:
+            continue
+        if resolved_target.parent == skills_root:
+            if dry_run:
+                print(f"  [WOULD CLEAN ] {label:18s} {entry}")
+            else:
+                entry.unlink()
+                print(f"  [CLEANED     ] {label:18s} {entry}")
+
+
+def _cleanup_legacy_antigravity_links(home: Path, skills_src: Path, *, dry_run: bool) -> None:
+    """Remove stale symlinks in legacy ~/.gemini/antigravity/skills/ that point into this repo."""
+    legacy_dir = home / ".gemini/antigravity/skills"
+    _cleanup_stale_repo_skill_links("Antigravity legacy", legacy_dir, skills_src, set(), dry_run=dry_run)
+
+
+def _sync_mcp_config(
+    label: str,
+    config_path: Path,
+    container_key: str,
+    entry: dict[str, Any],
+    *,
+    require_parent_exists: bool,
+    require_file_exists: bool,
+    allow_jsonc: bool = False,
+    default_root: dict[str, Any] | None = None,
+    dry_run: bool,
+    uninstall: bool,
+) -> None:
+    loader = _loads_jsonc if allow_jsonc else json.loads
+
+    if uninstall:
+        if not config_path.is_file():
+            return
+        try:
+            data = loader(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc}")
+            return
+        if not isinstance(data, dict):
+            return
+        servers = data.get(container_key)
+        if not isinstance(servers, dict) or "pazo-mcp" not in servers:
+            return
+        if dry_run:
+            print(f"  [WOULD REMOVE] {label:18s} pazo-mcp from {config_path}")
+        else:
+            del servers["pazo-mcp"]
+            _atomic_write_json(config_path, data)
+            print(f"  [REMOVED     ] {label:18s} pazo-mcp from {config_path}")
+        return
+
+    if require_file_exists and not config_path.is_file():
+        print(f"  [SKIP        ] {label:18s} {config_path} not found (editor not initialized)")
+        return
+    if require_parent_exists and not config_path.parent.is_dir():
+        print(f"  [SKIP        ] {label:18s} {config_path.parent} not found (editor not installed)")
+        return
+
+    if config_path.is_file():
+        try:
+            data = loader(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc} (left untouched)")
+            return
+        if not isinstance(data, dict):
+            print(f"  [WARN        ] {label:18s} {config_path} root is not a JSON object (left untouched)")
+            return
+    else:
+        data = dict(default_root) if default_root else {}
+
+    servers = data.get(container_key)
+    if servers is None:
+        servers = {}
+        data[container_key] = servers
+    elif not isinstance(servers, dict):
+        print(f"  [WARN        ] {label:18s} {config_path}['{container_key}'] is not a dict (left untouched)")
+        return
+
+    if servers.get("pazo-mcp") == entry:
+        print(f"  [OK          ] {label:18s} pazo-mcp in {config_path}")
+        return
+
+    action = "WOULD UPDATE" if dry_run else "UPDATED"
+    if not config_path.is_file():
+        action = "WOULD CREATE" if dry_run else "CREATED"
+
+    if dry_run:
+        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+    else:
+        servers["pazo-mcp"] = entry
+        _atomic_write_json(config_path, data)
+        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+
+
+_CODEX_PAZO_HEADER_RE = re.compile(
+    r'^\s*\[\s*mcp_servers\.(?:"pazo-mcp"|pazo-mcp)(?:\.env)?\s*\]\s*(?:#.*)?$'
+)
+_TOML_TABLE_HEADER_RE = re.compile(r"^\s*\[[^\]]+\]\s*(?:#.*)?$")
+
+
+def _strip_codex_pazo_sections(text: str) -> str:
+    """Remove [mcp_servers.pazo-mcp] and [mcp_servers.pazo-mcp.env] sections cleanly."""
+    lines = text.splitlines()
+    kept: list[str] = []
+    skipping = False
+    for line in lines:
+        if _CODEX_PAZO_HEADER_RE.match(line):
+            skipping = True
+            # Trim excess trailing blank lines immediately preceding the removed section.
+            while len(kept) >= 2 and not kept[-1].strip() and not kept[-2].strip():
+                kept.pop()
+            continue
+        if skipping and _TOML_TABLE_HEADER_RE.match(line):
+            skipping = False
+        if not skipping:
+            kept.append(line)
+    cleaned = "\n".join(kept).rstrip("\n")
+    return (cleaned + "\n") if cleaned else ""
+
+
+def _render_codex_pazo_toml(entry: dict[str, Any]) -> str:
+    args_toml = ", ".join(json.dumps(str(a)) for a in entry["args"])
+    lines = [
+        "[mcp_servers.pazo-mcp]",
+        f"command = {json.dumps(str(entry['command']))}",
+        f"args = [{args_toml}]",
+        "",
+        "[mcp_servers.pazo-mcp.env]",
+    ]
+    for k, v in entry["env"].items():
+        lines.append(f"{k} = {json.dumps(str(v))}")
+    return "\n".join(lines) + "\n"
+
+
+def _sync_codex_toml_mcp(
+    label: str,
+    config_path: Path,
+    entry: dict[str, Any],
+    *,
+    require_parent_exists: bool,
+    dry_run: bool,
+    uninstall: bool,
+) -> None:
+    if uninstall:
+        if not config_path.is_file():
+            return
+        raw = config_path.read_text(encoding="utf-8")
+        try:
+            parsed = tomllib.loads(raw)
+        except tomllib.TOMLDecodeError as exc:
+            print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc}")
+            return
+        mcp_servers = parsed.get("mcp_servers")
+        if not isinstance(mcp_servers, dict) or "pazo-mcp" not in mcp_servers:
+            return
+        updated = _strip_codex_pazo_sections(raw)
+        try:
+            tomllib.loads(updated)
+        except tomllib.TOMLDecodeError as exc:
+            print(f"  [WARN        ] {label:18s} refusing to write invalid TOML to {config_path}: {exc}")
+            return
+        if dry_run:
+            print(f"  [WOULD REMOVE] {label:18s} pazo-mcp from {config_path}")
+        else:
+            _atomic_write_text(config_path, updated)
+            print(f"  [REMOVED     ] {label:18s} pazo-mcp from {config_path}")
+        return
+
+    if require_parent_exists and not config_path.parent.is_dir():
+        print(f"  [SKIP        ] {label:18s} {config_path.parent} not found (client not installed)")
+        return
+
+    existing_raw = ""
+    if config_path.is_file():
+        existing_raw = config_path.read_text(encoding="utf-8")
+        try:
+            parsed = tomllib.loads(existing_raw)
+        except tomllib.TOMLDecodeError as exc:
+            print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc} (left untouched)")
+            return
+        mcp_servers = parsed.get("mcp_servers")
+        if isinstance(mcp_servers, dict) and mcp_servers.get("pazo-mcp") == entry:
+            print(f"  [OK          ] {label:18s} pazo-mcp in {config_path}")
+            return
+
+    base = _strip_codex_pazo_sections(existing_raw)
+    block = _render_codex_pazo_toml(entry)
+    new_text = (base.rstrip("\n") + "\n\n" + block) if base.strip() else block
+    try:
+        tomllib.loads(new_text)
+    except tomllib.TOMLDecodeError as exc:
+        print(f"  [WARN        ] {label:18s} generated invalid TOML for {config_path}: {exc} (left untouched)")
+        return
+
+    action = "WOULD UPDATE" if dry_run else "UPDATED"
+    if not config_path.is_file():
+        action = "WOULD CREATE" if dry_run else "CREATED"
+
+    if dry_run:
+        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+    else:
+        _atomic_write_text(config_path, new_text)
+        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+
+
+def _resolve_opencode_config_path(cfg_dir: Path) -> Path:
+    for name in ("opencode.jsonc", "opencode.json"):
+        candidate = cfg_dir / name
+        if candidate.is_file():
+            return candidate
+    return cfg_dir / "opencode.json"
+
+
+def _parse_clients(clients: str | list[str] | None) -> tuple[set[str], bool]:
+    """Return (selected_clients, is_auto_mode)."""
+    if clients is None:
+        return set(ALL_CLIENTS), True
+    if isinstance(clients, str):
+        raw_tokens = [tok.strip().lower() for tok in clients.split(",") if tok.strip()]
+    else:
+        raw_tokens = [tok.strip().lower() for tok in clients if tok.strip()]
+    if not raw_tokens or "auto" in raw_tokens or "all" in raw_tokens:
+        return set(ALL_CLIENTS), "all" not in raw_tokens
+    unknown = [tok for tok in raw_tokens if tok not in ALL_CLIENTS]
+    if unknown:
+        raise ValueError(f"Unknown client(s) {unknown}; choose from 'auto', 'all', or {list(ALL_CLIENTS)}")
+    return set(raw_tokens), False
+
+
+def run_setup(
+    *,
+    dry_run: bool = False,
+    uninstall: bool = False,
+    skip_mcp: bool = False,
+    clients: str | list[str] | None = None,
+    profile: str = "full",
+    surge_extra_content: bool = False,
+    surge_packs: str | list[str] = "recommended",
+    force_extra_content: bool = False,
+    home: Path | None = None,
+    repo_root: Path | None = None,
+    platform_name: str | None = None,
+    env: dict[str, str] | None = None,
+) -> int:
+    """Link multi-client skills, register pazo-mcp, and (in full profile) prepare Vital/Surge XT."""
+    if profile not in VALID_PROFILES:
+        print(
+            f"error: unknown profile {profile!r}; choose from {', '.join(VALID_PROFILES)}",
+            file=sys.stderr,
+        )
+        return 2
+
+    if profile == "trado" and surge_extra_content:
+        print(
+            "error: --surge-extra-content is not supported with --profile trado "
+            "(use --profile full or `pazo install-surge-content` for Surge XT packs).",
+            file=sys.stderr,
+        )
+        return 2
+
+    resolved_home = (home or Path.home()).expanduser().resolve()
+    resolved_repo = (repo_root or resolve_repo_root()).expanduser().resolve()
+    plat = normalize_platform(platform_name)
+    skills_src = resolved_repo / "skills"
+
+    if not skills_src.is_dir():
+        print(f"error: skills directory not found at {skills_src}", file=sys.stderr)
+        return 1
+
+    try:
+        selected_clients, auto_mode = _parse_clients(clients)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    all_skill_dirs = sorted(p for p in skills_src.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
+    if profile == "trado":
+        skill_dirs = [p for p in all_skill_dirs if p.name in TRADO_PROFILE_SKILLS]
+        if not skill_dirs:
+            print(f"error: required Trado skill not found under {skills_src}", file=sys.stderr)
+            return 1
+    else:
+        skill_dirs = all_skill_dirs
+
+    flags: list[str] = [plat]
+    if profile != "full":
+        flags.append(f"profile={profile}")
+    if dry_run:
+        flags.append("dry-run")
+    if uninstall:
+        flags.append("uninstall")
+    if not auto_mode:
+        flags.append(f"clients={','.join(sorted(selected_clients))}")
+    suffix = f" ({', '.join(flags)})" if flags else ""
+    print(f"pazo {__version__} — setup{suffix}")
+
+    opencode_dir = opencode_config_dir(resolved_home, platform_name=plat, env=env)
+    claude_desktop_dir = claude_desktop_config_dir(resolved_home, platform_name=plat, env=env)
+    vscode_user_dir = vscode_user_config_dir(resolved_home, platform_name=plat, env=env)
+
+    # Core editors always linked when selected; optional clients auto-detected unless explicitly requested.
+    editor_skill_roots: list[tuple[str, Path, bool]] = []
+    if "antigravity" in selected_clients:
+        editor_skill_roots.append(("Antigravity", resolved_home / ".gemini/config/skills", True))
+    if "claude-code" in selected_clients:
+        editor_skill_roots.append(("Claude Code", resolved_home / ".claude/skills", True))
+    if "vscode" in selected_clients:
+        editor_skill_roots.append(("VS Code / Copilot", resolved_home / ".copilot/skills", True))
+    if "codex" in selected_clients:
+        codex_present = (resolved_home / ".codex").is_dir() or (resolved_home / ".agents").is_dir()
+        if uninstall or not auto_mode or codex_present:
+            editor_skill_roots.append(("Agent Skills", resolved_home / ".agents/skills", True))
+    if "opencode" in selected_clients:
+        if uninstall or not auto_mode or opencode_dir.is_dir():
+            editor_skill_roots.append(("OpenCode", opencode_dir / "skills", True))
+    if "cursor" in selected_clients:
+        cursor_present = (resolved_home / ".cursor").is_dir()
+        if uninstall or not auto_mode or cursor_present:
+            editor_skill_roots.append(("Cursor", resolved_home / ".cursor/skills", True))
+
+    active_skill_names = {sdir.name for sdir in skill_dirs}
+    all_skill_names = {sdir.name for sdir in all_skill_dirs}
+    cleanup_keep_names = all_skill_names if uninstall else active_skill_names
+    for label, target_dir, _ in editor_skill_roots:
+        for sdir in skill_dirs:
+            _sync_skill_symlink(
+                label,
+                target_dir,
+                sdir,
+                platform_name=plat,
+                dry_run=dry_run,
+                uninstall=uninstall,
+            )
+        _cleanup_stale_repo_skill_links(label, target_dir, skills_src, cleanup_keep_names, dry_run=dry_run)
+
+    if "antigravity" in selected_clients:
+        _cleanup_legacy_antigravity_links(resolved_home, skills_src, dry_run=dry_run)
+
+    if not skip_mcp:
+        uv_bin = find_uv(resolved_home, platform_name=plat)
+        std_entry = build_pazo_mcp_entry(resolved_repo, uv_bin, include_stdio_type=False, profile=profile)
+        vscode_entry = build_pazo_mcp_entry(resolved_repo, uv_bin, include_stdio_type=True, profile=profile)
+        opencode_entry = build_opencode_mcp_entry(resolved_repo, uv_bin, profile=profile)
+
+        if "antigravity" in selected_clients:
+            _sync_mcp_config(
+                "Antigravity MCP",
+                resolved_home / ".gemini/config/mcp_config.json",
+                "mcpServers",
+                std_entry,
+                require_parent_exists=False,
+                require_file_exists=False,
+                dry_run=dry_run,
+                uninstall=uninstall,
+            )
+
+        if "claude-code" in selected_clients:
+            _sync_mcp_config(
+                "Claude Code MCP",
+                resolved_home / ".claude.json",
+                "mcpServers",
+                std_entry,
+                require_parent_exists=False,
+                require_file_exists=auto_mode,
+                dry_run=dry_run,
+                uninstall=uninstall,
+            )
+
+        if "claude-desktop" in selected_clients:
+            if uninstall or not auto_mode or claude_desktop_dir.is_dir():
+                _sync_mcp_config(
+                    "Claude Desktop MCP",
+                    claude_desktop_dir / "claude_desktop_config.json",
+                    "mcpServers",
+                    std_entry,
+                    require_parent_exists=auto_mode,
+                    require_file_exists=False,
+                    dry_run=dry_run,
+                    uninstall=uninstall,
+                )
+
+        if "vscode" in selected_clients:
+            _sync_mcp_config(
+                "VS Code MCP",
+                vscode_user_dir / "mcp.json",
+                "servers",
+                vscode_entry,
+                require_parent_exists=auto_mode,
+                require_file_exists=False,
+                dry_run=dry_run,
+                uninstall=uninstall,
+            )
+
+        if "codex" in selected_clients:
+            codex_dir = resolved_home / ".codex"
+            if uninstall or not auto_mode or codex_dir.is_dir():
+                _sync_codex_toml_mcp(
+                    "Codex MCP",
+                    codex_dir / "config.toml",
+                    std_entry,
+                    require_parent_exists=auto_mode,
+                    dry_run=dry_run,
+                    uninstall=uninstall,
+                )
+
+        if "opencode" in selected_clients:
+            if uninstall or not auto_mode or opencode_dir.is_dir():
+                _sync_mcp_config(
+                    "OpenCode MCP",
+                    _resolve_opencode_config_path(opencode_dir),
+                    "mcp",
+                    opencode_entry,
+                    require_parent_exists=auto_mode,
+                    require_file_exists=False,
+                    allow_jsonc=True,
+                    default_root={"$schema": "https://opencode.ai/config.json"},
+                    dry_run=dry_run,
+                    uninstall=uninstall,
+                )
+
+        if "cursor" in selected_clients:
+            cursor_dir = resolved_home / ".cursor"
+            if uninstall or not auto_mode or cursor_dir.is_dir():
+                _sync_mcp_config(
+                    "Cursor MCP",
+                    cursor_dir / "mcp.json",
+                    "mcpServers",
+                    std_entry,
+                    require_parent_exists=auto_mode,
+                    require_file_exists=False,
+                    dry_run=dry_run,
+                    uninstall=uninstall,
+                )
+
+        if "lm-studio" in selected_clients:
+            lm_studio_dir = resolved_home / ".lmstudio"
+            if uninstall or not auto_mode or lm_studio_dir.is_dir():
+                _sync_mcp_config(
+                    "LM Studio MCP",
+                    lm_studio_dir / "mcp.json",
+                    "mcpServers",
+                    std_entry,
+                    require_parent_exists=auto_mode,
+                    require_file_exists=False,
+                    dry_run=dry_run,
+                    uninstall=uninstall,
+                )
+
+    if profile == "full":
+        if not uninstall:
+            vital_root = vital_user_presets_root(resolved_home, platform_name=plat, env=env)
+            vital_casal_bank = vital_root / "Casal"
+            vital_pazo_bank = vital_root / "Pazo"
+            print(f"  [{'OK' if vital_casal_bank.exists() else 'INFO':12s}] {'Vital Casal Bank':18s} {vital_casal_bank}")
+            if vital_pazo_bank.is_dir():
+                print(f"  [{'OK':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
+            elif dry_run:
+                print(f"  [{'WOULD MKDIR':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
+            else:
+                vital_pazo_bank.mkdir(parents=True, exist_ok=True)
+                print(f"  [{'CREATED':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
+
+        install_surge_skin(
+            home=resolved_home,
+            platform_name=plat,
+            env=env,
+            dry_run=dry_run,
+            uninstall=uninstall,
+        )
+
+        if surge_extra_content:
+            try:
+                content_res = install_surge_additional_content(
+                    packs=surge_packs,
+                    home=resolved_home,
+                    platform_name=plat,
+                    env=env,
+                    dry_run=dry_run,
+                    force=force_extra_content,
+                    uninstall=uninstall,
+                )
+            except ValueError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            if not uninstall and not dry_run and any(r.get("status") == "installed" for r in content_res["results"]):
+                print(f"  [INFO        ] {'Surge Content':18s} {content_res['rescan_hint']}")
+            if not content_res["ok"]:
+                return 1
+
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="pazo-setup",
+        description="Link Pazo skills and register pazo-mcp across clients.",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=VALID_PROFILES,
+        default=DEFAULT_SETUP_PROFILE,
+        help="Installation profile (default: trado)",
+    )
+    parser.add_argument("--dry-run", "-n", action="store_true", help="Preview changes without modifying disk")
+    parser.add_argument("--uninstall", action="store_true", help="Remove Pazo skill symlinks and pazo-mcp entries")
+    parser.add_argument("--skip-mcp", action="store_true", help="Only manage skill symlinks and synth banks")
+    parser.add_argument(
+        "--clients",
+        type=str,
+        default="auto",
+        help=(
+            "Comma-separated clients to configure "
+            f"(default: auto; options: auto, all, {', '.join(ALL_CLIENTS)})"
+        ),
+    )
+    parser.add_argument(
+        "--surge-extra-content",
+        action="store_true",
+        help="Opt-in: download and install Surge XT Additional Content packs into your Surge XT user data folder",
+    )
+    parser.add_argument(
+        "--surge-packs",
+        type=str,
+        default="recommended",
+        help="Pack selection for --surge-extra-content: 'recommended', 'all', or comma-separated pack IDs",
+    )
+    parser.add_argument("--home", type=Path, default=None, help="Override target HOME directory (useful for testing)")
+    parser.add_argument("--repo-root", type=Path, default=None, help="Override Pazo repository root path")
+    args = parser.parse_args(argv)
+    return run_setup(
+        dry_run=args.dry_run,
+        uninstall=args.uninstall,
+        skip_mcp=args.skip_mcp,
+        clients=args.clients,
+        profile=args.profile,
+        surge_extra_content=args.surge_extra_content,
+        surge_packs=args.surge_packs,
+        home=args.home,
+        repo_root=args.repo_root,
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())
