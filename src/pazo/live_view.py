@@ -10,6 +10,7 @@ Paths (parts and steps are 1-based, Reza voices use their XML `index`):
   its pattern. Lanes sit under `lanes/` because `velocity` is both a field and a lane.
 - Trado: `P`, `P/<field>[/...]` (`TRADO_PART_FIELDS`), `P/<instrument>[/<field>]`,
   `P/<instrument>[/<field>]/<n>` (without a field, `<n>` is a step of `steps`).
+- Casal and Trado: `styles/<id>`, one embedded style of the song (Casal: of its first track).
 - Reza: `master[/<attr>]`, `voice/<index>[/<attr>]`.
 """
 
@@ -63,8 +64,9 @@ class LivePathError(ValueError):
 class LivePath:
     """A parsed path. `str()` gives the canonical spelling.
 
-    `level` is `part`, `field`, `lane` (Casal), `row` (Trado), `master` or `voice` (Reza).
-    `key` is the field, lane key, instrument or XML attribute; `field` and `step` address
+    `level` is `part`, `field`, `lane` (Casal), `row` (Trado), `style` (Casal, Trado),
+    `master` or `voice` (Reza).
+    `key` is the field, lane key, instrument, style id or XML attribute; `field` and `step` address
     inside a lane or row; `rest` addresses inside a nested part field (lists 1-based).
     """
 
@@ -78,8 +80,10 @@ class LivePath:
     rest: tuple[str, ...] = ()
 
     def __str__(self) -> str:
-        if self.level == "master":
-            segments: list[Any] = ["master", self.key]
+        if self.level == "style":
+            segments: list[Any] = ["styles", self.key]
+        elif self.level == "master":
+            segments = ["master", self.key]
         elif self.level == "voice":
             segments = ["voice", self.voice, self.key]
         else:
@@ -116,6 +120,11 @@ def parse_path(kind: str, path: str) -> LivePath:
             voice = _number(seg[1], 0, REZA_NUM_VOICES - 1, "voice index", path)
             return LivePath(kind, "voice", voice=voice, key=seg[2] if len(seg) == 3 else None)
         raise LivePathError(f"{path!r}: Reza paths are master[/<attr>] or voice/<index>[/<attr>]")
+
+    if seg[0] == "styles":
+        if len(seg) != 2:
+            raise LivePathError(f"{path!r}: a style is addressed as styles/<id>")
+        return LivePath(kind, "style", key=seg[1])
 
     part = _number(seg[0], 1, NUM_PARTS, "part", path)
     tail = seg[1:]
@@ -160,6 +169,24 @@ def casal_patterns(payload: dict[str, Any]) -> list[Any]:
     if isinstance(tracks, list) and tracks and isinstance(tracks[0], dict):
         return tracks[0].get("patterns") or []
     return payload.get("patterns") or []
+
+
+def song_styles(kind: str, payload: dict[str, Any]) -> list[Any]:
+    """The embedded styles of a Trado song, or of the first track of a Casal song (`[]` when none)."""
+    if kind == "casal":
+        tracks = payload.get("tracks")
+        owner = tracks[0] if isinstance(tracks, list) and tracks and isinstance(tracks[0], dict) else payload
+    else:
+        owner = payload
+    styles = owner.get("styles")
+    return styles if isinstance(styles, list) else []
+
+
+def find_style(kind: str, payload: dict[str, Any], style_id: str) -> dict[str, Any] | None:
+    for style in song_styles(kind, payload):
+        if isinstance(style, dict) and style.get("id") == style_id:
+            return style
+    return None
 
 
 def casal_empty_lane(key: str) -> dict[str, Any]:
@@ -231,6 +258,12 @@ def resolve_path(kind: str, payload: Any, path: str | LivePath) -> Any:
         attrs = dict(_reza_element(ET.fromstring(payload), p).attrib)
         return attrs if p.key is None else _walk(attrs, (p.key,), text)
 
+    if p.level == "style":
+        style = find_style(p.kind, payload, p.key or "")
+        if style is None:
+            raise LivePathError(f"{text!r}: the song has no style {p.key!r}")
+        return copy.deepcopy(style)
+
     assert p.part is not None
     if p.kind == "casal":
         part, pattern = _casal_part(payload, p.part)
@@ -266,6 +299,22 @@ def resolve_path(kind: str, payload: Any, path: str | LivePath) -> Any:
     if p.step > len(values):
         raise LivePathError(f"{text!r}: no step {p.step}")
     return int(values[p.step - 1])
+
+
+# --- embedded styles ---------------------------------------------------------
+
+
+def _add_styles(view: dict[str, Any], kind: str, payload: dict[str, Any]) -> None:
+    """`styles`: the embedded styles as `{path, id, name}` (their content is `read_live_part('styles/<id>')`)."""
+    styles = []
+    for style in song_styles(kind, payload):
+        if isinstance(style, dict) and isinstance(style.get("id"), str):
+            entry = {"path": f"styles/{style['id']}", "id": style["id"]}
+            if isinstance(style.get("name"), str):
+                entry["name"] = style["name"]
+            styles.append(entry)
+    if styles:
+        view["styles"] = styles
 
 
 # --- Casal -----------------------------------------------------------------
@@ -322,6 +371,7 @@ def _summarize_casal(payload: dict[str, Any]) -> dict[str, Any]:
 
     view: dict[str, Any] = {k: copy.deepcopy(payload[k]) for k in ("name", "bpm", "key") if k in payload}
     view["parts"] = parts
+    _add_styles(view, "casal", payload)
     hidden: dict[str, Any] = {}
     later = [str(n) for n, pat in enumerate(patterns, 1) if n > count and not _casal_pattern_is_empty(pat)]
     if later:
@@ -364,6 +414,7 @@ def _summarize_trado(payload: dict[str, Any]) -> dict[str, Any]:
 
     view: dict[str, Any] = {k: payload[k] for k in ("name",) if k in payload}
     view["parts"] = parts
+    _add_styles(view, "trado", payload)
     view["hidden"] = {"steps": hidden_steps} if hidden_steps else {}
     return view
 
@@ -415,7 +466,10 @@ def summarize(kind: str, payload: Any) -> dict[str, Any]:
 
 
 def part_detail(kind: str, payload: Any, part: int | str) -> dict[str, Any]:
-    """One whole part: every Casal lane or Trado row uncut; for Reza `master` or a voice index."""
+    """One whole part: every Casal lane or Trado row uncut; for Reza `master` or a voice index.
+
+    `styles/<id>` (Casal, Trado) gives one embedded style with all its content.
+    """
     kind = _normalize_kind(kind)
     text = str(part)
 
@@ -426,8 +480,10 @@ def part_detail(kind: str, payload: Any, part: int | str) -> dict[str, Any]:
         return {"path": str(parsed), **{k: _plain(v) for k, v in resolve_path(kind, payload, parsed).items()}}
 
     parsed = parse_path(kind, text)
+    if parsed.level == "style":
+        return {"path": str(parsed), **resolve_path(kind, payload, parsed)}
     if parsed.level != "part":
-        raise LivePathError(f"{text!r}: ask for a part position")
+        raise LivePathError(f"{text!r}: ask for a part position or styles/<id>")
     value = resolve_path(kind, payload, parsed)
     position = parsed.part
     if kind == "casal":

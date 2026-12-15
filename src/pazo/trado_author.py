@@ -19,7 +19,7 @@ from .builders.trado_state import (
     validate_trado_style,
 )
 from .live_validate import validate_trado_live
-from .native_check import check_song_natively, native_song_findings
+from .native_check import check_song_natively, native_song_findings, native_style_findings
 from .paths import get_plugin_checks, valongo_app_support_dir, trado_kits_dir
 from .trado_note_map import build_trado_note_map, validate_trado_note_map
 
@@ -184,6 +184,9 @@ def validate_trado_asset(path: Path) -> tuple[str, list[str], list[str]]:
         return "unknown", [str(exc)], []
     if kind == "trado-song" and not errors:
         errors, warnings = native_song_findings(path, kind, trado_profile=True)
+        return kind, errors, warnings
+    if kind == "trado-style" and not errors:
+        errors, warnings = native_style_findings(path, kind)
         return kind, errors, warnings
     return kind, errors, []
 

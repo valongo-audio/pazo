@@ -1,7 +1,7 @@
 """Prepared preset export and VST3 moduleinfo.json discovery for Pazo.
 
 Shared by both `build_dawproject(..., sync_user_folders=True)` and
-`init_live_session` / `pazo link init` (`PZ.LIVE.2`) so prepared native presets
+`init_live_session` / `pazo link init` so prepared native presets
 and standard VST3 `.vstpreset` files always reflect the exact built state
 (with Kit Key tuning, arrangement, and author stamping already applied).
 """

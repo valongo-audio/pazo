@@ -1,4 +1,4 @@
-"""Unit tests for PZ.LIVE.2: `init_live_session` MCP tool and `pazo link init` CLI."""
+"""Unit tests for `init_live_session` MCP tool and `pazo link init` CLI."""
 
 from __future__ import annotations
 

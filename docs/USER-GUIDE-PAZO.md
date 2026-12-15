@@ -14,7 +14,7 @@ Looking for plug-in setup, step editing, Drummer, or DAW MIDI routing? See the [
 
 ## Requirements and install
 
-Pazo runs locally on **macOS, Linux and Windows** (Python 3.12+). To hear patterns in a DAW and use live editing, install **Trado** on macOS first using its bundled `install.sh` script (see [Trado User Guide — macOS and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). Trado's installer also places the local `pazo-link` and `pazo-midi` helpers in `~/Library/Application Support/Valongo Audio/bin/`.
+Pazo runs locally on **macOS, Linux and Windows** (Python 3.12+). To hear patterns in a DAW and use live editing, install **Trado** on macOS first using the signed `.pkg` installer (see [Trado User Guide — macOS and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). Trado's installer also places the local `pazo-link` and `pazo-midi` helpers in `/Library/Application Support/Valongo Audio/bin/` (source builds use `~/Library/Application Support/Valongo Audio/bin/`).
 
 ### 1. Install `uv`
 
@@ -35,7 +35,7 @@ brew install uv
 For the Trado beta, install Pazo and register the `trado` profile with your detected MCP clients.
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.1/pazo-1.0.0b1-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.2/pazo-1.0.0b2-py3-none-any.whl"
 pazo setup --profile trado
 ```
 
@@ -44,7 +44,7 @@ Setup registers the local MCP server with the Trado profile and links the Trado 
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.1 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.2 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh --profile trado
 ```
@@ -222,7 +222,7 @@ In `--profile trado`, `pazo-mcp` exposes **14 tools** tailored to Trado workflow
 ### `bridge_unavailable` when using live DAW editing
 
 1. Confirm Trado is open in your DAW and **Settings → SONG → Pazo Link** is enabled.
-2. Run `pazo --profile trado doctor` and check that `pazo-link` is found at `~/Library/Application Support/Valongo Audio/bin/pazo-link` (installed automatically by Trado's `install.sh`). If you built Trado from source, set `PAZO_LINK_BIN` to your `pazo-link` binary.
+2. Run `pazo --profile trado doctor` and check that `pazo-link` is found at `/Library/Application Support/Valongo Audio/bin/pazo-link` (installed automatically by Trado's `.pkg` installer) or `~/Library/Application Support/Valongo Audio/bin/pazo-link` for source builds. You can also set `PAZO_LINK_BIN` explicitly.
 3. Make sure your MCP client is running locally on the same Mac as your DAW.
 
 ### `conflict` or `conflict_reverted` on a live edit

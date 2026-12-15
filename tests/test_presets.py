@@ -1,4 +1,4 @@
-"""Unit tests for PZ.LIVE.1: cross-platform VST3 preset paths, moduleinfo.json, and prepared presets."""
+"""Unit tests for cross-platform VST3 preset paths, moduleinfo.json, and prepared presets."""
 
 from __future__ import annotations
 
@@ -443,7 +443,7 @@ def test_prepare_presets_standalone_live_mode_options(tmp_path: Path) -> None:
     work.mkdir()
     manifest = _build_full_session_manifest(work, title="Live Prep")
 
-    # Simulate PZ.LIVE.2 where Trado/Casal/Reza were pushed over Link and VST3 presets are disabled.
+    # Simulate a live session where Trado/Casal/Reza were pushed over Link and VST3 presets are disabled.
     res = prepare_session_presets(
         manifest,
         home=fake_home,

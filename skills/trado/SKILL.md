@@ -52,15 +52,17 @@ Read before authoring (also `format_guide("trado")`):
 
 - Standalone default:
   - Songs: `<valongo_app_support_dir>/Trado/Songs/<slug>.tradosong` (macOS: `~/Library/Application Support/Valongo Audio/Trado/Songs/`).
-  - Styles: `<valongo_app_support_dir>/Trado/Drummer/<slug>.style`.
+  - Styles: `<valongo_app_support_dir>/Trado/Drummer/<slug>.style` (Trado and Casal load `.style` and `.json`).
 - Delegated by `pazo`: `~/Music/Pazo/<slug>/`, referenced in `session.pazo.json`.
 
 ## Validation
 
 1. Write strict UTF-8 JSON: no comments, no trailing commas, `schema: 1`, `type: "song"` or `type: "style"`.
 2. Run `validate_asset` (or `pazo validate <file>`); it detects `.song`, `.tradosong` and `.style`. Fix every error until `valid: true`.
-3. Trado is a MIDI sequencer, so `validate_audio` does not apply to its files; paired Reza kits go through `validate_audio`.
+3. Trado is a MIDI sequencer, so audio validation does not apply to its files.
 
 ## Live Editing
 
-To change an open Trado instance over Link: `read_live_session()`, `read_live_part` only if needed, `apply_live_edit` with `ops` on the view's paths; `payload` only for a whole new song. The playing part waits for its boundary. Follow `format_guide("live")`.
+To change an open Trado instance over Link: `read_live_session()`, `read_live_part` only if needed, `apply_live_edit` with `ops` on the view's paths (`<part>/recipe`, `styles/<id>`); `payload` only for a whole new song. The playing part waits for its boundary. Follow `format_guide("live")`.
+
+**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks, no stopping or starting transport): use Link or files; if a human click is needed (*Reload* in Drummer, BPM, preset, plug-in), ask in one short sentence.

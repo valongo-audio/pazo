@@ -1,4 +1,4 @@
-"""Zero-telemetry local diagnostic support bundle builder for Pazo (M1-33)."""
+"""Zero-telemetry local diagnostic support bundle builder for Pazo."""
 
 from __future__ import annotations
 

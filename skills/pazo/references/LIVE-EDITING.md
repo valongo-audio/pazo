@@ -1,5 +1,13 @@
 # Live Session Editing (Any Open DAW Over Link)
 
+## Never operate the DAW or plug-in UI
+
+**NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI**: no Computer Use, screenshots with clicks, AppleScript or `osascript`, Accessibility clicks or keystrokes, and no stopping, starting or scrubbing transport, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any plug-in window (Trado, Casal, Reza, Vital, Surge XT).
+
+- Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>` and `<part>/recipe`, `revert_live_edit`) or through validated files on disk.
+- If a Link tool cannot do what is asked, say which limit you hit; never fall back to the UI. Do not stop playback to make an edit: a playing part's edit is queued for its boundary.
+- If something truly needs a human action in the DAW (press *Reload* in Trado's Drummer browser to see a saved file, change the BPM, load a preset, insert a plug-in), **stop and ask the user for it in one short sentence**.
+
 After delivering via **either Path 1 or Path 2**, when the user asks to edit or iterate on the **already-open DAW session** (without regenerating a `.dawproject`/`.rpp`/`.mdproject` or saving song files first), use Pazo's in-memory **Pull/Push** bridge tools:
 
 1. **Pull live state first (`read_live_session`):**
@@ -16,6 +24,7 @@ After delivering via **either Path 1 or Path 2**, when the user asks to edit or 
      - `{"op": "set", "path": P, "value": V}`: a field, step, lane, row, voice or whole part (`2/lanes/gate/3`, `1/kick`, `voice/0/tune`, `master/<attr>`).
      - `{"op": "copy", "from": P1, "path": P2}`: part, lane, row or voice onto another of the same kind in that instance (a voice keeps its MIDI note and output).
      - `{"op": "clear", "path": P}`: empty a part, lane or row (CC lanes keep their `controller`).
+     - Trado and Casal also take `styles/<id>` (`set` adds or replaces a style, `clear` removes it) and `<part>/recipe`: see *Recipes and styles over Link* below.
    - `set` also creates fields the views omit while unset: `<part>/name`, `bars`, `groove/swing` (Trado), `locks`, a CC lane's `controller`…
    - To change Casal `voice/strum` or `voice/passing` from `"none"` to an object, set the whole voice object (path `<part>/voice`).
    - To add or remove a song part use `{"op": "add_part", "from": "2", "name": "Bridge"}` (a copy of that part, appended; then `set` its content) or `{"op": "remove_part", "path": "2"}` (later parts move up), in every Trado and Casal instance in the same call. Never rebuild a payload to change part of a song or kit.
@@ -29,3 +38,16 @@ After delivering via **either Path 1 or Path 2**, when the user asks to edit or 
    - Each push is 1 undo step per plugin (`Cmd+Z` only undoes the focused one). When the user says *"undo that"*, call `revert_live_edit(edit_id)`. Only the latest edit of an instance can be reverted; after that the one before is the latest, so undo several newest first. Instances the user or a later edit changed are left as they are.
 7. **Synths & new tracks:**
    - Pazo never edits the open DAW project or mutates Vital's MIDI Learn. For a brand-new track, ask the user to insert the plugin in their DAW and then pull/push into it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth.
+
+## Recipes and styles over Link
+
+A pulled part carries its recipe **and** the steps it generated (Trado `rows`, Casal `lanes`), and the plugin keeps those steps as they are. Pazo therefore drops them when a batch changes a recipe, so the plugin generates the part again. Never rebuild a part by hand to "apply" a recipe.
+
+- **Change a recipe.** `{"op": "set", "path": "2/recipe/x", "value": 0.9}` (Trado `x`/`y` are 0..1, Casal 0..100). Other paths: `2/recipe` (the whole recipe), `2/recipe/y|seed|style|pieces|ways|fill`, and Trado `2/fillsWheel`. The result lists the part under `regenerated`: `by: "plugin"` means its old steps were dropped and the plugin wrote new ones on this push (the `view` is read back from it); report what the new steps look like from that view.
+- **Explicit steps win.** If the same batch also writes steps of that part (`2/kick/5`, `2/lanes/gate/3`, a whole row, lane or part), its rows or lanes stay as sent and nothing is regenerated. To regenerate, change only the recipe (or style).
+- **Locks.** Trado `locks` are respected: Pazo rewrites the unlocked rows from the new recipe and keeps every locked row as it is (`by: "pazo"`, `kept`). A Casal pattern with locked steps is refused with the lanes named, because Pazo cannot run Casal's generator around locks: edit its lanes explicitly, or free it in the same batch (`2/lanes/gate/locks` = `[]`).
+- **Read a style.** Each view lists `styles` as `{path, id, name}`; `read_live_part(id, "styles/<id>")` returns the whole style. Casal keeps its styles on the first track.
+- **Add or replace a style.** `{"op": "set", "path": "styles/<id>", "value": <style>}`; `value.id` must equal `<id>` (1..64 of `a-z`, `0-9`, `-`, `_`). It inserts the style, or replaces the one with that id, and every part whose recipe uses it is regenerated. To put a new style to use, send in one batch the style and `{"op": "set", "path": "2/recipe/style", "value": "<id>"}`.
+- **Remove a style.** `{"op": "clear", "path": "styles/<id>"}`; it is rejected while a part's recipe still uses it.
+- **Checks before the push.** The style goes through Pazo's validators and, when the installed `pazo-midi` has `info --style`, through the plugin's own parser (a choke clash of two hi-hats or a gap in the coverage of `anchor` is refused with the plugin's message). Nothing is pushed on `validation_failed`.
+- **Style files on disk.** Trado and Casal load `.style` (preferred) and `.json` user styles. A saved file shows up in Trado's Drummer browser only after the user presses *Reload*: ask for that in one sentence, or put the style into the open song with `styles/<id>` and skip the browser.

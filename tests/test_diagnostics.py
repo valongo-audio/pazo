@@ -1,4 +1,4 @@
-"""Tests for `pazo diagnostics` zero-telemetry local support bundle (M1-33)."""
+"""Tests for `pazo diagnostics` zero-telemetry local support bundle."""
 
 from __future__ import annotations
 

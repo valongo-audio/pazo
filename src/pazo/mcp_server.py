@@ -1387,6 +1387,42 @@ def _register_trado_maps(mcp: Any, *, trado: bool) -> None:
         return {"ok": True, **result}
 
 
+# Shown to every client in the MCP `instructions`, the `apply_live_edit` description, the live guides and the
+# skills (a model with UI automation once stopped the DAW and clicked Trado).
+_UI_RULE = (
+    "NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI: no Computer Use, "
+    "AppleScript or osascript, Accessibility clicks, and no stopping or starting transport, in Logic Pro, LUNA, "
+    "REAPER, Bitwig, Cubase, Studio Pro or any plug-in window. Change a live session only with the Link tools "
+    "(read_live_session, read_live_part, apply_live_edit, revert_live_edit) or with validated files. If a step "
+    "needs a human action in the DAW (press Reload in Trado's Drummer browser, change the BPM, load a preset, "
+    "insert a plug-in), stop and ask the user for it in one short sentence."
+)
+_LIVE_PATHS = (
+    "A recipe changes by path ('<part>/recipe', e.g. '2/recipe/x' or '2/fillsWheel'; Pazo drops the part's old steps so the "
+    "plugin regenerates them, keeping Trado locks) and a style by 'styles/<id>': "
+    "{\"op\": \"set\", \"path\": \"styles/<id>\", \"value\": <style with that id>} adds or replaces it, "
+    "{\"op\": \"clear\", \"path\": \"styles/<id>\"} removes it."
+)
+def _described(text: str) -> Any:
+    """Give a tool its description from constants shared with the instructions: a docstring cannot be built."""
+
+    def decorate(function: Any) -> Any:
+        function.__doc__ = text
+        return function
+
+    return decorate
+
+
+_TRADO_INSTRUCTIONS = (
+    "Pazo for Trado: author and validate .tradosong songs, .style Drummer styles (Trado and Casal also load "
+    ".json) and note maps, and edit the open song over Link. " + _UI_RULE
+)
+_FULL_INSTRUCTIONS = (
+    "Pazo orchestrates Trado, Reza, Casal, Vital and Surge XT: authoring, validation, DAW projects and live "
+    "editing of open sessions over Link. " + _UI_RULE
+)
+
+
 def _register_trado_profile(mcp: Any, text_result: dict[str, Any]) -> None:
     live = LiveSessionManager(kind="trado")
 
@@ -1462,7 +1498,7 @@ def _register_trado_profile(mcp: Any, text_result: dict[str, Any]) -> None:
 
     @mcp.tool()
     def validate_asset(path: str | None = None, paths: list[str] | None = None) -> dict[str, Any]:
-        """Validate Trado songs, styles or note maps inside the workspace, individually or in a batch."""
+        """Validate Trado songs, styles or note maps inside the workspace, individually or in a batch. A .style (or .json with "type": "style") is also parsed by Trado's own loader through pazo-midi, so a style valid here is one Trado accepts; without a pazo-midi that supports it, a warning says it was not checked."""
         return tool_validate_asset(path=path, paths=paths, trado=True)
 
     @mcp.tool(**text_result)
@@ -1476,8 +1512,11 @@ def _register_trado_profile(mcp: Any, text_result: dict[str, Any]) -> None:
         return _compact_json(live.read_part(id, part))
 
     @mcp.tool(**text_result)
+    @_described(
+        "Apply a batch of targeted edits to pulled Trado instances. See format_guide('live'). "
+        + _LIVE_PATHS + " " + _UI_RULE
+    )
     def apply_live_edit(edits: list[dict[str, Any]]) -> str:
-        """Apply a batch of targeted edits to pulled Trado instances. See format_guide('live')."""
         return _compact_json(live.apply_edit(edits))
 
     @mcp.tool(**text_result)
@@ -1506,7 +1545,7 @@ def create_mcp_server(profile: str = "full") -> Any:
                 "Install it with: pip install 'pazo[mcp]' or run via: uv run --with mcp pazo-mcp"
             ) from exc
 
-    mcp = server_cls("pazo")
+    mcp = server_cls("pazo", instructions=_TRADO_INSTRUCTIONS if profile == "trado" else _FULL_INSTRUCTIONS)
     text_result = _text_result_options(mcp)
     if profile == "trado":
         _register_trado_maps(mcp, trado=True)
@@ -1559,7 +1598,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         strict_author: bool = False,
         paths: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Validate one Pazo asset (`path`) or a batch (`paths`) of .pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, .dawproject, .rpp, or .mdproject files. Builders already validate the projects they write (a project result carries `use` saying so); audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song build_session_bundle can export; without pazo-midi it carries a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
+        """Validate one Pazo asset (`path`) or a batch (`paths`) of .pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, .dawproject, .rpp, or .mdproject files. Builders already validate the projects they write (a project result carries `use` saying so); audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song build_session_bundle can export; a standalone Trado style (.style, or .json with "type": "style") goes through `pazo-midi info --style` the same way. Without pazo-midi, or with one that predates it, they carry a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
         return tool_validate_asset(path=path, strict_author=strict_author, paths=paths)
 
     @mcp.tool()
@@ -1832,8 +1871,15 @@ def create_mcp_server(profile: str = "full") -> Any:
         return _compact_json(tool_read_live_part(id, part))
 
     @mcp.tool(**text_result)
+    @_described(
+        'Edit live instances in one all-or-nothing push: [{"id", "ops": [...]}]. Ops: {"op":"set","path","value"}, '
+        '{"op":"copy","from","path"}, {"op":"clear","path"}, {"op":"add_part","from":"2","name"?} (copy appended at the end), '
+        '{"op":"remove_part","path":"2"}, with the paths of the views ("2/lanes/gate/3", "1/kick", "voice/0/tune", '
+        '"master/<attr>", "styles/<id>"). For a whole new song or kit send {"id","payload"} instead; add "replace_all": true '
+        "when it drops live content. Returns edit_id, changes and the views of the touched parts. "
+        + _LIVE_PATHS + " " + _UI_RULE
+    )
     def apply_live_edit(edits: list[dict[str, Any]]) -> str:
-        """Edit live instances in one all-or-nothing push: [{"id", "ops": [...]}]. Ops: {"op":"set","path","value"}, {"op":"copy","from","path"}, {"op":"clear","path"}, {"op":"add_part","from":"2","name"?} (copy appended at the end), {"op":"remove_part","path":"2"}, with the paths of the views ("2/lanes/gate/3", "1/kick", "voice/0/tune", "master/<attr>"). For a whole new song or kit send {"id","payload"} instead; add "replace_all": true when it drops live content. Returns edit_id, changes and the views of the touched parts."""
         return _compact_json(tool_apply_live_edit(edits=edits))
 
     @mcp.tool(**text_result)

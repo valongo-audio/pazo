@@ -68,6 +68,7 @@ Read before authoring (also `format_guide("casal")`):
 ## Output Destination
 
 - Standalone default: `<valongo_app_support_dir>/Casal/songs/<slug>.casalsong` (macOS: `~/Library/Application Support/Valongo Audio/Casal/songs/`; lowercase `songs`).
+- Standalone styles: `<valongo_app_support_dir>/Casal/styles/<slug>.style` (`.style` or `.json`).
 - Delegated by `pazo`: `~/Music/Pazo/<slug>/`, referenced in `session.pazo.json`.
 
 ## Validation
@@ -78,4 +79,6 @@ Read before authoring (also `format_guide("casal")`):
 
 ## Live Editing
 
-To change an open Casal instance over Link: `read_live_session()` (views, no *Save*), `read_live_part` only if needed, `apply_live_edit` with `ops` on the view's paths; `payload` only for a whole new song. Pair with Trado by part position. Follow `format_guide("live")`.
+To change an open Casal instance over Link: `read_live_session()` (views, no *Save*), `read_live_part` only if needed, `apply_live_edit` with `ops` on the view's paths (`<part>/recipe`, `styles/<id>`); `payload` only for a whole new song. Pair with Trado by part position. Follow `format_guide("live")`.
+
+**Never operate the DAW or plug-in UI** (Computer Use, `osascript`, Accessibility, transport): use Link or files; if a click is needed (*Reload*, BPM, preset, plug-in), ask in one sentence.

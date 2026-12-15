@@ -17,7 +17,17 @@ Roles are `kick`, `snare`, `rim`, `clap`, `hat`, `hat_open`, `ride`, `crash`, `t
 Use `generate_trado_song` with the song object, the selected `map_path` and a new `.tradosong` output. File paths in MCP are workspace-relative. The top-level object contains `type: "song"`, `schema: 1`, a name and a `parts` array of 1–32 parts. Give each part a name, `bars` (1–64), `length` (1–64 steps), and an explicit `groove` with the intended rate. Rates are `1/4`, `1/8`, `1/16`, `1/32`, `1/8T` and `1/16T`. Groove can also set `swing` (50–75), `humanize_velocity`, `humanize_timing_ms`, `accent_velocity`, `beat_emphasis`, `note_length` and `flam_ms`. Host transport controls tempo and meter.
 
 - A manual part uses `rows`. Each row identifies an `instrument` by role or unique `name:` label and uses a `steps` bit string starting at step 1. Optional `acc`, `flam` and `clk` are bit strings. Optional `vel`, `chance`, `rep`, `cond` and `ofs` are space-separated per-step values.
-- A Drummer part uses 16, 32 or 64 steps and a `recipe` referencing the `id` of an embedded top-level `styles` entry. Set `x` and `y` in 0–1, the intended `pieces` and a seed for reproducibility. Use the style reference below for the style object. The workspace writer accepts standalone `.style` and recognized style JSON files.
+- A Drummer part uses 16, 32 or 64 steps and a `recipe` referencing the `id` of an embedded top-level `styles` entry. Set `x` and `y` in 0–1, the intended `pieces` and a seed for reproducibility. Use the style reference below for the style object. The workspace writer accepts standalone `.style` (the preferred extension) and recognized style `.json` files; Trado and Casal load both.
 - If the selected map lacks a role or name, confirm the missing route or agree on an omission or substitution before generating. The coverage report lists the routes the authored rows and recipe settings use.
 
 Use `validate_asset` for standalone map, song or style validation. Song results can report that native loading remains unverified. Confirm the selected map, Song Mode and audible routing in Trado.
+
+## Never operate the DAW or plug-in UI
+
+**NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI**: no Computer Use, screenshots with clicks, AppleScript or `osascript`, Accessibility clicks or keystrokes, and no stopping, starting or scrubbing transport, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any plug-in window (Trado, Casal, Reza, Vital, Surge XT).
+
+- Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>` and `<part>/recipe`, `revert_live_edit`) or through validated files on disk.
+- If a Link tool cannot do what is asked, say which limit you hit; never fall back to the UI. Do not stop playback to make an edit: a playing part's edit is queued for its boundary.
+- If something truly needs a human action in the DAW (press *Reload* in Trado's Drummer browser to see a saved file, change the BPM, load a preset, insert a plug-in), **stop and ask the user for it in one short sentence**.
+
+An open song changes only through `apply_live_edit` (`format_guide("live")`): a recipe by `<part>/recipe`, a style by `styles/<id>`. `validate_asset` parses a standalone `.style` (or `.json` with `"type": "style"`) with Trado's own loader when the installed `pazo-midi` supports it; without it, the result carries a warning, never an error.

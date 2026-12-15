@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -35,7 +36,7 @@ from .live_ops import (
     payload_changes,
 )
 from .live_validate import casal_overridden_edits, validate_casal_live, validate_trado_live
-from .live_view import LivePathError, part_detail, summarize
+from .live_view import LivePathError, part_detail, song_styles, summarize
 from .paths import normalize_platform, valongo_app_support_dir
 
 SUPPORTED_LIVE_KINDS: frozenset[str] = frozenset({"casal", "trado", "reza"})
@@ -634,6 +635,35 @@ def validate_live_payload(kind: str, payload: Any) -> list[str]:
     return [_PART_BARS_ERROR_RE.sub(lambda match: f"{int(match[1]) + 1}/bars: ", error) for error in errors]
 
 
+def native_style_errors(kind: str, before: Any, after: Any) -> list[str]:
+    """What the plugin's own style parser rejects in the embedded styles `after` adds or changes.
+
+    Run after the Python checks, as they are more permissive than the plugin (a choke clash of two
+    hi-hats, a gap in the coverage of `anchor`). Without a `pazo-midi` that has `info --style` the
+    styles are not checked here and the plugin still decides when it loads the patch.
+    """
+    from .native_check import check_style_natively  # native_check imports this module
+
+    if kind not in ("casal", "trado") or not isinstance(after, dict):
+        return []
+    known = {s["id"]: s for s in song_styles(kind, before) if isinstance(s, dict) and isinstance(s.get("id"), str)}
+    changed = [
+        s for s in song_styles(kind, after)
+        if isinstance(s, dict) and isinstance(s.get("id"), str) and known.get(s["id"]) != s
+    ]
+    errors: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="pazo-style-") as folder:
+        for style in changed:
+            path = Path(folder) / "style.style"
+            path.write_text(json.dumps(style), encoding="utf-8")
+            check = check_style_natively(path, kind)
+            if check.status == "rejected":
+                errors.append(f"styles/{style['id']}: {kind.title()} rejects this style when loading it: {check.message}")
+            elif check.status != "passed":
+                break  # no usable pazo-midi: the same answer for every style
+    return errors
+
+
 def _same_xml(a: ET.Element, b: ET.Element) -> bool:
     """Same elements and attributes; formatting, attribute order and `5` vs `5.0` do not count."""
 
@@ -661,6 +691,13 @@ def _same_payload(kind: str, before: Any, after: Any) -> bool:
     return before == after
 
 
+_REGENERATED_NOTE = (
+    "`regenerated` parts follow their new recipe: by `plugin` means Pazo dropped their old steps and the "
+    "plugin generated new ones on this push (`view` is read back from it); by `pazo` means the unlocked "
+    "rows were rewritten here and every locked row kept as it was."
+)
+
+
 def _touched_view(kind: str, payload: Any, touched: Collection[str], *, include_song: bool = False) -> dict[str, Any]:
     """`summarize()` cut to the parts (Casal, Trado) or master and voices (Reza) in `touched`."""
     view = summarize(kind, payload)
@@ -675,7 +712,11 @@ def _touched_view(kind: str, payload: Any, touched: Collection[str], *, include_
         return out
     if include_song and "bpm" in payload:
         song["bpm"] = payload["bpm"]
-    return {**song, "parts": [p for p in view["parts"] if p["path"] in touched], "hidden": view["hidden"]}
+    out = {**song, "parts": [p for p in view["parts"] if p["path"] in touched], "hidden": view["hidden"]}
+    styles = [st for st in view.get("styles", []) if "styles" in touched or st["path"] in touched]
+    if styles:
+        out["styles"] = styles
+    return out
 
 
 def _payload_edit_report(kind: str, before: Any, after: Any) -> dict[str, Any]:
@@ -1293,12 +1334,13 @@ class LiveSessionManager:
             errs = validate_live_payload(kind, result.payload)
             if not errs and kind == "casal":
                 errs = casal_overridden_edits(result.baseline, result.payload)
+            errs = errs or native_style_errors(kind, snap.payload, result.payload)
             if errs:
                 return None, errs, []
             return _PendingEdit(inst_id, kind, snap.edit_rev, result.payload, result), [], []
 
         payload = item["payload"]
-        errs = validate_live_payload(kind, payload)
+        errs = validate_live_payload(kind, payload) or native_style_errors(kind, snap.payload, payload)
         if errs:
             return None, errs, []
         try:
@@ -1498,6 +1540,9 @@ class LiveSessionManager:
                     result["revealed"] = p.ops.revealed
                 if p.ops.warnings:
                     result["warnings"] = p.ops.warnings
+                if p.ops.regenerated:
+                    result["regenerated"] = p.ops.regenerated
+                    result["regenerated_note"] = _REGENERATED_NOTE
                 result["view"] = _touched_view(p.kind, after, p.ops.touched)
             results.update(unchanged)
             any_queued = any(acks[i].status == "queued" for i in touched_ids)

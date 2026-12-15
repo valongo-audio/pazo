@@ -10,7 +10,8 @@ from typing import Any
 
 from pazo.link import validate_live_payload
 from pazo.live_ops import MAX_CHANGES, LiveOpError, WouldClearError, apply_ops, check_whole_payload, would_clear
-from pazo.live_view import LivePathError, casal_empty_lane, casal_patterns, part_detail, resolve_path, summarize
+from pazo.live_view import LivePathError, casal_empty_lane, casal_patterns, find_style, part_detail, resolve_path, summarize
+from live_recipes import CASAL_STYLE, casal_song, trado_rows, trado_song, trado_style
 from test_live_view import BASS, REZA, SESSION, TRADO
 
 CHORDS = SESSION["1000000000000003"][1]
@@ -264,7 +265,7 @@ class WouldClearTest(unittest.TestCase):
 
 
 class ReviewFixesOpsTest(unittest.TestCase):
-    """PZ.LIVEIO.9."""
+    """Regressions found reviewing live read and edit."""
 
     def test_a_voice_copy_keeps_the_target_note_and_output(self) -> None:
         kit = apply_ops("reza", REZA, [_set("voice/1/outputBus", 3)]).payload
@@ -373,3 +374,246 @@ class ReviewFixesOpsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- recipes and embedded styles -------------------------
+# A pulled part carries its recipe and the steps it generated, and the plugin keeps those steps as they
+# are: a recipe that changes by Link is a silent no-op unless the steps leave with the batch.
+
+
+def _rows(part: dict[str, Any]) -> dict[str, str]:
+    return {row["instrument"]: row["steps"] for row in part.get("rows") or []}
+
+
+class TradoRecipeOpsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.song = trado_song()
+
+    def test_a_new_recipe_drops_the_old_rows_for_the_plugin_to_regenerate(self) -> None:
+        for path, value in (("1/recipe/x", 0.9), ("1/recipe/y", 0.3), ("1/recipe/seed", 99), ("1/recipe/style", "second-test"),
+                            ("1/recipe", {"style": "pulse-test", "x": 0.9, "y": 0.8, "seed": 7301}), ("1/fillsWheel", 0.5)):
+            with self.subTest(path):
+                result = apply_ops("trado", self.song, [_set(path, value)])
+                self.assertNotIn("rows", result.payload["parts"][0])
+                self.assertEqual(result.payload["parts"][1], self.song["parts"][1])
+                self.assertEqual(result.regenerated, [{"path": "1", "by": "plugin"}])
+                self.assertEqual(result.touched, ["1"])
+                self.assertEqual(validate_live_payload("trado", result.payload), [])
+                # The report shows what the batch edited, not every step the plugin will rewrite.
+                self.assertEqual(len(result.changes), 1)
+                self.assertTrue(result.changes[0]["path"].startswith("1/"))
+                self.assertFalse(result.changes[0]["path"].startswith(("1/kick", "1/hat")))
+
+    def test_the_bajada_case_changes_one_field_and_nothing_else_is_reported(self) -> None:
+        result = apply_ops("trado", self.song, [_set("1/recipe/x", 0.9)])
+        self.assertEqual(result.changes, [{"path": "1/recipe/x", "before": 0.2, "after": 0.9}])
+        self.assertEqual({k: v for k, v in result.payload["parts"][0].items() if k != "recipe"},
+                         {k: v for k, v in self.song["parts"][0].items() if k not in ("recipe", "rows")})
+
+    def test_a_batch_that_edits_the_steps_of_the_part_keeps_its_rows(self) -> None:
+        for edit in (_set("1/kick/2", 1), _set("1/ride", {"steps": "1010"}), _clear("1/hat"),
+                     _set("1", {**part_detail("trado", self.song, 1)}), _copy("2", "1")):
+            with self.subTest(edit):
+                result = apply_ops("trado", self.song, [_set("1/recipe/x", 0.9), edit])
+                self.assertEqual(result.regenerated, [])
+                self.assertIn("rows", result.payload["parts"][0])
+
+    def test_steps_edited_in_another_part_do_not_stop_the_regeneration(self) -> None:
+        result = apply_ops("trado", self.song, [_set("1/recipe/x", 0.9), _set("2/kick/2", 1)])
+        self.assertNotIn("rows", result.payload["parts"][0])
+        self.assertEqual(_rows(result.payload["parts"][1])["kick"][1], "1")
+        self.assertEqual(result.regenerated, [{"path": "1", "by": "plugin"}])
+
+    def test_a_recipe_set_to_what_it_already_is_regenerates_nothing(self) -> None:
+        # The rows of a pulled part may hold what the user did by hand since the recipe ran.
+        recipe = copy.deepcopy(self.song["parts"][0]["recipe"])
+        result = apply_ops("trado", self.song, [_set("1/recipe/x", 0.2), _set("1/recipe", recipe), _set("2/name", "Renamed")])
+        self.assertEqual(result.regenerated, [])
+        self.assertEqual(result.payload["parts"][0], self.song["parts"][0])
+
+    def test_fields_that_are_not_the_recipe_leave_the_rows_alone(self) -> None:
+        result = apply_ops("trado", self.song, [_set("1/name", "A"), _set("1/groove", {"swing": 60}), _set("1/locks", ["kick"])])
+        self.assertEqual((result.regenerated, _rows(result.payload["parts"][0])), ([], _rows(self.song["parts"][0])))
+
+    def test_a_part_with_locks_is_rewritten_around_them(self) -> None:
+        song = trado_song(locks=["hat"])
+        hat = next(r for r in song["parts"][0]["rows"] if r["instrument"] == "hat")
+        hat["steps"] = "1" + hat["steps"][1:]  # played by hand since the recipe ran, and locked
+        before = copy.deepcopy(song)
+        result = apply_ops("trado", song, [_set("1/recipe/x", 0.9)])
+        part = result.payload["parts"][0]
+        self.assertEqual(song, before)
+        self.assertEqual(result.regenerated, [{"path": "1", "by": "pazo", "kept": ["hat"]}])
+        self.assertEqual(part["locks"], ["hat"])
+        self.assertEqual(next(r for r in part["rows"] if r["instrument"] == "hat"), hat)
+        fresh = {r["instrument"]: r for r in trado_rows({**song, "parts": [{**part, "rows": []}, *song["parts"][1:]]}, 1)}
+        for row in part["rows"]:
+            if row["instrument"] != "hat":
+                self.assertEqual(row, fresh[row["instrument"]])
+        self.assertNotEqual(_rows(part)["kick"], _rows(song["parts"][0])["kick"])  # the pad's X moved the kick
+        self.assertEqual(sorted(_rows(part)), sorted(["hat", *(i for i in fresh if i != "hat")]))
+        self.assertEqual(validate_live_payload("trado", result.payload), [])
+
+    def test_locks_freed_in_the_same_batch_leave_it_to_the_plugin(self) -> None:
+        result = apply_ops("trado", trado_song(locks=["hat"]), [_set("1/locks", []), _set("1/recipe/x", 0.9)])
+        self.assertEqual(result.regenerated, [{"path": "1", "by": "plugin"}])
+        self.assertNotIn("rows", result.payload["parts"][0])
+
+    def test_an_unknown_style_is_left_to_the_validators(self) -> None:
+        song = trado_song(locks=["hat"])
+        result = apply_ops("trado", song, [_set("1/recipe/style", "nowhere")])
+        self.assertEqual(result.payload["parts"][0]["rows"], song["parts"][0]["rows"])
+        self.assertTrue(validate_live_payload("trado", result.payload))
+
+    def test_positions_follow_added_and_removed_parts(self) -> None:
+        moved = apply_ops("trado", self.song, [_set("2/recipe/x", 0.9), {"op": "remove_part", "path": "1"}])
+        self.assertEqual(moved.regenerated, [{"path": "1", "by": "plugin"}])
+        self.assertNotIn("rows", moved.payload["parts"][0])
+        self.assertEqual(moved.touched, ["1"])
+        added = apply_ops("trado", self.song, [_set("1/recipe/x", 0.9), {"op": "add_part", "from": "1"}])
+        self.assertEqual([p["path"] for p in added.regenerated], ["1", "3"])
+        self.assertTrue(all("rows" not in added.payload["parts"][i] for i in (0, 2)))
+        self.assertIn("rows", added.payload["parts"][1])
+
+
+class TradoStyleOpsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.song = trado_song()
+
+    def test_replacing_a_style_regenerates_the_parts_that_use_it(self) -> None:
+        richer = trado_style("pulse-test", anchor=[{"id": "all", "x": [0, 1], "pattern": {
+            "kick": "|O-o- O-o- O-o- O-o-|", "snare": "|---- O--- ---- O---|"}}])
+        result = apply_ops("trado", self.song, [_set("styles/pulse-test", richer)])
+        self.assertEqual(find_style("trado", result.payload, "pulse-test"), richer)
+        self.assertEqual(find_style("trado", result.payload, "second-test"), self.song["styles"][1])
+        self.assertNotIn("rows", result.payload["parts"][0])
+        self.assertEqual(result.payload["parts"][1], self.song["parts"][1])
+        self.assertEqual(result.regenerated, [{"path": "1", "by": "plugin"}])
+        self.assertEqual(result.touched, ["styles/pulse-test", "1"])
+        self.assertEqual([c["path"] for c in result.changes], ["styles/pulse-test"])
+        self.assertEqual(validate_live_payload("trado", result.payload), [])
+
+    def test_a_style_for_a_part_whose_steps_the_batch_writes_keeps_them(self) -> None:
+        result = apply_ops("trado", self.song, [_set("styles/pulse-test", trado_style("pulse-test", name="Renamed")), _set("1/kick/2", 1)])
+        self.assertEqual(result.regenerated, [])
+        self.assertIn("rows", result.payload["parts"][0])
+
+    def test_a_new_style_is_added_and_nothing_is_regenerated(self) -> None:
+        style = trado_style("fresh-one")
+        result = apply_ops("trado", self.song, [_set("styles/fresh-one", style)])
+        self.assertEqual([s["id"] for s in result.payload["styles"]], ["pulse-test", "second-test", "fresh-one"])
+        self.assertEqual((result.regenerated, result.payload["parts"]), ([], self.song["parts"]))
+        # A style is long: the change keeps only how many fields it has.
+        self.assertEqual(result.changes, [{"path": "styles/fresh-one", "before": None, "after": {"fields": len(style)}}])
+        # ... and a part can be pointed at it in the same batch: that part runs its recipe again.
+        pointed = apply_ops("trado", self.song, [_set("styles/fresh-one", style), _set("2/recipe/style", "fresh-one")])
+        self.assertEqual(pointed.regenerated, [{"path": "2", "by": "plugin"}])
+        self.assertEqual(validate_live_payload("trado", pointed.payload), [])
+
+    def test_a_song_without_styles_gets_the_key(self) -> None:
+        result = apply_ops("trado", TRADO, [_set("styles/solo", trado_style("solo"))])
+        self.assertEqual([s["id"] for s in result.payload["styles"]], ["solo"])
+        self.assertEqual(apply_ops("trado", result.payload, [_clear("styles/solo")]).payload, TRADO)
+
+    def test_the_value_must_carry_the_id_of_the_path(self) -> None:
+        for value in (trado_style("other"), {k: v for k, v in trado_style("x").items() if k != "id"}, "pulse-test", []):
+            with self.subTest(value), self.assertRaisesRegex(LiveOpError, "id|object"):
+                apply_ops("trado", self.song, [_set("styles/x", value)])
+        for style_id in ("Upper", "has space", "x" * 65):
+            with self.subTest(style_id), self.assertRaisesRegex(LiveOpError, "style id"):
+                apply_ops("trado", self.song, [_set(f"styles/{style_id}", trado_style(style_id))])
+
+    def test_clear_removes_a_style_and_a_part_that_uses_it_is_rejected(self) -> None:
+        spare = apply_ops("trado", self.song, [_set("styles/spare", trado_style("spare"))]).payload
+        cleared = apply_ops("trado", spare, [_clear("styles/spare")])
+        self.assertEqual(cleared.payload, self.song)
+        self.assertEqual(cleared.changes, [{"path": "styles/spare", "before": {"fields": 7}, "after": None}])
+        used = apply_ops("trado", self.song, [_clear("styles/second-test")])
+        self.assertEqual([s["id"] for s in used.payload["styles"]], ["pulse-test"])
+        self.assertTrue(any("not found in song styles" in e for e in validate_live_payload("trado", used.payload)))
+        with self.assertRaises(LivePathError):
+            apply_ops("trado", self.song, [_clear("styles/nowhere")])
+
+    def test_only_whole_styles_are_addressed_and_none_is_copied(self) -> None:
+        for path in ("styles", "styles/pulse-test/name", "styles/"):
+            with self.subTest(path), self.assertRaises(LivePathError):
+                apply_ops("trado", self.song, [_set(path, 1)])
+        with self.assertRaises(LiveOpError):
+            apply_ops("trado", self.song, [_copy("styles/pulse-test", "styles/second-test")])
+        with self.assertRaises(LiveOpError):
+            apply_ops("trado", self.song, [_copy("1", "styles/second-test")])
+
+    def test_the_view_values_set_back_change_nothing(self) -> None:
+        detail = part_detail("trado", self.song, "styles/pulse-test")
+        self.assertEqual(apply_ops("trado", self.song, [_set("styles/pulse-test", detail)]).payload, self.song)
+
+
+class CasalRecipeOpsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.song = casal_song()
+
+    def _pattern(self, payload: dict[str, Any], position: int) -> dict[str, Any]:
+        return casal_patterns(payload)[position - 1]
+
+    def test_a_new_recipe_drops_the_old_lanes_for_the_plugin_to_regenerate(self) -> None:
+        for path, value in (("1/recipe/x", 90), ("1/recipe/y", 10), ("1/recipe/seed", 5), ("1/recipe/style", "second-bass"),
+                            ("1/recipe", {"style": "pulse-bass", "seed": 1, "x": 90, "y": 50})):
+            with self.subTest(path):
+                result = apply_ops("casal", self.song, [_set(path, value)])
+                self.assertNotIn("lanes", self._pattern(result.payload, 1))
+                self.assertEqual(self._pattern(result.payload, 2), self._pattern(self.song, 2))
+                self.assertEqual(result.regenerated, [{"path": "1", "by": "plugin"}])
+                self.assertEqual(result.touched, ["1"])
+                self.assertEqual(validate_live_payload("casal", result.payload), [])
+        one = apply_ops("casal", self.song, [_set("1/recipe/x", 90)])
+        self.assertEqual(one.changes, [{"path": "1/recipe/x", "before": 40, "after": 90}])
+
+    def test_a_batch_that_edits_the_lanes_of_the_pattern_keeps_them(self) -> None:
+        for edit in (_set("1/lanes/gate/3", 1), _clear("1/lanes/gate"), _copy("2", "1"), _copy("2/lanes/gate", "1/lanes/hold")):
+            with self.subTest(edit):
+                result = apply_ops("casal", self.song, [_set("1/recipe/x", 90), edit])
+                self.assertEqual(result.regenerated, [])
+                self.assertIn("lanes", self._pattern(result.payload, 1))
+
+    def test_a_recipe_set_to_what_it_already_is_regenerates_nothing(self) -> None:
+        result = apply_ops("casal", self.song, [_set("1/recipe/x", 40), _set("2/swing", 55)])
+        self.assertEqual(result.regenerated, [])
+        self.assertEqual(self._pattern(result.payload, 1), self._pattern(self.song, 1))
+
+    def test_a_pattern_with_locked_steps_is_refused_instead_of_losing_them(self) -> None:
+        locked = casal_song(locked_lane="gate")
+        with self.assertRaisesRegex(LiveOpError, r"gate.*locked steps"):
+            apply_ops("casal", locked, [_set("1/recipe/x", 90)])
+        # An edit of its lanes keeps them, as before, and freeing the locks in the same batch regenerates.
+        kept = apply_ops("casal", locked, [_set("1/recipe/x", 90), _set("1/lanes/gate/3", 1)])
+        self.assertEqual(kept.regenerated, [])
+        self.assertEqual(self._pattern(kept.payload, 1)["lanes"]["gate"]["locks"], [0, 2])
+        freed = apply_ops("casal", locked, [_set("1/recipe/x", 90), _set("1/lanes/gate/locks", [])])
+        self.assertEqual(freed.regenerated, [{"path": "1", "by": "plugin"}])
+        self.assertNotIn("lanes", self._pattern(freed.payload, 1))
+
+    def test_a_style_change_regenerates_the_patterns_that_use_it(self) -> None:
+        style = {**copy.deepcopy(self.song["tracks"][0]["styles"][0]), "name": "Pulse Bass II"}
+        result = apply_ops("casal", self.song, [_set("styles/pulse-bass", style)])
+        self.assertEqual(find_style("casal", result.payload, "pulse-bass"), style)
+        self.assertEqual(result.regenerated, [{"path": "1", "by": "plugin"}])
+        self.assertNotIn("lanes", self._pattern(result.payload, 1))
+        self.assertEqual(self._pattern(result.payload, 2), self._pattern(self.song, 2))
+        self.assertEqual(result.touched, ["styles/pulse-bass", "1"])
+        self.assertEqual(validate_live_payload("casal", result.payload), [])
+        locked = casal_song(locked_lane="gate")
+        with self.assertRaises(LiveOpError):
+            apply_ops("casal", locked, [_set("styles/pulse-bass", style)])
+
+    def test_styles_live_in_the_first_track_and_in_a_song_without_tracks(self) -> None:
+        result = apply_ops("casal", self.song, [_set("styles/extra", {**CASAL_STYLE, "id": "extra"}), _clear("styles/second-bass")])
+        self.assertEqual([s["id"] for s in result.payload["tracks"][0]["styles"]], ["pulse-bass", "extra"])
+        self.assertNotIn("styles", result.payload)
+        self.assertEqual(result.regenerated, [{"path": "2", "by": "plugin"}])  # it used second-bass
+        flat = {"format": "casal-song", "version": 1, "patterns": [{}], "parts": [{"name": "A"}]}
+        added = apply_ops("casal", flat, [_set("styles/extra", {**CASAL_STYLE, "id": "extra"})])
+        self.assertEqual([s["id"] for s in added.payload["styles"]], ["extra"])
+
+    def test_the_bass_fixture_without_recipes_is_untouched_by_all_this(self) -> None:
+        result = apply_ops("casal", BASS, [_set("1/lanes/gate/3", 1)])
+        self.assertEqual((result.regenerated, result.touched), ([], ["1"]))

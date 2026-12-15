@@ -3,7 +3,8 @@
 The asset validators (`builders/`) stay lenient; a live payload is also held to what the
 Casal and Trado song loaders accept, and what a plugin would silently ignore is an error too.
 Errors start with the path an op would use. Run after the asset validators.
-Embedded styles, custom qualities and progressions are only read for their ids.
+Custom qualities and progressions are only read for their ids. Embedded styles are checked
+whole, with the asset validators, and reported by the path an op would use: `styles/<id>`.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from .builders import casal_state as casal
-from .builders.trado_state import PIECE_NAMES, ROLE_DEFAULTS
+from .builders.trado_state import PIECE_NAMES, ROLE_DEFAULTS, validate_trado_style
 from .live_view import casal_patterns
 
 CASAL_LABEL_BYTES = 32
@@ -62,6 +63,25 @@ def _ids(entries: Any) -> set[str]:
 class _Check:
     def __init__(self) -> None:
         self.errors: list[str] = []
+
+    def styles(self, styles: Any, where: str, content: Any) -> None:
+        """Each embedded style is an object with its own `id`, and `content(style)` finds nothing wrong in it."""
+        if styles is None:
+            return
+        if not isinstance(styles, list):
+            self.fail(where, "must be a list")
+            return
+        seen: set[str] = set()
+        for index, style in enumerate(styles):
+            if not isinstance(style, dict) or not isinstance(style.get("id"), str) or not style["id"]:
+                self.fail(f"{where}[{index}]", "must be an object with a text 'id'")
+                continue
+            at = f"styles/{style['id']}"
+            if style["id"] in seen:
+                self.fail(at, "this id is used by more than one style")
+            seen.add(style["id"])
+            for error in content(style):
+                self.fail(at, error)
 
     def fail(self, where: str, message: str) -> None:
         self.errors.append(f"{where}: {message}" if where else message)
@@ -124,6 +144,7 @@ class _Casal(_Check):
         for position, part in enumerate(song.get("parts") or [], 1):
             self.part(part, str(position))
         if "tracks" not in song:
+            self.styles(song.get("styles"), "styles", self.style_content)
             self.patterns(song.get("patterns"), "")
             return
         if "styles" in song:
@@ -132,10 +153,16 @@ class _Casal(_Check):
             # Ops edit the first track, so its errors carry plain op paths.
             self.track(track, f"tracks[{index}] " if index else "")
 
+    def style_content(self, style: dict[str, Any]) -> list[str]:
+        errors: list[str] = []
+        casal._validate_style(style, "style", set(), self.qualities, errors)
+        return [error.removeprefix("style.") for error in errors]
+
     def track(self, value: Any, prefix: str) -> None:
         where = prefix.strip() or "tracks[0]"
         track = self.obj(value, where, _TRACK_KEYS)
         self.name(track.get("name"), 32, f"{where}/name", empty=False)
+        self.styles(track.get("styles"), f"{where}/styles", self.style_content)
         if "ownHarmony" in track and not isinstance(track["ownHarmony"], bool):
             self.fail(f"{where}/ownHarmony", "must be true or false")
         self.integer(track, "active", 1, casal.CASAL_NUM_PATTERNS, where)
@@ -378,6 +405,7 @@ class _Trado(_Check):
             if not isinstance(tags, list) or len(tags) > 12 or not all(map(_is_tag, tags)) or len(set(tags)) != len(tags):
                 self.fail("tags", "must be up to 12 different tags of a-z, 0-9 and -")
         self.settings(song.get("instruments", []))
+        self.styles(song.get("styles"), "styles", validate_trado_style)
         styles = _ids(song.get("styles"))
         for position, part in enumerate(song.get("parts") or [], 1):
             self.part(part, str(position), styles)

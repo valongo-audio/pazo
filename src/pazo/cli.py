@@ -33,7 +33,7 @@ from .morningdaw import (
     build_morningdaw_project,
     validate_morningdaw_project,
 )
-from .native_check import native_song_findings
+from .native_check import native_song_findings, native_style_findings
 from .paths import get_plugin_checks
 from .reaper import ReaperValidationError, build_reaper_project, validate_reaper_project
 from .setup_env import ALL_CLIENTS, DEFAULT_SETUP_PROFILE, VALID_PROFILES, install_surge_skin, resolve_repo_root, run_setup
@@ -208,6 +208,15 @@ def cmd_diagnostics(*, out_path: str | None = None, profile: str = "full") -> in
     return 0
 
 
+def _trado_style_findings(path: Path, data: object) -> tuple[str, list[str], list[str]]:
+    """A standalone Trado style: the Python validator, then the plugin's own parser (`pazo-midi`)."""
+    errors = validate_trado_style(data)
+    if errors:
+        return "trado-style", errors, []
+    native_errors, native_warnings = native_style_findings(path, "trado-style")
+    return "trado-style", native_errors, native_warnings
+
+
 def detect_and_validate_asset_with_warnings(
     path: str | Path,
     *,
@@ -284,7 +293,7 @@ def detect_and_validate_asset_with_warnings(
             data = json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             return "trado-style", [f"Invalid JSON: {exc}"], []
-        return "trado-style", validate_trado_style(data), []
+        return _trado_style_findings(p, data)
 
     if suffix in (".song", ".tradosong", ".casalsong", ".json"):
         try:
@@ -300,7 +309,7 @@ def detect_and_validate_asset_with_warnings(
             native_errors, native_warnings = native_song_findings(p, "casal-song")
             return "casal-song", native_errors, native_warnings + casal_scale_warnings(data)
         if data.get("type") == "style":
-            return "trado-style", validate_trado_style(data), []
+            return _trado_style_findings(p, data)
         if data.get("type") == "song" or suffix in (".song", ".tradosong"):
             trado_errors = validate_trado_song(data)
             if trado_errors:

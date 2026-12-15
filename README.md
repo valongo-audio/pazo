@@ -32,7 +32,7 @@ Instead of generating a flat, uneditable audio file in the cloud, Pazo connects 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register the Trado profile in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.1/pazo-1.0.0b1-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.2/pazo-1.0.0b2-py3-none-any.whl"
 pazo setup --profile trado
 ```
 

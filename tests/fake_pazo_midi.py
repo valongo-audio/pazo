@@ -1,7 +1,7 @@
 """A fake `pazo-midi` executable that follows contract 1 (SPEC §11.1).
 
 `--version`, `render --state --out --bpm --time-sig`, `info --state` and
-`info --song --plugin` print one JSON object and exit 0 ok, 1 input rejected, 2 usage, 3 output I/O, 4 render.
+`info --song --plugin` and `info --style --plugin` print one JSON object and exit 0 ok, 1 input rejected, 2 usage, 3 output I/O, 4 render.
 Every call is appended to `<binary>.log` as one JSON line.
 """
 
@@ -43,6 +43,19 @@ if command == "info" and "--song" in options:
     if CONFIG["reject_song"]:
         fail("invalid_input", CONFIG["reject_song"], 1)
     reply({{"status": "ok", "plugin": options.get("--plugin", "trado"), "parts": CONFIG["parts"]}})
+if command == "info" and "--style" in options:
+    with open(__file__ + ".log", "a", encoding="utf-8") as log:
+        log.write(json.dumps({{"args": args}}) + "\\n")
+    if CONFIG["old_style"]:
+        fail("usage", "unknown option --style", 2)
+    try:
+        style = json.loads(Path(options["--style"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        fail("invalid_input", str(exc), 1)
+    if CONFIG["reject_style"] and CONFIG["reject_style_id"] in (None, style.get("id")):
+        fail("invalid_input", CONFIG["reject_style"], 1)
+    reply({{"status": "ok", "id": style.get("id", ""), "name": style.get("name", ""),
+            "warnings": CONFIG["style_warnings"]}})
 allowed = {{"--state", "--time-sig"}} | ({{"--out", "--bpm"}} if command == "render" else set())
 if set(options) - allowed or "--state" not in options:
     fail("usage", "unknown or missing option", 2)
@@ -99,13 +112,19 @@ def write_fake_pazo_midi(
     casal_messages: list[tuple[float, int, int, int]] | None = None,
     fail: str | None = None,
     reject_song: str | None = None,
+    reject_style: str | None = None,
+    reject_style_id: str | None = None,
+    old_style: bool = False,
+    style_warnings: list[str] | None = None,
 ) -> Path:
     """Write the fake. Notes are `(beat, beats, channel, key, velocity)`.
 
     `fail` ("TRADO" or "CASAL") makes calls for that plugin exit 4; `reject_song`
     makes `info --song` reject every song with that message, and `render --state` reject
     every state as "not a valid ... state", as the real helper does with a song its
-    plugin refuses.
+    plugin refuses. `reject_style` does the same for `info --style` (only for the style with
+    `reject_style_id` when given), `old_style` answers it as a `pazo-midi` that predates the
+    option does (usage error, exit 2) and `style_warnings` are what an accepted style reports.
     """
     config: dict[str, Any] = {
         "parts": [{"name": n, "bars": b} for n, b in parts or [("Intro", 4), ("Drop", 8)]],
@@ -113,6 +132,10 @@ def write_fake_pazo_midi(
         "CASAL": {"notes": casal_notes or [(0, 2, 0, 48, 90)], "messages": casal_messages or []},
         "fail": fail,
         "reject_song": reject_song,
+        "reject_style": reject_style,
+        "reject_style_id": reject_style_id,
+        "old_style": old_style,
+        "style_warnings": style_warnings or [],
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(

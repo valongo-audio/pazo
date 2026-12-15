@@ -197,3 +197,53 @@ class LiveViewTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveStylesViewTest(unittest.TestCase):
+    """Embedded styles: `styles/<id>` paths and their compact listing."""
+
+    def setUp(self) -> None:
+        from live_recipes import casal_song, trado_song
+
+        self.songs = {"trado": trado_song(), "casal": casal_song()}
+
+    def test_the_paths_parse_and_print_back(self) -> None:
+        for kind in ("trado", "casal"):
+            path = parse_path(kind, "styles/pulse-test")
+            self.assertEqual((path.level, path.key, path.part, str(path)), ("style", "pulse-test", None, "styles/pulse-test"))
+        for bad in ("styles", "styles/a/b", "styles/a/b/c"):
+            for kind in ("trado", "casal"):
+                with self.subTest(f"{kind} {bad}"), self.assertRaises(LivePathError):
+                    parse_path(kind, bad)
+        with self.assertRaises(LivePathError):
+            parse_path("reza", "styles/x")
+
+    def test_a_style_is_resolved_and_read_whole(self) -> None:
+        for kind, style_id in (("trado", "pulse-test"), ("casal", "pulse-bass")):
+            payload = self.songs[kind]
+            style = resolve_path(kind, payload, f"styles/{style_id}")
+            self.assertEqual(style["id"], style_id)
+            self.assertEqual(part_detail(kind, payload, f"styles/{style_id}"), {"path": f"styles/{style_id}", **style})
+            with self.assertRaises(LivePathError):
+                resolve_path(kind, payload, "styles/nowhere")
+            with self.assertRaises(LivePathError):
+                part_detail(kind, payload, "styles")
+
+    def test_the_view_lists_the_styles_compactly(self) -> None:
+        trado = summarize("trado", self.songs["trado"])
+        self.assertEqual(trado["styles"], [{"path": "styles/pulse-test", "id": "pulse-test", "name": "Pulse-Test"},
+                                           {"path": "styles/second-test", "id": "second-test", "name": "Second-Test"}])
+        self.assertEqual([p["recipe"]["style"] for p in trado["parts"]], ["pulse-test", "second-test"])
+        casal = summarize("casal", self.songs["casal"])
+        self.assertEqual([s["path"] for s in casal["styles"]], ["styles/pulse-bass", "styles/second-bass"])
+        self.assertLess(len(json.dumps(trado["styles"])) + len(json.dumps(casal["styles"])), 500)
+
+    def test_songs_without_styles_keep_their_view(self) -> None:
+        for kind, payload in (("trado", TRADO), ("casal", BASS)):
+            self.assertNotIn("styles", summarize(kind, payload))
+
+    def test_the_views_paths_all_resolve(self) -> None:
+        for kind in ("trado", "casal"):
+            view = summarize(kind, self.songs[kind])
+            for path in _paths(view):
+                resolve_path(kind, self.songs[kind], path)

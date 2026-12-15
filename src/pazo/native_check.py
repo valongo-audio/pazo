@@ -1,4 +1,4 @@
-"""Songs checked by the plugin's own loader through `pazo-midi info --song` (SPEC §12.1).
+"""Songs and styles checked by the plugin's own loader through `pazo-midi info --song|--style` (SPEC §12.1).
 
 Pazo's Python validators check the shape of a song; Trado and Casal check more when they
 load it (a Drummer style pattern longer than 2 bars, for example). `validate_asset` and
@@ -58,6 +58,78 @@ def check_song_natively(
     if proc.returncode == 1 and reply.get("code") == "invalid_input":
         return NativeSongCheck("rejected", message)
     return NativeSongCheck("failed", f"exit {proc.returncode}, {reply.get('code', 'no code')}: {message}")
+
+
+STYLE_PLUGINS = {"trado-style": "trado"}
+# What a `pazo-midi` older than `info --style` says: a usage error (exit 2) for the option.
+_OLD_STYLE_OPTION = "unknown option --style"
+
+
+@dataclass(frozen=True)
+class NativeStyleCheck:
+    status: str  # "passed", "rejected", "outdated", "unavailable" or "failed"
+    message: str = ""
+    warnings: tuple[str, ...] = ()
+
+
+def check_style_natively(
+    path: str | Path, plugin: str = "trado", *, env: dict[str, str] | None = None
+) -> NativeStyleCheck:
+    """Load a standalone style with the plugin's own parser through `pazo-midi info --style`."""
+    binary = pazo_midi_binary(env=env)
+    available, reason = probe_native_helper(binary)
+    if not available:
+        return NativeStyleCheck("unavailable", reason)
+    command = [str(binary), "info", "--style", str(Path(path).expanduser()), "--plugin", plugin]
+    try:
+        proc = subprocess.run(
+            command, capture_output=True, text=True, timeout=CHECK_TIMEOUT_S, check=False
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return NativeStyleCheck("failed", str(exc))
+    try:
+        reply = json.loads(proc.stdout)
+    except ValueError:
+        reply = None
+    if not isinstance(reply, dict):
+        if proc.returncode == 2 and _OLD_STYLE_OPTION in proc.stderr:
+            return NativeStyleCheck("outdated", _OLD_STYLE_OPTION)
+        return NativeStyleCheck("failed", f"exit {proc.returncode}, no JSON object")
+    message = str(reply.get("message", "no message"))
+    if proc.returncode == 0 and reply.get("status") == "ok":
+        found = reply.get("warnings")
+        warnings = tuple(str(w) for w in found) if isinstance(found, list) else ()
+        return NativeStyleCheck("passed", warnings=warnings)
+    if proc.returncode == 2 and (_OLD_STYLE_OPTION in message or _OLD_STYLE_OPTION in proc.stderr):
+        return NativeStyleCheck("outdated", _OLD_STYLE_OPTION)
+    if proc.returncode == 1 and reply.get("code") == "invalid_input":
+        return NativeStyleCheck("rejected", message)
+    return NativeStyleCheck("failed", f"exit {proc.returncode}, {reply.get('code', 'no code')}: {message}")
+
+
+def native_style_findings(
+    path: str | Path, kind: str = "trado-style", *, env: dict[str, str] | None = None
+) -> tuple[list[str], list[str]]:
+    """`(errors, warnings)` for `validate_asset` on a style that passed the Python validator.
+
+    An installed `pazo-midi` that predates `info --style`, or none at all, only warns:
+    it never turns a style the plugin may well accept into an error.
+    """
+    plugin = STYLE_PLUGINS[kind]
+    name = plugin.title()
+    check = check_style_natively(path, plugin, env=env)
+    if check.status == "rejected":
+        return [f"{name} rejects this style when loading it: {check.message}"], []
+    if check.status == "outdated":
+        return [], [
+            f"Not checked by {name}'s own style loader: the installed pazo-midi predates `info --style`. "
+            "Update the Valongo Audio installer, then run `pazo doctor`."
+        ]
+    if check.status == "unavailable":
+        return [], [f"Not checked by {name}'s own style loader (pazo-midi unavailable: {check.message})."]
+    if check.status == "failed":
+        return [], [f"{name}'s own style loader check did not run: {check.message}"]
+    return [], [f"{name} style loader: {warning}" for warning in check.warnings]
 
 
 def native_song_findings(

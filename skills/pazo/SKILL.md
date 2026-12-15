@@ -43,7 +43,7 @@ Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): his
 - Lock title, BPM, time signature, key (`root` + `scale`) and sections with explicit `bars`. Sketch: 4–6 parts unless the user gives a number. Full track: 8–14 parts, about 2.5–4.5 min.
 - Song Mode: Trado and Casal get the same part count and identical `bars` per part. Reusing installed songs: a top-level `arrangement` in `session.pazo.json` maps `trado_part` and `casal_part` with explicit `bars`, without touching the installed files.
 - Tracks:
-  - `Drums`: `chain: "trado_reza"`, or `"midi"` without Trado/Reza. A `.tradosong` with embedded Drummer `styles` + `recipe`, and a `.rezakit` with `kit_key` = song root.
+  - `Drums`: `chain: "trado_reza"`, or `"midi"` without Trado/Reza. A `.tradosong` with embedded Drummer `styles` + `recipe` (standalone `.style`; `.json` loads too), and a `.rezakit` with `kit_key` = song root.
   - A requested or agreed custom kit is required. Write its XML via `write_workspace_file`, validate it, and reference the session-local `.rezakit`. If blocked, report the missing kit and use a substitute only if the user agreed to it.
   - `Bass`, `Chords`, `Arp`, `Melody`, `Pad`: `chain: "casal_vital"` or `"casal_surge"`, one shared `.casalsong` with embedded `track.styles` + `recipe`, and a role-matched `.vital` or `.fxp` per track.
 - Synth per track: the user's choice; else the best synth for that sound (CREATIVE-DIRECTION §3) among `available_synths`, honoring a non-`auto` `synth_preference`. Every track gets its own identity line (source → shaping → motion → space).
@@ -84,3 +84,5 @@ The builder's `report`, copied as is, or the live `checklist`; each track's orig
 ## After Delivery
 
 For any change to a delivered session, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (or `format_guide("live")`): `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit`. Never rebuild over an open project silently: if it is unclear whether to edit live or rebuild, ask.
+
+**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks, no transport control): use Link or files; if a click is needed (*Reload*, BPM, preset, plug-in), ask in one short sentence.

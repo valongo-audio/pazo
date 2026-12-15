@@ -7,8 +7,12 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any
+
+from fake_pazo_midi import read_calls, write_fake_pazo_midi
+from live_recipes import casal_song, trado_song, trado_style
 
 from pazo.link import LiveSessionManager, _extract_xml_snapshot
 from pazo.mcp_server import create_mcp_server, reset_live_session_manager
@@ -353,3 +357,134 @@ class LiveWiringTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveRecipeWiringTest(unittest.TestCase):
+    """Recipes and embedded styles over Link, on a pulled Trado and Casal."""
+
+    # The bridge, the fake `pazo-link` and their helpers are those of LiveWiringTest.
+    _poke, _live, _count, _apply = (LiveWiringTest._poke, LiveWiringTest._live, LiveWiringTest._count, LiveWiringTest._apply)
+
+    def setUp(self) -> None:
+        LiveWiringTest.setUp(self)
+        self._poke(DRUMS, payload=trado_song())
+        self._poke(BASS, payload=casal_song())
+        # A helper of its own: its log holds only what these tests ask.
+        binary = write_fake_pazo_midi(self.tmp / "default-bin" / "pazo-midi")
+        patcher = unittest.mock.patch.dict(os.environ, {"PAZO_MIDI_BIN": str(binary)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _part(self, position: int, inst_id: str = DRUMS) -> dict[str, Any]:
+        return self._live(inst_id)["parts"][position - 1]
+
+    def _midi_calls(self) -> list[dict[str, Any]]:
+        return read_calls(Path(os.environ["PAZO_MIDI_BIN"]))
+
+    def test_trado_recipe_by_link_is_no_longer_a_placebo(self) -> None:
+        # Regression: `Bajada` X 0.37 -> 0.90 left the steps as they were.
+        self.mgr.read_session()
+        result = self._apply(DRUMS, _set("1/recipe/x", 0.9))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self._part(1)["recipe"]["x"], 0.9)
+        self.assertNotIn("rows", self._part(1))  # the plugin regenerates them from the recipe it was sent
+        self.assertEqual(self._part(2)["rows"], trado_song()["parts"][1]["rows"])
+        report = result["results"][DRUMS]
+        self.assertEqual(report["regenerated"], [{"path": "1", "by": "plugin"}])
+        self.assertIn("plugin", report["regenerated_note"])
+        self.assertEqual(report["changes"], [{"path": "1/recipe/x", "before": 0.2, "after": 0.9}])
+        self.assertEqual([p["path"] for p in report["view"]["parts"]], ["1"])
+        self.assertEqual(self._midi_calls(), [])  # no style changed: the plugin's style parser is not asked
+
+        reverted = self.mgr.revert_edit(result["edit_id"])
+        self.assertTrue(reverted["ok"], reverted)
+        self.assertEqual(self._live(DRUMS), trado_song())
+
+    def test_trado_recipe_with_locks_pushes_the_locked_rows_untouched(self) -> None:
+        song = trado_song(locks=["hat"])
+        hat = next(r for r in song["parts"][0]["rows"] if r["instrument"] == "hat")
+        hat["steps"] = "1" + hat["steps"][1:]
+        self._poke(DRUMS, payload=song)
+        self.mgr.read_session()
+        result = self._apply(DRUMS, _set("1/recipe/x", 0.9))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["results"][DRUMS]["regenerated"], [{"path": "1", "by": "pazo", "kept": ["hat"]}])
+        pushed = {r["instrument"]: r for r in self._part(1)["rows"]}
+        self.assertEqual(pushed["hat"], hat)
+        self.assertNotEqual(pushed["kick"]["steps"], next(r for r in song["parts"][0]["rows"] if r["instrument"] == "kick")["steps"])
+        self.assertEqual(self._part(1)["locks"], ["hat"])
+
+    def test_a_style_goes_into_the_song_and_its_parts_follow_it(self) -> None:
+        self.mgr.read_session()
+        session = self.mgr.read_session()
+        drums = next(i for i in session["instances"] if i["id"] == DRUMS)
+        self.assertEqual([s["path"] for s in drums["view"]["styles"]], ["styles/pulse-test", "styles/second-test"])
+        detail = self.mgr.read_part(DRUMS, "styles/pulse-test")["detail"]
+        self.assertEqual(detail["id"], "pulse-test")
+
+        style = {**{k: v for k, v in detail.items() if k != "path"}, "name": "Pulse Test II"}
+        result = self._apply(DRUMS, _set("styles/pulse-test", style))
+        self.assertTrue(result["ok"], result)
+        live = self._live(DRUMS)
+        self.assertEqual(live["styles"][0]["name"], "Pulse Test II")
+        self.assertNotIn("rows", live["parts"][0])
+        self.assertIn("rows", live["parts"][1])
+        report = result["results"][DRUMS]
+        self.assertEqual(report["regenerated"], [{"path": "1", "by": "plugin"}])
+        self.assertEqual([s["path"] for s in report["view"]["styles"]], ["styles/pulse-test"])
+        self.assertEqual([c["path"] for c in report["changes"]], ["styles/pulse-test"])
+        self.assertEqual([c["args"][-1] for c in self._midi_calls()], ["trado"])  # the plugin's parser saw the one that changed
+
+    def test_a_style_the_plugin_rejects_is_never_pushed(self) -> None:
+        binary = write_fake_pazo_midi(self.tmp / "bin" / "pazo-midi", reject_style="anchor: no level covers X from 0 to 0.1")
+        with unittest.mock.patch.dict(os.environ, {"PAZO_MIDI_BIN": str(binary)}):
+            self.mgr.read_session()
+            style = trado_style("pulse-test", name="Rejected")
+            result = self._apply(DRUMS, _set("styles/pulse-test", style))
+            self.assertEqual(result["status"], "validation_failed")
+            errors = result["validation_errors"][DRUMS]
+            self.assertEqual(errors, ["styles/pulse-test: Trado rejects this style when loading it: anchor: no level covers X from 0 to 0.1"])
+            self.assertEqual(self._count("push_count"), 0)
+            # A whole payload with that style is held to the same check; one that keeps it as it was is not.
+            whole = trado_song()
+            whole["styles"][0] = style
+            self.assertEqual(self.mgr.apply_edit([{"id": DRUMS, "payload": whole}])["status"], "validation_failed")
+            self.assertTrue(self._apply(DRUMS, _set("1/recipe/x", 0.9))["ok"])
+
+    def test_a_pazo_midi_without_style_support_does_not_block_a_style(self) -> None:
+        binary = write_fake_pazo_midi(self.tmp / "bin" / "pazo-midi", old_style=True)
+        with unittest.mock.patch.dict(os.environ, {"PAZO_MIDI_BIN": str(binary)}):
+            self.mgr.read_session()
+            self.assertTrue(self._apply(DRUMS, _set("styles/fresh", trado_style("fresh")))["ok"])
+        self.assertEqual([s["id"] for s in self._live(DRUMS)["styles"]][-1], "fresh")
+
+    def test_casal_recipe_by_link_pushes_the_pattern_without_its_old_lanes(self) -> None:
+        self.mgr.read_session()
+        result = self._apply(BASS, _set("1/recipe/x", 90))
+        self.assertTrue(result["ok"], result)
+        patterns = self._live(BASS)["tracks"][0]["patterns"]
+        self.assertEqual(patterns[0]["recipe"]["x"], 90)
+        self.assertNotIn("lanes", patterns[0])
+        self.assertEqual(patterns[1], casal_song()["tracks"][0]["patterns"][1])
+        self.assertEqual(result["results"][BASS]["regenerated"], [{"path": "1", "by": "plugin"}])
+
+        restored = self.mgr.revert_edit(result["edit_id"])
+        self.assertTrue(restored["ok"], restored)
+        self.assertEqual(self._live(BASS), casal_song())
+
+    def test_casal_style_by_link_and_locked_lanes(self) -> None:
+        self.mgr.read_session()
+        style = {**casal_song()["tracks"][0]["styles"][0], "name": "Pulse Bass II"}
+        result = self._apply(BASS, _set("styles/pulse-bass", style))
+        self.assertTrue(result["ok"], result)
+        track = self._live(BASS)["tracks"][0]
+        self.assertEqual(track["styles"][0]["name"], "Pulse Bass II")
+        self.assertNotIn("lanes", track["patterns"][0])
+        self.assertIn("lanes", track["patterns"][1])
+        self.assertEqual(self._midi_calls()[-1]["args"][-1], "casal")
+
+        self._poke(BASS, payload=casal_song(locked_lane="gate"))
+        self.mgr.read_session()
+        refused = self._apply(BASS, _set("1/recipe/x", 90))
+        self.assertEqual(refused["status"], "validation_failed")
+        self.assertIn("locked steps", refused["validation_errors"][BASS][0])

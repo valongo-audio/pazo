@@ -5,8 +5,16 @@ payload passed in is never modified. `apply_ops` runs `set` / `copy` / `clear` i
 `would_clear` lists the content a whole replacement payload would drop. Neither validates
 that the resulting song or kit is musically valid: the caller runs the plugin validators.
 
-Ops edit parts and patterns (Casal), parts (Trado) and `<MASTER>`/`<VOICE>` (Reza).
+Ops edit parts and patterns (Casal), parts (Trado) and `<MASTER>`/`<VOICE>` (Reza); Casal and
+Trado also `styles/<id>`, the styles a song carries.
 Whole-payload reports also compare song and kit settings.
+
+A part pulled from a plugin carries its recipe *and* the steps it generated (Trado `rows`, Casal
+`lanes`), and the plugin keeps those steps as they are: only a part that arrives without them runs
+its recipe again. So when a batch changes a part's recipe (or a style the part uses) and does not
+edit its steps, `apply_ops` drops them for the plugin to regenerate (`OpsResult.regenerated`); a Trado
+part with `locks` is regenerated here around its locked rows, and a Casal pattern with locked steps is
+refused, because Pazo cannot run Casal's generator around locks.
 """
 
 from __future__ import annotations
@@ -14,11 +22,14 @@ from __future__ import annotations
 import copy
 import json
 import math
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from itertools import zip_longest
 from typing import Any
 
+from pazo.builders.trado_drummer import GeneratedCell
+from pazo.builders.trado_state import plan_trado_recipe
 from pazo.live_view import (
     CASAL_NUM_STEPS,
     TRADO_BIT_FIELDS,
@@ -36,8 +47,10 @@ from pazo.live_view import (
     _walk,
     casal_empty_lane,
     casal_patterns,
+    find_style,
     parse_path,
     resolve_path,
+    song_styles,
 )
 
 MAX_CHANGES = 20
@@ -45,6 +58,7 @@ MAX_CHANGES = 20
 _TRADO_EMPTY_FIELDS = ("steps", "acc", "flam", "vel", "rep", "chance", "cond")
 _OP_KEYS = {"set": {"op", "path", "value"}, "copy": {"op", "path", "from"}, "clear": {"op", "path"}}
 _COPY_LEVELS = frozenset({"part", "lane", "row", "voice"})
+_STYLE_ID = re.compile(r"^[a-z0-9_-]{1,64}$")
 # Keys a plugin leaves out of its export while unset, which `set` may create (the validators check them).
 _CASAL_SONG_PART_KEYS = frozenset({"name", "bars", "key", "chord", "alternatives"})
 _CASAL_PATTERN_KEYS = frozenset({"name", "recipe"})
@@ -81,6 +95,8 @@ class OpsResult:
     audible now. `touched` lists the parts (`"2"`) or elements (`"voice/3"`) the ops targeted.
     `baseline` (Casal) is the old payload with the whole-part copies already made.
     `warnings` reports Casal step writes that are stored past the final lane length.
+    `regenerated` lists `{path, by}` for each part whose steps follow its new recipe: `by` is `plugin`
+    (the steps were dropped and the plugin generates them on the push) or `pazo` (rewritten here).
     """
 
     payload: Any
@@ -90,6 +106,7 @@ class OpsResult:
     touched: list[str]
     baseline: Any = None
     warnings: list[dict[str, Any]] = field(default_factory=list)
+    regenerated: list[dict[str, Any]] = field(default_factory=list)
 
 
 # --- value checks ------------------------------------------------------------
@@ -441,6 +458,114 @@ def _trado_clear(payload: dict[str, Any], p: LivePath, path: str) -> None:
     part["rows"] = []
 
 
+# --- embedded styles ---------------------------------------------------------
+
+
+def _styles_owner(kind: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Where `styles` lives: the Trado song, the first Casal track, or a Casal song without tracks."""
+    tracks = payload.get("tracks")
+    if kind == "casal" and isinstance(tracks, list) and tracks and isinstance(tracks[0], dict):
+        return tracks[0]
+    return payload
+
+
+def _style_set(kind: str, payload: dict[str, Any], p: LivePath, value: Any, path: str) -> None:
+    """Insert the style `p.key` or replace the one with that id; the value must carry the same `id`."""
+    if not isinstance(p.key, str) or not _STYLE_ID.match(p.key):
+        raise LiveOpError(f"{path!r}: a style id is 1..64 characters of a-z, 0-9, '-' and '_'")
+    style = copy.deepcopy(_object(value, path))
+    if style.get("id") != p.key:
+        raise LiveOpError(f"{path!r}: the style's 'id' must be {p.key!r}, got {style.get('id')!r}")
+    owner = _styles_owner(kind, payload)
+    styles = owner.setdefault("styles", [])
+    if not isinstance(styles, list):
+        raise LiveOpError(f"{path!r}: the song's 'styles' is not a list")
+    for index, old in enumerate(styles):
+        if isinstance(old, dict) and old.get("id") == p.key:
+            styles[index] = style
+            return
+    styles.append(style)
+
+
+def _style_clear(kind: str, payload: dict[str, Any], p: LivePath, path: str) -> None:
+    """Remove the style `p.key`. A part that still uses it is rejected by `live_validate`."""
+    owner = _styles_owner(kind, payload)
+    styles = owner.get("styles")
+    if find_style(kind, payload, p.key or "") is None or not isinstance(styles, list):
+        raise LivePathError(f"{path!r}: the song has no style {p.key!r}")
+    styles[:] = [s for s in styles if not (isinstance(s, dict) and s.get("id") == p.key)]
+    if not styles:
+        del owner["styles"]
+
+
+def _style_changes(kind: str, before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """One change per embedded style that was added, replaced or removed (content shortened)."""
+    out: list[dict[str, Any]] = []
+    old = {s["id"]: s for s in song_styles(kind, before) if isinstance(s, dict) and isinstance(s.get("id"), str)}
+    new = {s["id"]: s for s in song_styles(kind, after) if isinstance(s, dict) and isinstance(s.get("id"), str)}
+    for style_id in {**old, **new}:
+        if old.get(style_id) != new.get(style_id):
+            out.append({
+                "path": f"styles/{style_id}",
+                "before": _compact_value(old[style_id]) if style_id in old else None,
+                "after": _compact_value(new[style_id]) if style_id in new else None,
+            })
+    return out
+
+
+# --- regenerating a part from its recipe -------------------------------------
+
+
+def _row_from_cells(instrument: str, cells: list[GeneratedCell]) -> dict[str, Any]:
+    """A Trado row (64 values per field, like a pulled row) from the cells of the recipe planner."""
+    on = [i < len(cells) and cells[i].on for i in range(TRADO_NUM_STEPS)]
+    fields: dict[str, list[int]] = {
+        "steps": [int(v) for v in on],
+        "acc": [0] * TRADO_NUM_STEPS,
+        "flam": [int(on[i] and cells[i].flam) for i in range(TRADO_NUM_STEPS)],
+        "vel": [cells[i].velocity if on[i] else TRADO_STEP_DEFAULTS["vel"] for i in range(TRADO_NUM_STEPS)],
+        "rep": [cells[i].repeat if on[i] else TRADO_STEP_DEFAULTS["rep"] for i in range(TRADO_NUM_STEPS)],
+        "chance": [cells[i].chance if on[i] else TRADO_STEP_DEFAULTS["chance"] for i in range(TRADO_NUM_STEPS)],
+        "cond": [0] * TRADO_NUM_STEPS,
+    }
+    offsets = [cells[i].offset_ms if on[i] else 0 for i in range(TRADO_NUM_STEPS)]
+    if any(offsets):
+        fields["ofs"] = offsets
+    row: dict[str, Any] = {"instrument": instrument}
+    row.update({name: _trado_text(name, values) for name, values in fields.items()})
+    return row
+
+
+def _trado_regenerate_around_locks(payload: dict[str, Any], position: int) -> bool:
+    """Rewrite the unlocked rows of a part from its recipe, keeping every locked row as it is.
+
+    The plugin leaves a locked row empty when it regenerates a part that comes without rows, so
+    a part with locks goes to it with all its rows. False: the part's style is not in the song
+    (the validators report that) and nothing changed.
+    """
+    part = _trado_part(payload, position, str(position))
+    recipe = part.get("recipe")
+    style = find_style("trado", payload, recipe.get("style", "") if isinstance(recipe, dict) else "")
+    if style is None:
+        return False
+    try:
+        plan = plan_trado_recipe(style, part)
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise LiveOpError(f"{position}: cannot regenerate the part from its recipe around its locks: {exc}") from exc
+    locked = {i for i in part.get("locks") or [] if isinstance(i, str)}
+    rows = [r for r in part.get("rows") or [] if isinstance(r, dict) and r.get("instrument") in locked]
+    fresh = [_row_from_cells(role, cells) for role, cells in plan.items() if role not in locked]
+    # Rows keep their place; a role that had no row yet comes after them.
+    order = {r["instrument"]: n for n, r in enumerate(part.get("rows") or []) if isinstance(r, dict)}
+    rows = sorted([*rows, *fresh], key=lambda r: order.get(r["instrument"], len(order)))
+    part["rows"] = rows
+    return True
+
+
+def _casal_locked_lanes(pattern: dict[str, Any]) -> list[str]:
+    return [k for k, lane in (pattern.get("lanes") or {}).items() if isinstance(lane, dict) and lane.get("locks")]
+
+
 # --- Reza --------------------------------------------------------------------
 
 
@@ -641,8 +766,8 @@ def _parse_op(kind: str, op: Any) -> tuple[str, LivePath, LivePath | None]:
         whole = all(p.field is None and not (p.level == "voice" and p.key) for p in (source, target))
         if source.level != target.level or target.level not in _COPY_LEVELS or not whole:
             raise LiveOpError(f"cannot copy {str(source)!r} onto {str(target)!r}: copy a whole part, lane, row or voice onto another")
-    if name == "clear" and (target.level not in ("part", "lane", "row") or target.field is not None):
-        raise LiveOpError(f"{str(target)!r}: only a part, lane or row can be cleared")
+    if name == "clear" and (target.level not in ("part", "lane", "row", "style") or target.field is not None):
+        raise LiveOpError(f"{str(target)!r}: only a part, lane, row or style can be cleared")
     return name, target, source
 
 
@@ -713,6 +838,90 @@ def _part_op(kind: str, payload: dict[str, Any], op: dict[str, Any]) -> list[str
     return [str(i) for i in range(position, len(parts) + 1)]
 
 
+class _Regen:
+    """Which parts a batch changed the recipe of, which it edited the steps of, and which styles it changed."""
+
+    def __init__(self) -> None:
+        self.recipe: set[int] = set()
+        self.steps: set[int] = set()
+        self.styles: set[str] = set()
+
+    def add_part(self, source: int, new: int) -> None:
+        for positions in (self.recipe, self.steps):
+            if source in positions:
+                positions.add(new)
+
+    def remove_part(self, removed: int) -> None:
+        for name in ("recipe", "steps"):
+            setattr(self, name, {n - (n > removed) for n in getattr(self, name) if n != removed})
+
+
+def _recipe_state(kind: str, payload: dict[str, Any], position: int) -> Any:
+    """What the generator of a part reads from the part itself: its recipe (Trado also `fillsWheel`)."""
+    if kind == "casal":
+        return copy.deepcopy(_item(casal_patterns(payload), position).get("recipe"))
+    part = _item(payload.get("parts"), position)
+    return copy.deepcopy((part.get("recipe"), part.get("fillsWheel")))
+
+
+def _edits_steps(target: LivePath) -> bool:
+    """A write to the steps of a part (a whole part, a row or a lane), as opposed to a field of it.
+
+    The `locks` of a Casal lane are not: dropping them is how a batch frees a pattern to regenerate.
+    """
+    if target.level == "field":
+        return False
+    return not (target.level == "lane" and target.field == "locks")
+
+
+def _regenerate(kind: str, payload: dict[str, Any], regen: _Regen) -> tuple[list[int], list[dict[str, Any]], list[int]]:
+    """Parts to run the recipe of again: `(positions, regenerated entries, positions whose steps to drop)`.
+
+    Rewrites a Trado part with locks here; the steps to drop are left in place so the report can
+    still show what the batch edited, and `_drop_steps` takes them out last.
+    """
+    parts = payload.get("parts") or []
+    count = len(parts) if kind == "trado" else max(len(parts), len(casal_patterns(payload)))
+    positions: list[int] = []
+    entries: list[dict[str, Any]] = []
+    drop: list[int] = []
+    for position in range(1, count + 1):
+        if position in regen.steps:
+            continue
+        holder = _item(parts, position) if kind == "trado" else _item(casal_patterns(payload), position)
+        recipe = holder.get("recipe")
+        if not isinstance(recipe, dict):
+            continue
+        if position not in regen.recipe and recipe.get("style") not in regen.styles:
+            continue
+        positions.append(position)
+        if kind == "casal":
+            locked = _casal_locked_lanes(holder)
+            if locked:
+                raise LiveOpError(
+                    f"{position}: its recipe or style changed, but lanes {', '.join(locked)} hold locked steps, "
+                    "and Pazo cannot run Casal's generator around locks. Edit its lanes explicitly "
+                    f"({position}/lanes/<lane>), or free it first with {position}/lanes/<lane>/locks = []"
+                )
+            drop.append(position)
+            entries.append({"path": str(position), "by": "plugin"})
+        elif holder.get("locks"):
+            if _trado_regenerate_around_locks(payload, position):
+                entries.append({"path": str(position), "by": "pazo", "kept": list(holder["locks"])})
+        else:
+            drop.append(position)
+            entries.append({"path": str(position), "by": "plugin"})
+    return positions, entries, drop
+
+
+def _drop_steps(kind: str, payload: dict[str, Any], positions: list[int]) -> None:
+    for position in positions:
+        if kind == "trado":
+            _item(payload.get("parts"), position).pop("rows", None)
+        else:
+            _item(casal_patterns(payload), position).pop("lanes", None)
+
+
 def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
     """Run `ops` in order on a copy of `payload`. All or nothing: any bad op raises.
 
@@ -731,9 +940,12 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
             raise LiveOpError(f"A {kind} payload must be an object")
         result = copy.deepcopy(payload)
     baseline = copy.deepcopy(payload) if kind == "casal" else None
+    regenerated: list[dict[str, Any]] = []
+    drop: list[int] = []
 
     found: Audible = {}
     touched: dict[str, None] = {}
+    regen = _Regen()
     edited_patterns: dict[int, tuple[dict[str, Any], dict[str, list[int]]]] = {}
     for number, op in enumerate(ops, 1):
         try:
@@ -745,7 +957,13 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
                     _part_op(kind, baseline, op)
                 if op["op"] == "remove_part":
                     count = len(result["parts"])
-                    touched = {k: None for k in touched if int(k) <= count and int(k) < int(op["path"])}
+                    touched = {
+                        k: None for k in touched
+                        if not k.isdigit() or (int(k) <= count and int(k) < int(op["path"]))
+                    }
+                    regen.remove_part(int(op["path"]))
+                else:
+                    regen.add_part(int(op["from"]), len(result["parts"]))
                 touched.update(dict.fromkeys(moved))
                 continue
             name, target, source = _parse_op(kind, op)
@@ -757,7 +975,18 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
                     _reza_copy(root, source, target)
                 touched["master" if target.level == "master" else f"voice/{target.voice}"] = None
                 continue
+            if target.level == "style":
+                old_style = copy.deepcopy(find_style(kind, result, target.key or ""))
+                if name == "set":
+                    _style_set(kind, result, target, op["value"], text)
+                else:
+                    _style_clear(kind, result, target, text)
+                if old_style != find_style(kind, result, target.key or ""):
+                    regen.styles.add(target.key or "")
+                touched[text] = None
+                continue
             before = _audible(kind, result, target.part)
+            recipe_before = _recipe_state(kind, result, target.part)
             if kind == "casal":
                 pattern = _item(casal_patterns(result), target.part)
                 # Keep the pattern alive so its identity survives moves and cannot be reused.
@@ -774,6 +1003,10 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
             else:
                 (_casal_clear if kind == "casal" else _trado_clear)(result, target, text)
             found.update(_newly_audible(kind, before, _audible(kind, result, target.part)))
+            if _edits_steps(target):
+                regen.steps.add(target.part)
+            if _recipe_state(kind, result, target.part) != recipe_before:
+                regen.recipe.add(target.part)
             touched[str(target.part)] = None
         except (LivePathError, LiveOpError) as exc:
             raise type(exc)(f"op {number}: {exc}") from exc
@@ -786,13 +1019,20 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
         result = prologue + ET.tostring(root, encoding="unicode")
         revealed: list[dict[str, Any]] = []
     else:
+        regenerated_at, regenerated, drop = _regenerate(kind, result, regen)
+        touched.update(dict.fromkeys(str(n) for n in regenerated_at))
         changes = (_casal_changes if kind == "casal" else _trado_changes)(payload, result)
+        changes.extend(_style_changes(kind, payload, result))
         revealed = _revealed(kind, result, found)
         counts = [len(x.get("parts") or []) for x in (payload, result)]
         if counts[0] != counts[1]:
             changes.insert(0, {"path": "parts", "before": counts[0], "after": counts[1]})
     warnings = _casal_step_warnings(result, edited_patterns) if edited_patterns else []
-    return OpsResult(result, changes[:MAX_CHANGES], len(changes), revealed, list(touched), baseline, warnings)
+    if kind != "reza":
+        _drop_steps(kind, result, drop)
+    return OpsResult(
+        result, changes[:MAX_CHANGES], len(changes), revealed, list(touched), baseline, warnings, regenerated
+    )
 
 
 # --- whole payloads ----------------------------------------------------------

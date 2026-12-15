@@ -8,7 +8,7 @@ from typing import Any
 
 from pazo.link import validate_live_payload
 from pazo.live_ops import apply_ops
-from pazo.live_validate import casal_overridden_edits
+from pazo.live_validate import casal_overridden_edits, validate_casal_live, validate_trado_live
 from test_live_view import BASS, SESSION, TRADO
 
 
@@ -99,3 +99,59 @@ class LiveValidateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveStylesValidateTest(unittest.TestCase):
+    """The styles a song carries are checked whole before a push, by the path of `styles/<id>`."""
+
+    def setUp(self) -> None:
+        from live_recipes import casal_song, trado_song
+
+        self.trado = trado_song()
+        self.casal = casal_song()
+
+    def test_recipe_songs_pass(self) -> None:
+        self.assertEqual(validate_live_payload("trado", self.trado), [])
+        self.assertEqual(validate_live_payload("casal", self.casal), [])
+
+    def test_a_trado_style_with_a_bad_content_is_rejected_with_its_path(self) -> None:
+        bad = _after("trado", self.trado, "styles/pulse-test", {**self.trado["styles"][0], "start": {"x": 0.5, "y": 0.5, "pieces": ["hat"]}})
+        errors = validate_trado_live(bad)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("styles/pulse-test: ") and "unknown piece 'hat'" in errors[0], errors)
+        # By the route of a push the song validator speaks first, and it rejects the same style.
+        self.assertTrue(any("unknown piece 'hat'" in e for e in validate_live_payload("trado", bad)))
+
+    def test_trado_styles_need_an_id_of_their_own(self) -> None:
+        twice = copy.deepcopy(self.trado)
+        twice["styles"].append(copy.deepcopy(twice["styles"][0]))
+        self.assertEqual(validate_trado_live(twice), ["styles/pulse-test: this id is used by more than one style"])
+        for entry in (None, "pulse-test", {"name": "No id"}, {"id": ""}):
+            broken = copy.deepcopy(self.trado)
+            broken["styles"].append(entry)
+            self.assertEqual(validate_trado_live(broken), ["styles[2]: must be an object with a text 'id'"], entry)
+        broken = copy.deepcopy(self.trado)
+        broken["styles"] = {"pulse-test": {}}
+        self.assertEqual(validate_trado_live(broken)[0], "styles: must be a list")
+
+    def test_a_casal_style_with_a_bad_content_is_rejected_with_its_path(self) -> None:
+        style = copy.deepcopy(self.casal["tracks"][0]["styles"][0])
+        del style["variants"][0]["lanes"]["gate"]
+        bad = _after("casal", self.casal, "styles/pulse-bass", style)
+        errors = validate_casal_live(bad)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("styles/pulse-bass: ") and "gate" in errors[0], errors)
+        self.assertTrue(any("gate" in e for e in validate_live_payload("casal", bad)))
+
+    def test_casal_styles_of_a_song_without_tracks_are_checked_too(self) -> None:
+        flat = {"format": "casal-song", "version": 1, "patterns": [{}], "styles": [{"id": "x", "name": "X", "lanes": {}}]}
+        errors = validate_casal_live(flat)
+        self.assertTrue(errors and all(e.startswith("styles/x: ") for e in errors), errors)
+        flat["styles"].append({"id": "x"})
+        self.assertIn("styles/x: this id is used by more than one style", validate_casal_live(flat))
+        self.assertEqual(validate_casal_live({**flat, "styles": [3]}), ["styles[0]: must be an object with a text 'id'"])
+
+    def test_clearing_a_style_a_pattern_uses_is_rejected_by_name(self) -> None:
+        cleared = apply_ops("casal", self.casal, [{"op": "clear", "path": "styles/pulse-bass"}]).payload
+        errors = validate_live_payload("casal", cleared)
+        self.assertTrue(any("pulse-bass" in e and "not found" in e for e in errors), errors)
