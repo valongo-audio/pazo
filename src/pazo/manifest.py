@@ -248,6 +248,7 @@ class TrackSpec:
     insert_fx: tuple[StockFxSpec, ...] = ()
     midi_clips: tuple[MidiClipSpec, ...] = ()
     instrument: str | None = None  # the musician's own VST3 instrument, resolved at build time
+    instrument_state: str | None = None  # optional saved state of it (.vstpreset or a Bitwig .dawproject)
 
 
 @dataclass(frozen=True)
@@ -1041,24 +1042,33 @@ def inspect_manifest_warnings(manifest: SessionManifest) -> list[str]:
     return warnings
 
 
-def _parse_external_instrument(raw: Any, chain: str, where: str, errors: list[str]) -> str | None:
-    """`instrument`: the name of the musician's own VST3 instrument (string or `{"plugin": name}`)."""
+def _parse_external_instrument(
+    raw: Any, chain: str, where: str, errors: list[str]
+) -> tuple[str | None, str | None]:
+    """`instrument`: the musician's own VST3 instrument, as a name or `{"plugin": name, "state": path}`."""
     if raw is None:
-        return None
+        return None, None
+    state: str | None = None
     if isinstance(raw, dict):
-        unknown = set(raw.keys()) - {"plugin"}
+        unknown = set(raw.keys()) - {"plugin", "state"}
         if unknown:
             errors.append(f"{where}.instrument: unknown key(s) {sorted(unknown)}")
+        st = raw.get("state")
+        if st is not None:
+            if isinstance(st, str) and st.strip():
+                state = st.strip()
+            else:
+                errors.append(f"{where}.instrument.state must be a file path string")
         raw = raw.get("plugin")
     if not isinstance(raw, str) or not raw.strip():
         errors.append(f"{where}.instrument must be a plugin name string (or {{\"plugin\": name}})")
-        return None
+        return None, None
     if chain not in ("trado", "midi"):
         errors.append(
             f"{where}.instrument is only allowed on 'trado' or 'midi' tracks (chain={chain!r} already has its own instrument)"
         )
-        return None
-    return raw.strip()
+        return None, None
+    return raw.strip(), state
 
 
 def _infer_chain(track_raw: dict[str, Any]) -> str | None:
@@ -1555,7 +1565,7 @@ def validate_manifest(
 
         insert_fx = _parse_stock_fx_list(t.get("insert_fx"), f"{where}.insert_fx", errors)
         midi_clips = _parse_midi_clips(t.get("midi_clips"), where, errors)
-        instrument_name = _parse_external_instrument(t.get("instrument"), chain, where, errors)
+        instrument_name, instrument_state = _parse_external_instrument(t.get("instrument"), chain, where, errors)
 
         tracks.append(
             TrackSpec(
@@ -1577,6 +1587,7 @@ def validate_manifest(
                 insert_fx=insert_fx,
                 midi_clips=midi_clips,
                 instrument=instrument_name,
+                instrument_state=instrument_state,
             )
         )
 

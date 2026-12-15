@@ -43,8 +43,8 @@ Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): his
 - Lock title, BPM, time signature, key (`root` + `scale`) and sections with explicit `bars`. Sketch: 4–6 parts unless the user gives a number. Full track: 8–14 parts, about 2.5–4.5 min.
 - Song Mode: Trado and Casal get the same part count and identical `bars` per part. Reusing installed songs: a top-level `arrangement` in `session.pazo.json` maps `trado_part` and `casal_part` with explicit `bars`, without touching the installed files.
 - Tracks:
-  - `Drums`: `chain: "trado"` (Trado alone) plus `instrument: "<their VST3 drum plugin>"` (Battery 4, BFD...) to load it, or `"midi"` without Trado. A `.tradosong` with embedded Drummer `styles` + `recipe` (standalone `.style`; `.json` loads too).
-  - If their instrument needs its own pad layout, reference a validated Trado note map as `trado.kit`; if it is missing, say so.
+  - `Drums`: `chain: "trado"` (Trado alone; the musician loads their own drum instrument on the track), or `"midi"` without Trado. A `.tradosong` with embedded Drummer `styles` + `recipe` (standalone `.style`; `.json` loads too).
+  - If the musician's drum instrument needs its own pad layout, reference a validated Trado note map as `trado.kit`; if it is missing, say so.
   - `Bass`, `Chords`, `Arp`, `Melody`, `Pad`: `chain: "casal_vital"` or `"casal_surge"`, one shared `.casalsong` with embedded `track.styles` + `recipe`, and a role-matched `.vital` or `.fxp` per track.
 - Synth per track: the user's choice; else the best synth for that sound (CREATIVE-DIRECTION §3) among `available_synths`, honoring a non-`auto` `synth_preference`. Every track gets its own identity line (source → shaping → motion → space).
 - Arrangement: the brief wins (a requested loop stays a loop). Otherwise split long sections so each half adds or removes a layer, use short aligned transitions (builds, 1–2 bar breaks, turnarounds), and do not play every track in every section.

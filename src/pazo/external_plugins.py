@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .manifest import SessionManifest
@@ -46,6 +46,7 @@ class ExternalInstrument:
     class_id: str
     filename: str | None = None
     hash32: int | None = None
+    state_preset: bytes | None = field(default=None, compare=False, repr=False)  # saved .vstpreset
     reaper_label: str | None = None  # name text as REAPER scanned it, without the instrument flag
 
     @property
@@ -141,6 +142,12 @@ def _load_moduleinfo(path: Path) -> dict | None:
     try:
         return json.loads(cleaned)
     except ValueError:
+        pass
+    # Some vendors (e.g. JUCE-based plugins) also leave trailing commas; drop those outside strings.
+    cleaned = re.sub(r',(\s*[}\]])', r'\1', cleaned)
+    try:
+        return json.loads(cleaned)
+    except ValueError:
         return None
 
 
@@ -185,6 +192,22 @@ def _scan_moduleinfo(dirs: list[Path]) -> list[ExternalInstrument]:
     return found
 
 
+def _real_bundle_name(key: str | None, dirs: list[Path]) -> str | None:
+    """The on-disk bundle name for REAPER's scan key ("MY_DRUM_CORE.vst3" -> "MY DRUM CORE.vst3")."""
+    if not key:
+        return None
+    for d in dirs:
+        try:
+            if (d / key).exists():
+                return key
+            for p in d.iterdir():
+                if p.suffix.lower() == ".vst3" and p.name.replace(" ", "_") == key:
+                    return p.name
+        except OSError:
+            continue
+    return None
+
+
 def installed_instruments(
     *,
     reaper_ini_path: str | Path | None = None,
@@ -200,7 +223,15 @@ def installed_instruments(
     merged: dict[str, ExternalInstrument] = {}
     for inst in _scan_moduleinfo(vst3_dirs if vst3_dirs is not None else default_vst3_dirs()):
         merged[inst.class_id] = inst
-    for inst in _scan_reaper_ini(ini):  # REAPER data wins: it carries hash and file name
+    for inst in _scan_reaper_ini(ini):  # REAPER data wins: it carries hash and label
+        bundle = merged.get(inst.class_id)
+        real = _real_bundle_name(inst.filename, vst3_dirs if vst3_dirs is not None else default_vst3_dirs())
+        if real:
+            inst = replace(inst, filename=real)
+        elif bundle is not None and bundle.filename:
+            # REAPER's scan file stores a sanitised key ("MY_DRUM_CORE.vst3"); a project must name the
+            # real bundle ("MY DRUM CORE.vst3") or REAPER reports the effect as unavailable.
+            inst = replace(inst, filename=bundle.filename)
         merged[inst.class_id] = inst
     return sorted(merged.values(), key=lambda i: (_norm(i.name), i.class_id))
 
@@ -254,6 +285,46 @@ def resolve_external_instrument(
     raise ExternalPluginError(f"{query!r} matches several instruments ({names}); use the full name")
 
 
+def load_instrument_state(path: str | Path, class_id: str) -> bytes:
+    """A `.vstpreset` for `class_id`, from a `.vstpreset` file or from a `.dawproject` saved by a DAW."""
+    p = Path(path).expanduser()
+    if not p.is_file():
+        raise ExternalPluginError(f"instrument state file not found: {p}")
+    cid = class_id.upper()
+    if p.suffix.lower() == ".dawproject":
+        import zipfile
+        import xml.etree.ElementTree as ET
+
+        try:
+            with zipfile.ZipFile(p) as z:
+                root = ET.fromstring(z.read("project.xml"))
+                for dev in root.iter("Vst3Plugin"):
+                    if dev.attrib.get("deviceID", "").upper() != cid:
+                        continue
+                    st = dev.find("State")
+                    if st is not None and st.attrib.get("path"):
+                        return _checked_preset(z.read(st.attrib["path"]), cid, p)
+        except (OSError, KeyError, ET.ParseError, zipfile.BadZipFile) as exc:
+            raise ExternalPluginError(f"cannot read {p.name}: {exc}") from exc
+        raise ExternalPluginError(f"{p.name} holds no saved state for class ID {cid}")
+    try:
+        return _checked_preset(p.read_bytes(), cid, p)
+    except OSError as exc:
+        raise ExternalPluginError(f"cannot read {p.name}: {exc}") from exc
+
+
+def _checked_preset(blob: bytes, cid: str, source: Path) -> bytes:
+    if blob[:4] != b"VST3" or blob[8:40].decode("ascii", errors="replace").upper() != cid:
+        raise ExternalPluginError(f"{source.name} is not a .vstpreset for class ID {cid}")
+    return blob
+
+
+EXPERIMENTAL_NOTE = (
+    "instrument is experimental and may not load in every DAW; the recommended way to add a "
+    "third-party instrument is the DAW's own MCP (or Pazo live editing)"
+)
+
+
 def resolve_track_instruments(
     manifest: SessionManifest,
     *,
@@ -268,6 +339,8 @@ def resolve_track_instruments(
     """
     resolved: dict[int, ExternalInstrument] = {}
     warnings: list[str] = []
+    if any(t.instrument for t in manifest.tracks):
+        warnings.append(EXPERIMENTAL_NOTE)
     for idx, track in enumerate(manifest.tracks):
         if not track.instrument:
             continue
@@ -287,5 +360,10 @@ def resolve_track_instruments(
                 "The track is MIDI only for now"
             )
             continue
+        if track.instrument_state:
+            try:
+                inst = replace(inst, state_preset=load_instrument_state(track.instrument_state, inst.class_id))
+            except ExternalPluginError as exc:
+                warnings.append(f"{track.name}: instrument state ignored ({exc})")
         resolved[idx] = inst
     return resolved, warnings

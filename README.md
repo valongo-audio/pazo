@@ -37,7 +37,7 @@ Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, C
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.5/pazo-1.0.0b5-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.6/pazo-1.0.0b6-py3-none-any.whl"
 pazo setup
 ```
 

@@ -165,9 +165,10 @@ class BuildersTest(unittest.TestCase):
     def test_reaper_writes_the_scanned_entry_without_a_state_and_it_validates(self) -> None:
         r = build_reaper_project(self.manifest("Battery 4"), self.root / "o.rpp", reaper_ini_path=self.ini)
         text = (self.root / "o.rpp").read_text(encoding="utf-8")
-        self.assertIn(f'<VST "VST3i: Battery 4 (Native Instruments) (64 out)" Battery_4.vst3 0 "" 684727876{{{BATTERY_CID}}}', text)
+        self.assertIn(f'<VST "VST3i: Battery 4 (Native Instruments) (64 out)" "Battery 4.vst3" 0 "" 684727876{{{BATTERY_CID}}}', text)
         self.assertEqual(validate_reaper_project(self.root / "o.rpp"), [])
-        self.assertEqual([w for w in r.warnings if "instrument" in w], [])
+        self.assertEqual([w for w in r.warnings if "instrument" in w and "experimental" not in w], [])
+        self.assertTrue(any("experimental" in w and "MCP" in w for w in r.warnings))
         self.assertIn("Drums: Battery 4, played live by Trado", r.report)
         # Trado first, then the instrument.
         self.assertLess(text.index("Trado"), text.index("Battery 4"))
@@ -178,26 +179,47 @@ class BuildersTest(unittest.TestCase):
         self.assertNotIn("Nope", (self.root / "o.rpp").read_text(encoding="utf-8"))
         self.assertIn("no instrument", r.report)
 
-    def test_bitwig_dawproject_has_the_device_after_trado_without_a_state(self) -> None:
+    def _isolate_host(self) -> None:
         import pazo.external_plugins as ep
+        import pazo.reaper as reaper
 
         original = ep.default_vst3_dirs
         ep.default_vst3_dirs = lambda *a, **k: []  # keep the host's real plugins out of the test
         self.addCleanup(setattr, ep, "default_vst3_dirs", original)
-        import pazo.reaper as reaper
-
         reaper_default = reaper.default_reaper_ini_path
         reaper.default_reaper_ini_path = lambda *a, **k: self.ini
         self.addCleanup(setattr, reaper, "default_reaper_ini_path", reaper_default)
 
+    def test_bitwig_without_a_saved_state_leaves_the_track_empty_and_says_why(self) -> None:
+        self._isolate_host()
         r = build_dawproject(self.manifest("Battery 4"), self.root / "o.dawproject", daw="bitwig")
         with zipfile.ZipFile(self.root / "o.dawproject") as z:
             xml = z.read("project.xml").decode("utf-8")
-            states = [n for n in z.namelist() if n.endswith(".vstpreset")]
+        self.assertNotIn("Battery 4", xml)
+        self.assertTrue(any("instrument.state" in w for w in r.warnings))
+
+    def test_bitwig_with_a_saved_state_has_the_device_after_trado(self) -> None:
+        from pazo.state_packers import pack_vst3_preset
+
+        self._isolate_host()
+        preset = self.root / "battery.vstpreset"
+        preset.write_bytes(pack_vst3_preset(BATTERY_CID, b"saved-by-the-plugin", tail=b""))
+        track = {
+            "name": "Drums",
+            "role": "drums",
+            "trado": {"song": str(self.root / "d.tradosong")},
+            "instrument": {"plugin": "Battery 4", "state": str(preset)},
+        }
+        spec = validate_manifest({"title": "Ext", "tempo": 120, "tracks": [track]}, validate_paths=False)
+        r = build_dawproject(spec, self.root / "o.dawproject", daw="bitwig")
+        with zipfile.ZipFile(self.root / "o.dawproject") as z:
+            xml = z.read("project.xml").decode("utf-8")
+            blobs = [z.read(n) for n in z.namelist() if n.endswith(".vstpreset")]
         self.assertIn(f'<Vst3Plugin deviceID="{BATTERY_CID}" deviceName="Battery 4" deviceRole="instrument"', xml)
         self.assertLess(xml.index('deviceName="Trado"'), xml.index('deviceName="Battery 4"'))
-        self.assertEqual(len(states), 1)  # only Trado carries a state
-        self.assertEqual([w for w in r.warnings if "instrument not added" in w], [])
+        self.assertTrue(any(b[8:40].decode() == BATTERY_CID and b"saved-by-the-plugin" in b for b in blobs))
+        self.assertEqual([w for w in r.warnings if "instrument" in w and "experimental" not in w], [])
+        self.assertTrue(any("experimental" in w and "MCP" in w for w in r.warnings))
         self.assertIn("Battery 4", r.report)
 
     def test_morningdaw_references_the_plugin_without_a_state(self) -> None:
@@ -223,3 +245,21 @@ class BuildersTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealWorldNamesTest(unittest.TestCase):
+    def test_reaper_project_names_the_real_bundle_and_moduleinfo_tolerates_trailing_commas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "vst3" / "MY DRUM CORE.vst3" / "Contents" / "Resources"
+            bundle.mkdir(parents=True)
+            cid = "ABCDEF019182FAEB4646727146466463"
+            (bundle / "moduleinfo.json").write_text(
+                '{"Name":"MY DRUM CORE","Factory Info":{"Vendor":"F&F",},"Classes":['
+                f'{{"CID":"{cid}","Category":"Audio Module Class","Name":"MY DRUM CORE","Sub Categories":["Instrument",],}}],}}'
+            )
+            ini = root / "reaper-vstplugins64.ini"
+            ini.write_text(f"MY_DRUM_CORE.vst3=0044B7C96686DD01,1201404565{{{cid},MY DRUM CORE (F&F)!!!VSTi\n")
+            inst = resolve_external_instrument("my drum core", reaper_ini_path=ini, vst3_dirs=[root / "vst3"])
+        self.assertEqual(inst.filename, "MY DRUM CORE.vst3")
+        self.assertEqual(inst.hash32, 1201404565)

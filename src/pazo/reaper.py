@@ -326,6 +326,11 @@ def unpack_reaper_vst3_blobs(
     return hash32, num_in, num_out, comp_chunk
 
 
+def _rpp_token(text: str) -> str:
+    """A file name as one RPP token: quoted when it holds spaces."""
+    return f'"{_escape_rpp_str(text)}"' if (" " in text or '"' in text) else text
+
+
 def _escape_rpp_str(text: str) -> str:
     return text.replace('"', "'").replace("\r", " ").replace("\n", " ")
 
@@ -622,7 +627,7 @@ def _render_rpp_text(
                 fx_guid = _new_rpp_guid()
                 lines.append("      BYPASS 0 0 0")
                 lines.append(
-                    f'      <VST "{_escape_rpp_str(spec.display_name)}" {spec.filename} '
+                    f'      <VST "{_escape_rpp_str(spec.display_name)}" {_rpp_token(spec.filename)} '
                     f'0 "" {spec.hash32}{{{spec.class_id}}} ""'
                 )
                 for b_line in blob0_lines:

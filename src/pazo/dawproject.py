@@ -227,23 +227,26 @@ def _pack_track_devices(
     """Build and pack all plugin states for a track, returning ordered device descriptors."""
     by_kind: dict[str, dict[str, str]] = {}
 
-    if external is not None:
-        # The musician's own instrument: referenced by class ID, no state (it loads its defaults).
-        by_kind["external"] = {
-            "tag": "Vst3Plugin",
-            "deviceID": external.class_id,
-            "deviceName": external.name,
-            "deviceRole": "instrument",
-            "name": external.name,
-            "statePath": "",
-        }
-
     def alloc_path(ext: str) -> str:
         path = fresh_preset_path(ext)
         while path in used_paths:
             path = fresh_preset_path(ext)
         used_paths.add(path)
         return path
+
+    if external is not None and external.state_preset is not None:
+        # The musician's own instrument. A DAW can only load a third-party VST3 from a saved state
+        # (a missing one is dropped, an empty one is rejected), so it is written only with one.
+        sp = alloc_path("vstpreset")
+        blobs[sp] = external.state_preset
+        by_kind["external"] = {
+            "tag": "Vst3Plugin",
+            "deviceID": external.class_id,
+            "deviceName": external.name,
+            "deviceRole": "instrument",
+            "name": external.name,
+            "statePath": sp,
+        }
 
     if track.trado is not None:
         trado_song_source: Any = (
@@ -1001,8 +1004,8 @@ def validate_dawproject(archive_path: str | Path) -> list[str]:
                         ET.fromstring(xml_str)
                     elif cid in (TRADO_VST3_ID, REZA_VST3_ID):
                         ET.fromstring(payload.decode("utf-8"))
-                    else:
-                        errors.append(f"{spath}: unexpected VST3 ClassID {cid!r}")
+                    elif len(cid) == 32:
+                        pass  # the musician's own instrument: its saved state is opaque to Pazo
                 else:
                     errors.append(f"{spath}: unrecognized preset extension")
             except Exception as exc:  # noqa: BLE001
@@ -1027,6 +1030,14 @@ def build_dawproject(
     blobs: dict[str, bytes] = {}
     metadata_xml = _build_metadata_xml(spec)
     external, external_warnings = resolve_track_instruments(spec)
+    for idx in sorted(external):
+        if external[idx].state_preset is None:
+            external_warnings.append(
+                f"{spec.tracks[idx].name}: {external[idx].name} is not added to this project: {profile.label} "
+                "can only load a third-party plug-in from a saved state. Save the plug-in once from "
+                f"{profile.label} and pass that file as instrument.state, or load it on the track by hand"
+            )
+            del external[idx]
     project_xml = _build_project_xml(spec, blobs, profile, external)
 
     out = Path(output_path).expanduser().resolve()
