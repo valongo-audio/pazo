@@ -70,7 +70,7 @@ def _write_session(
         **vital_sketch("chords", wavetables={"osc_1": "vocal"}, params={"osc_1_distortion_type": 0.0}),
     )
     tracks: list[dict[str, Any]] = [
-        {"name": "Drums", "role": "drums", "trado": {"song": "drums.tradosong"}, "reza": {"kit": "drums.rezakit"}},
+        {"name": "Drums", "role": "drums", "trado": {"song": "drums.tradosong"}},
         {"name": "Bass", "role": "bass", "casal": {"song": "harmony.casalsong", "track": "Bass"}, "vital": {"preset": "presets/bass.vital"}},
         {"name": "Keys", "role": "chords", "casal": {"song": "harmony.casalsong", "track": "Pad"}, "vital": {"preset": "presets/keys.vital"}},
     ]
@@ -119,9 +119,9 @@ class SessionHistoryTests(unittest.TestCase):
         hist = res["history"]
         self.assertIn("salt", hist["title_words"])
         self.assertEqual(hist["synth_by_role"]["pad"], {"surge": 1, "vital": 1})
-        self.assertEqual(hist["kit_engines"].get("909"), 32)
+        self.assertEqual(hist["kit_engines"], {})  # Drums is Trado alone: no Reza kit to count
         drums = sessions[0]["tracks"][0]
-        self.assertEqual(drums["kit"]["kit"], "Reaper Kit")
+        self.assertNotIn("kit", drums)
         self.assertEqual(drums["groove"]["song"], "Reaper Pulse")
         self.assertIn("architecture", sessions[0]["tracks"][1])
         self.assertNotIn("pazo_sessions", tool_list_catalog(category="all")["items"])
@@ -160,7 +160,7 @@ class VarietyNotesTests(unittest.TestCase):
         self.assertIn("stock_title", codes)
         self.assertIn("repeated_title_word", codes)
         self.assertIn("Bass", codes["repeated_architecture"])
-        self.assertEqual(codes["repeated_kit"], ["Drums"])
+        self.assertNotIn("repeated_kit", codes)
         self.assertEqual(codes["flat_style"], ["Bass"])
         self.assertEqual(codes["static_recipes"], ["Bass"])
 

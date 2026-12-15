@@ -3,7 +3,7 @@
 Concise non-negotiable rules for any coding or chat agent using the Pazo plugin:
 
 1. **Suite Roles & Signal Flow**
-   - **Trado** (VST3 `audioFX`, `ABCDEF019182FAEB566C6E675472646F`) drives **Reza** (VST3 `instrument`, `ABCDEF019182FAEB566C6E6752657A61`) using the 16-row Reza note map (`kits/reza.xml`).
+   - **Trado** (VST3 `audioFX`, `ABCDEF019182FAEB566C6E675472646F`) emits MIDI on its own track (`chain: "trado"`); the musician loads their own drum instrument there and, if its pads differ from Trado's built-in 16-row map, selects a note map. Reza is a separate product with its own `reza` chain and is not driven by Trado.
    - **Casal** (VST3 `audioFX`, `ABCDEF019182FAEB566C6E674373616C`, state `v5`, `synthProfile="vital"`) drives **Vital** (`instrument`: CLAP `audio.vital.synth` in Bitwig, VST3 `56535456697461766974616C00000000` in Cubase/Studio Pro) or **Surge XT** (`instrument`: CLAP `org.surge-synth-team.surge-xt` in Bitwig, VST3 `ABCDEF019182FAEB566D624153675854` in Cubase/Studio Pro).
    - Enable `Link` (`linkSend="1"` on Trado; `link="1"`, `followTrado="1"` on Casal) and `songMode="1"` with identical section counts and `bars` per section (use top-level `arrangement` in `session.pazo.json` when pairing factory songs).
 

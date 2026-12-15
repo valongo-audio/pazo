@@ -33,7 +33,6 @@ def _sample_full_manifest() -> dict:
                 "name": "Drums",
                 "role": "drums",
                 "trado": {"song": "drums.song", "link_send": True, "song_mode": True},
-                "reza": {"kit": "house.rezakit", "kit_key": "A"},
                 "volume": 0.95,
                 "pan": 0.5,
             },
@@ -68,15 +67,37 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(m.key.root, "A")
         self.assertEqual(m.key.pitch_class, 9)
         self.assertEqual(len(m.tracks), 3)
-        self.assertEqual(m.tracks[0].chain, "trado_reza")
+        self.assertEqual(m.tracks[0].chain, "trado")
+        self.assertIsNone(m.tracks[0].reza)
         self.assertEqual(m.tracks[1].chain, "casal_vital")
         self.assertAlmostEqual(m.tracks[1].volume, 10 ** (-3.0 / 20.0), places=5)
         self.assertEqual(m.tracks[2].sends[0].bus, "fx1")
         self.assertTrue(m.tracks[2].sends[0].enabled)
 
-    def test_reza_kit_name_defaults_to_session_title(self) -> None:
-        data = _sample_full_manifest()
+    def test_trado_track_is_its_own_chain_without_reza(self) -> None:
+        track = {"name": "Drums", "role": "drums", "trado": {"song": "drums.song"}}
+        m = validate_manifest({"title": "T", "tempo": 120, "tracks": [track]}, validate_paths=False)
+        self.assertEqual(m.tracks[0].chain, "trado")
+        explicit = validate_manifest({"title": "T", "tempo": 120, "tracks": [dict(track, chain="trado")]}, validate_paths=False)
+        self.assertEqual(explicit.tracks[0].chain, "trado")
+
+    def test_trado_and_reza_do_not_share_a_chain(self) -> None:
+        both = {"name": "Drums", "trado": {"song": "d.song"}, "reza": {"kit": "k.rezakit"}}
+        with self.assertRaises(ManifestValidationError):
+            validate_manifest({"title": "T", "tempo": 120, "tracks": [both]}, validate_paths=False)
+        with self.assertRaises(ManifestValidationError) as ctx:
+            validate_manifest({"title": "T", "tempo": 120, "tracks": [dict(both, chain="trado")]}, validate_paths=False)
+        self.assertIn("unexpected plugin block(s) ['reza']", str(ctx.exception))
+        with self.assertRaises(ManifestValidationError) as ctx:
+            validate_manifest({"title": "T", "tempo": 120, "tracks": [dict(both, chain="trado_reza")]}, validate_paths=False)
+        self.assertIn("chain must be one of", str(ctx.exception))
+
+    def test_reza_is_its_own_chain_independent_of_trado(self) -> None:
+        track = {"name": "Kit", "role": "drums", "reza": {"kit": "house.rezakit", "kit_key": "A"}}
+        data = {"title": "Chicago Terrace Session", "tempo": 120, "tracks": [track]}
         m = validate_manifest(data, validate_paths=False)
+        self.assertEqual(m.tracks[0].chain, "reza")
+        self.assertIsNone(m.tracks[0].trado)
         assert m.tracks[0].reza is not None
         self.assertEqual(m.tracks[0].reza.kit_name, "Chicago Terrace Session")
 
@@ -237,7 +258,6 @@ class ManifestTest(unittest.TestCase):
                         "name": "Drums",
                         "role": "drums",
                         "trado": {"song": "drums.song"},
-                        "reza": {"kit": "kit.rezakit"},
                     },
                     {
                         "name": "Bass",

@@ -61,7 +61,7 @@ ROLE_DEFAULT_COLORS: dict[str, str] = {
     "other": "#64748b",
 }
 
-VALID_CHAINS = ("trado_reza", "casal_vital", "casal_surge", "vital", "surge", "reza", "midi")
+VALID_CHAINS = ("trado", "casal_vital", "casal_surge", "vital", "surge", "reza", "midi")
 VALID_SYNTH_PREFERENCES = ("auto", "vital", "surge")
 VALID_DENOMINATORS = (1, 2, 4, 8, 16, 32)
 VALID_PITCH_CLASSES: dict[str, int] = {
@@ -1047,8 +1047,8 @@ def _infer_chain(track_raw: dict[str, Any]) -> str | None:
     has_vital = "vital" in track_raw and track_raw["vital"] is not None
     has_surge = "surge" in track_raw and track_raw["surge"] is not None
 
-    if has_trado and has_reza and not (has_casal or has_vital or has_surge):
-        return "trado_reza"
+    if has_trado and not (has_reza or has_casal or has_vital or has_surge):
+        return "trado"
     if has_casal and has_vital and not (has_trado or has_reza or has_surge):
         return "casal_vital"
     if has_casal and has_surge and not (has_trado or has_reza or has_vital):
@@ -1319,7 +1319,7 @@ def validate_manifest(
 
         # Validate plugin inputs against chain topology
         expected_plugins: dict[str, set[str]] = {
-            "trado_reza": {"trado", "reza"},
+            "trado": {"trado"},
             "casal_vital": {"casal", "vital"},
             "casal_surge": {"casal", "surge"},
             "vital": {"vital"},

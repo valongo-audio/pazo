@@ -72,7 +72,6 @@ class BuildReportTests(unittest.TestCase):
                     "name": "Drums",
                     "role": "drums",
                     "trado": {"song": str(root / "drums.tradosong")},
-                    "reza": {"kit": str(root / "drums.rezakit")},
                 },
                 _casal_vital(root, "Bass"),
                 {"name": "Keys", "role": "melody", "vital": {"preset": str(root / "bass.vital"), "role": "bass"}},
@@ -85,7 +84,7 @@ class BuildReportTests(unittest.TestCase):
             ],
         )
         want = [
-            {"name": "Drums", "chain": "trado_reza", "instrument": "Reza", "played_by": "Trado", "mode": "plugin"},
+            {"name": "Drums", "chain": "trado", "instrument": "none", "played_by": "Trado", "mode": "plugin"},
             {"name": "Bass", "chain": "casal_vital", "instrument": "Vital", "played_by": "Casal", "mode": "plugin"},
             {"name": "Keys", "chain": "vital", "instrument": "Vital", "played_by": "nothing", "mode": "none"},
             {"name": "Perc", "chain": "midi", "instrument": "none", "played_by": "MIDI clips", "mode": "clip"},
@@ -100,7 +99,7 @@ class BuildReportTests(unittest.TestCase):
                 self.assertEqual(res["tracks"], want)
                 report = res["report"]
                 self.assertIn(res["output_path"], report.splitlines()[0])
-                self.assertIn("- Drums: Reza, played live by Trado (plugin-driven)", report)
+                self.assertIn("- Drums: no instrument; Trado plays live (plugin-driven): load your own instrument on the track to hear it", report)
                 self.assertIn("- Perc: no instrument", report)
                 self.assertIn("- Keys: Vital; nothing plays it", report)
                 self.assertEqual(report.splitlines()[-2:], ["Warnings:", "- short_song: Short Song Mode duration: 12 bars at 120 BPM is ~24s."])

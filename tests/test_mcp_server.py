@@ -1561,7 +1561,7 @@ def test_full_profile_is_the_suite_toolset_without_reza(tmp_path, monkeypatch):
         assert answer["ok"] is False and "Reza is not part" in answer["error"], (name, answer)
 
     manifest = tmp_path / "s.pazo.json"
-    manifest.write_text(json.dumps({"tracks": [{"name": "Drums", "chain": "trado_reza"}]}), encoding="utf-8")
+    manifest.write_text(json.dumps({"tracks": [{"name": "Drums", "chain": "reza"}]}), encoding="utf-8")
     assert "Reza is not part" in call("build_dawproject", {"manifest_path": str(manifest), "output_path": str(tmp_path / "s.dawproject")})["error"]
 
     catalog = call("list_catalog", {"category": "all", "limit": 1})

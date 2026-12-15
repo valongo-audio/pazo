@@ -167,7 +167,6 @@ def _write_test_session(root: Path) -> Path:
                 "volume_db": -2.0,
                 "pan": 0.5,
                 "trado": {"song": str(trado_path)},
-                "reza": {"kit": str(reza_path)},
             },
             {
                 "name": "Bass",
@@ -241,7 +240,7 @@ class MorningDawTests(unittest.TestCase):
             self.assertEqual(res.output_path, (root / "morning-pulse.mdproject").resolve())
             self.assertEqual(
                 set(res.plugin_states),
-                {"Drums:trado", "Drums:reza", "Bass:casal", "Bass:vital", "Pad:casal", "Pad:surge"},
+                {"Drums:trado", "Bass:casal", "Bass:vital", "Pad:casal", "Pad:surge"},
             )
             self.assertEqual(validate_morningdaw_project(res.output_path), [])
 
@@ -256,7 +255,7 @@ class MorningDawTests(unittest.TestCase):
             self.assertEqual(song["tracks"], 3)
             self.assertEqual(song["track_ids"], [1, 2, 3])
             self.assertEqual(song["track_kinds"], [7, 7, 7])
-            self.assertEqual(song["track_inst"], [1, 2, 3])
+            self.assertEqual(song["track_inst"], [0, 1, 2])  # Drums: Trado alone, no instrument
             self.assertEqual(song["arr_clips"], [])
             # 12 bars * 16 rows/bar = 192 rows -> 3 patterns of 64 rows
             self.assertEqual(len(song["patterns"]), 3)
@@ -278,9 +277,10 @@ class MorningDawTests(unittest.TestCase):
             self.assertEqual(song["track_dsp"][2][0]["clap_id"], DEFAULT_MORNINGDAW_PLUGINS["casal"].clap_id)
 
             # Instruments sit in instruments[] with verified VST3 clap_ids
-            self.assertEqual(song["instruments"][0]["clap_id"], DEFAULT_MORNINGDAW_PLUGINS["reza"].clap_id)
-            self.assertEqual(song["instruments"][1]["clap_id"], DEFAULT_MORNINGDAW_PLUGINS["vital"].clap_id)
-            self.assertEqual(song["instruments"][2]["clap_id"], DEFAULT_MORNINGDAW_PLUGINS["surge"].clap_id)
+            # Drums is Trado alone: it has no instrument of its own (the musician loads one).
+            self.assertEqual(len(song["instruments"]), 2)
+            self.assertEqual(song["instruments"][0]["clap_id"], DEFAULT_MORNINGDAW_PLUGINS["vital"].clap_id)
+            self.assertEqual(song["instruments"][1]["clap_id"], DEFAULT_MORNINGDAW_PLUGINS["surge"].clap_id)
 
             # Tampering checks caught by validator
             bad_doc = json.loads(res.output_path.read_text(encoding="utf-8"))
@@ -465,8 +465,8 @@ def _scene_doc(linear_doc: dict[str, Any]) -> dict[str, Any]:
     doc = json.loads(json.dumps(linear_doc))
     song = doc["songs"][0]
     first = len(song["patterns"])
-    drums = {"t": 0, "r": 0, "inst": 1, "vol": 100, "note": 38, "tm": [[0, 0, 128, 100]]}
-    bass = {"t": 1, "r": 63, "inst": 2, "vol": 90, "note2": 36, "tm": [[1, 65535, 4096, 90]]}
+    drums = {"t": 0, "r": 0, "inst": 0, "vol": 100, "note": 38, "tm": [[0, 0, 128, 100]]}
+    bass = {"t": 1, "r": 63, "inst": 1, "vol": 90, "note2": 36, "tm": [[1, 65535, 4096, 90]]}
     song["patterns"] += [{"rows": 64, "cells": [drums, bass]}, {"rows": 128, "cells": []}]
     song["stage"] = [
         {
@@ -768,11 +768,11 @@ class MorningDawScenesWriterTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "no_sections")
 
     def _write_clips_only_session(self) -> None:
-        """A session of `reza` and `vital` tracks fed by `midi_clips` only."""
+        """A session of `midi` and `vital` tracks fed by `midi_clips` only."""
         raw = json.loads(self.manifest_path.read_text(encoding="utf-8"))
         drums, bass = raw["tracks"][0], raw["tracks"][1]
         for track, chain, notes in (
-            (drums, "reza", [(0, 0.25, 36, 100), (1.5, 0.25, 38, 90), (130, 0.5, 42, 80)]),
+            (drums, "midi", [(0, 0.25, 36, 100), (1.5, 0.25, 38, 90), (130, 0.5, 42, 80)]),
             (bass, "vital", [(0, 4, 48, 100), (0, 2, 55, 64), (2.01, 1.3, 55, 127), (200, 20, 50, 33)]),
         ):
             track.pop("trado", None)

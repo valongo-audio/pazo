@@ -1546,7 +1546,6 @@ _WITHOUT_REZA_PHRASES: tuple[tuple[str, str], ...] = (
     (".pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, .dawproject,",
      ".pazo.json, .song, .tradosong, .style, .casalsong, .vital, .fxp, .dawproject,"),
     ("`.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files", "`.vital` or `.fxp` files"),
-    ("(Trado->Reza, Casal->Vital/Surge XT)", "(Casal->Vital/Surge XT)"),
     ("Casal, Trado and Reza instances", "Casal and Trado instances"),
     ("Casal/Trado/Reza", "Casal/Trado"),
     ("Trado/Reza/Casal", "Trado/Casal"),
@@ -1974,7 +1973,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         sync_vstpresets: bool = False,
         manifest: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Compile a session.pazo.json (by path or inline dict) into a validated REAPER .rpp project with same-track VST3 FX chains (Trado->Reza, Casal->Vital/Surge XT), cue markers and one MIDI item per `midi_clips` clip. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
+        """Compile a session.pazo.json (by path or inline dict) into a validated REAPER .rpp project with same-track VST3 FX chains (Trado alone, Casal->Vital/Surge XT), cue markers and one MIDI item per `midi_clips` clip. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
         return tool_build_reaper_project(
             manifest_path=manifest_path,
             output_path=output_path,
@@ -2001,7 +2000,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         manifest: dict[str, Any] | None = None,
         layout: str = "linear",
     ) -> dict[str, Any]:
-        """Compile a session.pazo.json (by path or inline dict) into a validated MorningDAW .mdproject (v4 JSON) with same-track VST3 RDV3 chains (Trado->Reza, Casal->Vital/Surge XT) and section markers. layout="scenes" (only when the user asks for scenes) adds one scene per section with the Trado/Casal MIDI and bypasses them; it needs pazo-midi. Linear writes `midi_clips` on the timeline. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
+        """Compile a session.pazo.json (by path or inline dict) into a validated MorningDAW .mdproject (v4 JSON) with same-track VST3 RDV3 chains (Trado alone, Casal->Vital/Surge XT) and section markers. layout="scenes" (only when the user asks for scenes) adds one scene per section with the Trado/Casal MIDI and bypasses them; it needs pazo-midi. Linear writes `midi_clips` on the timeline. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
         return tool_build_morningdaw_project(
             manifest_path=manifest_path,
             output_path=output_path,

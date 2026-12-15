@@ -1,7 +1,7 @@
 """Pure-Python REAPER (.rpp) project writer and validator for Pazo.
 
 Empirically verified against REAPER 7.86 (OSX64-clang) and `reaper-vstplugins64.ini`:
-- Same-track `<FXCHAIN>` passes MIDI sequentially (`Trado -> Reza`, `Casal -> Vital/Surge XT`)
+- Same-track `<FXCHAIN>` passes MIDI sequentially (`Trado` alone, `Casal -> Vital/Surge XT`)
   with zero manual MIDI bus wiring.
 - Each `<VST ...>` block wraps the exact VST3 `Comp` chunk produced by
   `unpack_vst3_preset_raw(build_*_vstpreset(...))[1]` inside 3 base64-encoded binary blobs:

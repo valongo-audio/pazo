@@ -156,7 +156,6 @@ def _write_test_session(root: Path) -> Path:
                 "volume_db": -2.0,
                 "pan": 0.5,
                 "trado": {"song": str(trado_path)},
-                "reza": {"kit": str(reza_path)},
             },
             {
                 "name": "Bass",
@@ -369,7 +368,7 @@ class ReaperWriterTest(unittest.TestCase):
             self.assertEqual(res.daw, "reaper")
             self.assertEqual(res.output_path, (root / "reaper-pulse.rpp").resolve())
             self.assertEqual(res.track_count, 3)
-            self.assertEqual(len(res.plugin_states), 6)
+            self.assertEqual(len(res.plugin_states), 5)
             self.assertTrue(res.output_path.is_file())
             self.assertEqual(validate_reaper_project(res.output_path), [])
 
@@ -391,10 +390,10 @@ class ReaperWriterTest(unittest.TestCase):
             self.assertIn("FX 1", text)
             self.assertIn("MAINSEND 1 0", text)
 
-            # Verify same-track plugin ordering: Trado before Reza, Casal before Vital, Casal before Surge XT
-            pos_trado = text.index("Trado.vst3")
-            pos_reza = text.index("Reza.vst3")
-            self.assertLess(pos_trado, pos_reza)
+            # Drums is Trado alone: no Reza, and no instrument the musician has not loaded.
+            self.assertIn("Trado.vst3", text)
+            self.assertNotIn("Reza.vst3", text)
+            # Verify same-track plugin ordering: Casal before Vital, Casal before Surge XT
 
             pos_casal_1 = text.index("Casal.vst3")
             pos_vital = text.index("Vital.vst3")
@@ -459,9 +458,9 @@ class ReaperWriterTest(unittest.TestCase):
             self.assertEqual(drums_items[1]["end_tick"], 7680)
             self.assertEqual([i["name"] for i in tracks["Pad"]], ["Clip 1"])
             self.assertEqual(tracks["Bass"], [])
-            # Items sit after the FX chain, so Reza plays them.
+            # A drums track of MIDI clips alone carries no plugin: the musician loads an instrument.
             text = res.output_path.read_text(encoding="utf-8")
-            self.assertLess(text.index("Reza.vst3"), text.index('NAME "Groove A"'))
+            self.assertNotIn("Reza.vst3", text)
 
             broken = root / "broken.rpp"
             broken.write_text(text.replace("HASDATA 1 960 QN", "HASDATA x"), encoding="utf-8")
@@ -514,7 +513,7 @@ class ReaperWriterTest(unittest.TestCase):
             self.assertTrue(res["ok"], res)
             self.assertEqual(res["daw"], "reaper")
             self.assertEqual(res["track_count"], 3)
-            self.assertEqual(len(res["plugin_states"]), 6)
+            self.assertEqual(len(res["plugin_states"]), 5)
             self.assertTrue(out.is_file())
 
             val = tool_validate_asset(str(out))

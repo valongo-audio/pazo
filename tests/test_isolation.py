@@ -280,7 +280,6 @@ class IsolationAndAssetDetectionTests(unittest.TestCase):
                             "name": "Drums",
                             "role": "drums",
                             "trado": {"song": str(trado_song_path)},
-                            "reza": {"kit": str(reza_kit_path), "kit_key": "A"},
                         },
                         {
                             "name": "Bass",

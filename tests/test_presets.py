@@ -201,7 +201,6 @@ def _build_full_session_manifest(work: Path, *, title: str = "Salt: Marsh/1", vi
                     "name": "Drums",
                     "role": "drums",
                     "trado": {"song": str(trado_path), "song_mode": True},
-                    "reza": {"kit": str(reza_path), "tune_scope": "tonal"},
                 },
                 {
                     "name": "Bass",
@@ -333,14 +332,8 @@ def test_prepare_presets_built_state_and_overwrite(tmp_path: Path) -> None:
     assert 'author="Valongo Audio"' in surge_xml
     assert 0 in surge_wts and surge_wts[0].startswith(b"vawt")
 
-    # Native Reza .rezakit written with Kit Key F# tuning applied (not raw untuned 0.0)
-    reza_native = fake_home / "Library/Application Support/Valongo Audio/Reza/Kits/Pazo/Salt Marsh 1 · Drums.rezakit"
-    assert reza_native.is_file()
-    reza_root = ET.fromstring(reza_native.read_text(encoding="utf-8"))
-    assert reza_root.tag == "REZA" and reza_root.attrib["version"] == "16"
-    expected_tune = compute_macro_tune_for_key(0, 0.0, 6)  # F# = pitch class 6
-    assert abs(float(reza_root.find("MASTER").attrib["master_macro_tune"]) - expected_tune) < 1e-3
-    assert float(reza_root.find("MASTER").attrib["master_macro_tune_scope"]) == pytest.approx(1.0)
+    # Drums is Trado alone: no Reza kit is written for it.
+    assert not list((fake_home / "Library/Application Support/Valongo Audio/Reza").rglob("*.rezakit"))
 
     # Native Trado & Casal songs written with arrangement applied (Main first, Intro second)
     trado_native = fake_home / "Library/Application Support/Valongo Audio/Trado/Songs/Pazo/Salt Marsh 1 · Drums.tradosong"
@@ -351,7 +344,7 @@ def test_prepare_presets_built_state_and_overwrite(tmp_path: Path) -> None:
     # Standard .vstpreset written ONLY for plugins with moduleinfo.json
     vst_root = fake_home / "Library/Audio/Presets"
     assert (vst_root / "Valongo Audio/Trado/Pazo/Salt Marsh 1 · Drums.vstpreset").is_file()
-    assert (vst_root / "Valongo Audio/Reza/Pazo/Salt Marsh 1 · Drums.vstpreset").is_file()
+    assert not (vst_root / "Valongo Audio/Reza").exists()
     assert (vst_root / "Valongo Audio/Casal/Pazo/Salt Marsh 1 · Bass.vstpreset").is_file()
     assert sorted(p.name for p in vst_root.iterdir()) == ["Valongo Audio"]
 
@@ -405,7 +398,6 @@ def test_vstpresets_byte_identical_to_dawproject_states(tmp_path: Path) -> None:
     vst_root = fake_home / "Library/Audio/Presets"
     expected_files = {
         TRADO_VST3_ID: vst_root / "Valongo Audio/Trado/Pazo/Byte Check · Drums.vstpreset",
-        REZA_VST3_ID: vst_root / "Valongo Audio/Reza/Pazo/Byte Check · Drums.vstpreset",
         CASAL_VST3_ID: vst_root / "Valongo Audio/Casal/Pazo/Byte Check · Bass.vstpreset",
         VITAL_VST3_ID: vst_root / "Vital Audio/Vital/Pazo/Byte Check · Keys.vstpreset",
         SURGE_XT_VST3_ID: vst_root / "Surge Synth Team/Surge XT/Pazo/Byte Check · Bass.vstpreset",
@@ -421,7 +413,7 @@ def test_vstpresets_are_opt_in_and_never_fatal(tmp_path: Path) -> None:
     work = tmp_path / "work"
     vst3_dir = tmp_path / "vst3"
     work.mkdir()
-    _write_juce8_moduleinfo(vst3_dir / "Reza.vst3", vendor="Valongo Audio", name="Reza", cid=REZA_VST3_ID)
+    _write_juce8_moduleinfo(vst3_dir / "Trado.vst3", vendor="Valongo Audio", name="Trado", cid=TRADO_VST3_ID)
     manifest = _build_full_session_manifest(work, title="Opt In")
     kwargs = {"home": fake_home, "platform_name": "darwin", "vst3_dirs": [vst3_dir]}
     vst_root = fake_home / "Library/Audio/Presets"
@@ -434,7 +426,7 @@ def test_vstpresets_are_opt_in_and_never_fatal(tmp_path: Path) -> None:
     (vst_root / "Valongo Audio").write_text("", encoding="utf-8")
     res = prepare_session_presets(manifest, include_vstpresets=True, **kwargs)
     assert any(w.startswith("vstpreset_failed:") for w in res.warnings)
-    assert (fake_home / "Library/Application Support/Valongo Audio/Reza/Kits/Pazo/Opt In · Drums.rezakit").is_file()
+    assert (fake_home / "Library/Application Support/Valongo Audio/Trado/Songs/Pazo/Opt In · Drums.tradosong").is_file()
 
 
 def test_prepare_presets_standalone_live_mode_options(tmp_path: Path) -> None:

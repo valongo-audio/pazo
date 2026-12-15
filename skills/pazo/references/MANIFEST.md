@@ -54,7 +54,7 @@ Canonical roles: `drums`, `bass`, `chords`, `arpeggio`, `melody`, `pad`, `other`
 
 | `chain` | Required plugin blocks | Topology |
 |---|---|---|
-| `trado_reza` | `trado`, `reza` | `Trado (VST3 audioFX) -> Reza (VST3 instrument)` |
+| `trado` | `trado` | `Trado (VST3 audioFX)` alone: it emits MIDI for the drum instrument the musician loads on the track |
 | `casal_vital` | `casal`, `vital` | `Casal (VST3 audioFX) -> Vital (CLAP instrument)` |
 | `casal_surge` | `casal`, `surge` | `Casal (VST3 audioFX) -> Surge XT (CLAP instrument)` |
 | `vital` | `vital` | `Vital (CLAP instrument)` (+ optional `midi_clips`) |
@@ -68,7 +68,7 @@ Canonical roles: `drums`, `bass`, `chords`, `arpeggio`, `melody`, `pad`, `other`
 
 - **`trado`**:
   - `song` (required path to `.tradosong` — always use `.tradosong` for newly authored songs; legacy `.song` / `.json` also accepted)
-  - `kit` (optional path to `<TRADOKIT>` XML; omitted = built-in Reza 16-row note map)
+  - `kit` (optional path to `<TRADOKIT>` XML; omitted = Trado's built-in 16-row note map; set it to match the musician's own drum instrument)
   - `link_send` (bool, default `true`), `song_mode` (bool, default manifest `song_mode`), `active` (`0..31`, default `0`), `channel` (`1..16`, default `1`), `sync` (bool, default `true`).
 - **`reza`**:
   - `kit` (required path to `.rezakit` XML)

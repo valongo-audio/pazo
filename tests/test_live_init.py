@@ -147,8 +147,17 @@ def _build_session_fixtures(
             {
                 "name": "Drums",
                 "role": "drums",
-                "chain": "trado_reza",
+                "chain": "trado",
                 "trado": {"song": "drums.song"},
+            }
+        )
+    if "reza" in include_tracks:
+        # Reza is its own chain: it does not ride on a Trado track.
+        tracks.append(
+            {
+                "name": "Kit",
+                "role": "drums",
+                "chain": "reza",
                 "reza": {"kit": "kit.rezakit", "tune_scope": "tonal"},
             }
         )
@@ -351,13 +360,10 @@ def test_live_arrangement_label_limits(
         song = tmp_path / ("drums.song" if kind == "trado" else "bass.casalsong")
         song.write_text(json.dumps(state["instances"][inst_id]["payload"]), encoding="utf-8")
         if kind == "trado":
-            kit = tmp_path / "kit.rezakit"
-            kit.write_text(_valid_reza_xml(), encoding="utf-8")
             track = {
                 "name": "Drums",
                 "role": "drums",
                 "trado": {"song": song.name},
-                "reza": {"kit": kit.name},
             }
         else:
             track["casal"] = {"song": song.name}
@@ -418,7 +424,12 @@ def test_full_6track_bootstrap_atomic_push_presets_and_checklist(
 ) -> None:
     home = tmp_path / "home"
     home.mkdir()
-    manifest_path = _build_session_fixtures(tmp_path / "session", tempo=126, time_signature="6/8")
+    manifest_path = _build_session_fixtures(
+        tmp_path / "session",
+        tempo=126,
+        time_signature="6/8",
+        include_tracks=("drums", "reza", "bass", "chords", "arpeggio", "melody", "pad"),
+    )
     fake = FakeLinkEnv(tmp_path / "bridge", _template_6track_state(include_reza=True))
     client = _wire_fake_env(monkeypatch, fake, home)
 
@@ -434,7 +445,7 @@ def test_full_6track_bootstrap_atomic_push_presets_and_checklist(
     assert res["gen"] == 1
     assert res["bpm"] == 126
     assert res["time_signature"] == "6/8"
-    assert len(res["paired"]) == 7  # Trado + Reza + 5 Casal tracks
+    assert len(res["paired"]) == 7  # Trado + Reza (its own track) + 5 Casal tracks
     assert res["silenced"] == []
 
     # Exactly ONE atomic pazo-link push and zero leftover files in live/
@@ -507,7 +518,7 @@ def test_smaller_song_silences_unused_casal_slots_and_aligns_bars(
         vst3_dirs=[],
     )
     assert res["ok"] is True, res
-    assert len(res["paired"]) == 4  # Trado + Reza + Bass + Lead
+    assert len(res["paired"]) == 3  # Trado + Bass + Lead
     silenced_ids = {s["id"] for s in res["silenced"]}
     assert silenced_ids == {"casal-2", "casal-3", "casal-5"}  # Chords, Arp, Pad
 
@@ -562,7 +573,7 @@ def test_reza_absent_from_bus_warns_and_adds_rezakit_to_checklist(
     home.mkdir()
     manifest_path = _build_session_fixtures(
         tmp_path / "session",
-        include_tracks=("drums", "bass"),
+        include_tracks=("reza", "bass"),
     )
     fake = FakeLinkEnv(tmp_path / "bridge", _template_6track_state(include_reza=False))
     client = _wire_fake_env(monkeypatch, fake, home)
@@ -783,7 +794,7 @@ def test_mcp_tool_and_cli_link_init_smoke(
     mcp_res = tool_init_live_session(manifest_path=str(manifest_path), sync_vstpresets=False)
     assert mcp_res["ok"] is True, mcp_res
     assert mcp_res["status"] == "applied"
-    assert len(mcp_res["paired"]) == 3
+    assert len(mcp_res["paired"]) == 2
 
     # Verify MCP server registers init_live_session if mcp SDK is installed
     try:

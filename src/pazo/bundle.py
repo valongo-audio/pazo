@@ -44,7 +44,7 @@ from .smf import (
     write_smf,
 )
 
-HELPER_CHAINS = ("trado_reza", "casal_vital", "casal_surge")
+HELPER_CHAINS = ("trado", "casal_vital", "casal_surge")
 HELPER_TIMEOUT_S = 300.0
 MIDI_EXPORT_FIX = "Run `pazo doctor` and check the 'pazo-midi MIDI Export' entry."
 

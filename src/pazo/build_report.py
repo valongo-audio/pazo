@@ -150,6 +150,11 @@ def _track_line(src: TrackSource) -> str:
         if src.instrument == "none":
             return f"- {src.name}: no instrument and nothing plays it"
         return f"- {src.name}: {src.instrument}; nothing plays it (no clips, no sequencer)"
+    if src.instrument == "none" and src.mode == "plugin":
+        return (
+            f"- {src.name}: no instrument; {src.played_by} plays live (plugin-driven): "
+            "load your own instrument on the track to hear it"
+        )
     if src.instrument == "none":
         return (
             f"- {src.name}: no instrument; its {src.played_by} are in the project (clip-driven): "

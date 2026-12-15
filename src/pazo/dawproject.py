@@ -1,7 +1,7 @@
 """DAWproject compiler and validator for Pazo (.pazo.json -> .dawproject).
 
 Implements explicit per-DAW `.dawproject` v1.0 profiles (`DAW_PROFILES`):
-- `bitwig`: empirically verified Bitwig Studio 6.1 topology (Trado -> Reza, Casal -> Vital/Surge XT
+- `bitwig`: empirically verified Bitwig Studio 6.1 topology (Trado alone, Casal -> Vital/Surge XT
   inside one device chain; Vital / Surge XT as CLAP `.clap-preset`).
 - `cubase` / `studiopro` (alias `fender`): every plugin as VST3 `.vstpreset` (Cubase has no CLAP;
   Vital / Surge XT VST3 states verified byte-exact), instrument first then the Trado / Casal

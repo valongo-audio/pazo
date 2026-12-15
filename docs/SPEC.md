@@ -186,7 +186,7 @@ Each track has `name` (required), `role` (`drums`, `bass`, `chords`, `arpeggio`,
 
 | `chain` | Required plugin blocks | Topology |
 |---|---|---|
-| `trado_reza` | `trado`, `reza` | `Trado (VST3 audioFX) -> Reza (VST3 instrument)` |
+| `trado` | `trado` | `Trado (VST3 audioFX)` alone: it emits MIDI for the drum instrument the musician loads on the track (+ optional `midi_clips`) |
 | `casal_vital` | `casal`, `vital` | `Casal (VST3 audioFX) -> Vital (CLAP instrument)` |
 | `casal_surge` | `casal`, `surge` | `Casal (VST3 audioFX) -> Surge XT (CLAP instrument)` |
 | `vital` | `vital` | `Vital (CLAP instrument)` (+ optional `midi_clips`) |
@@ -195,7 +195,7 @@ Each track has `name` (required), `role` (`drums`, `bass`, `chords`, `arpeggio`,
 | `midi` | *(none)* | Native `.dawproject` MIDI track with `midi_clips` (usable when Trado/Reza are absent) |
 
 **Plugin input blocks:**
-- `trado` on a `trado_reza` track: `song` (required path to schema-1 Trado song JSON, normally `.tradosong`, with legacy `.song` and recognized `.json` supported), optional `kit` (path to `<TRADOKIT version="1">` XML), `link_send` (`true`), `song_mode`, `active` (`0..31`), `channel` (`1..16`, default 1), `sync` (`true`). Manifest path validation checks file existence when enabled. The state builder parses the files, uses the historical Reza map if `kit` is omitted, and lets the kit's root channel override the track's `channel`.
+- `trado` on a `trado` track: `song` (required path to schema-1 Trado song JSON, normally `.tradosong`, with legacy `.song` and recognized `.json` supported), optional `kit` (path to `<TRADOKIT version="1">` XML), `link_send` (`true`), `song_mode`, `active` (`0..31`), `channel` (`1..16`, default 1), `sync` (`true`). Manifest path validation checks file existence when enabled. The state builder parses the files, uses Trado's built-in 16-row note map if `kit` is omitted (pass `kit` to match the musician's own drum instrument), and lets the kit's root channel override the track's `channel`.
 - `reza`: `kit` (required path to `.rezakit` / `<REZA>` XML), optional `kit_key` (pitch class e.g. `"A"`), `tune_scope` (`"tonal"` or `"all"`), `kit_name` (defaults to the manifest `title`), `midi_channel` (`0..16`).
 - `casal`: `song` (required path to `.casalsong`/`.json`), optional `track` (Casal song track name), `synth_profile` (`"vital"`; also used for Surge XT, which mirrors the same MIDI contract), `link` (`true`), `song_mode`, `follow_trado` (`true`), `active` (`0..31`), `own_harmony`.
 - `vital`: `preset` (required path to `.vital` JSON), optional `role` override.
@@ -715,7 +715,7 @@ Sources: the user's `No Te Vayas.mdproject` (3 scenes made by hand in MorningDAW
 
 1. **Sections:** `_collect_section_markers(manifest)` (the `arrangement`, else Song Mode parts), the same list the markers use. One scene per entry, in order. A repeated name gets ` 2`, ` 3`. With no sections the build fails with `no_sections`.
 2. **MIDI:** `render_session_midi(manifest, out_dir)` (§11.2) writes `midi/NN-<slug>.mid`. The build asks for every track (`require_all`) and writes no `bundle.json`, so it never replaces the report of a real bundle in the same folder.
-   - Tracks `trado_reza`, `casal_vital` and `casal_surge` need `pazo-midi` (capability `midi_export`). Tracks with `midi_clips` do not.
+   - Tracks `trado`, `casal_vital` and `casal_surge` need `pazo-midi` (capability `midi_export`). Tracks with `midi_clips` do not.
    - Helper missing → `MorningDawBuildError("midi_export_unavailable")`, naming the tracks and the `doctor` fix. Helper failed → `midi_export_failed`.
    - No `.mdproject` is written in either case; scenes are never partial or empty.
    - CLI exit `3` (capability) or `4` (helper), as `pazo bundle`.
@@ -773,9 +773,9 @@ Implemented in `src/pazo/build_report.py`; `BuildResult.as_tool_result()` is the
 
 | Track | `instrument` | `played_by` | `mode` |
 |---|---|---|---|
-| `trado_reza` | `Reza` | `Trado` (`scene clips` in MorningDAW scenes) | `plugin` (`clip` in scenes) |
+| `trado` | `none` (the musician loads one) | `Trado` (`scene clips` in MorningDAW scenes) | `plugin` (`clip` in scenes) |
 | `casal_vital` / `casal_surge` | `Vital` / `Surge XT` | `Casal` (`scene clips` in scenes) | `plugin` (`clip` in scenes) |
-| `trado_reza` / `casal_*` with `midi_clips` | as above | `Trado + MIDI clips` / `Casal + MIDI clips` | `plugin` |
+| `trado` / `casal_*` with `midi_clips` | as above | `Trado + MIDI clips` / `Casal + MIDI clips` | `plugin` |
 | `reza` / `vital` / `surge` with `midi_clips` | that plugin | `MIDI clips` | `clip` |
 | same, without `midi_clips` | that plugin | `nothing` | `none` |
 | `midi` | `none` | `MIDI clips` | `clip` |
@@ -834,7 +834,7 @@ Builders also return **`variety`**: a list of `{"code", "tracks", "message"}` fo
 ### 11.3 Pipeline per Track
 
 1. **MIDI source.**
-   - `trado_reza`, `casal_vital`, `casal_surge`: Pazo builds the same plugin state XML it embeds in the project (`build_trado_state_xml` / `build_casal_state_xml`, with `arrangement` applied) and calls `pazo-midi render --state`. Passing the state, not the song file, makes the MIDI identical to what the DAW plays from the session (Pazo bakes recipe parts in Python).
+   - `trado`, `casal_vital`, `casal_surge`: Pazo builds the same plugin state XML it embeds in the project (`build_trado_state_xml` / `build_casal_state_xml`, with `arrangement` applied) and calls `pazo-midi render --state`. Passing the state, not the song file, makes the MIDI identical to what the DAW plays from the session (Pazo bakes recipe parts in Python).
    - `reza`, `vital`, `surge`, `midi` with `midi_clips`: Pazo writes the SMF from the clips itself.
 2. **`song.mid`.** New `src/pazo/smf.py` (pure Python SMF reader/writer) merges the per-track files at 960 PPQ. Section markers come from `arrangement` (or from `pazo-midi info` part names when there is none).
 3. **Window.** Bars → seconds from the manifest tempo and time signature (constant tempo, as the helpers render). A window starting after bar 1 is rendered from one bar earlier and cropped. Synth renders get **chase** at the window start, like a DAW: note-ons for notes still sounding, and the last CC 1, CC 74, CC 64 and pitch bend per channel. MIDI is cropped by Pazo; the helpers always render from bar 1.
