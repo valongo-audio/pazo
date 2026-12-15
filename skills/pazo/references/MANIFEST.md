@@ -48,7 +48,9 @@ Each entry in `arrangement` remaps BOTH Trado's parts and every Casal track's pa
 
 ## 3. Track Object & Chains
 
-Allowed track keys: `name`, `role`, `chain`, `color`, `comment`, `volume` (`0..2`), `volume_db` (`-60..6`), `pan` (`0..1`, `0.5` = center), `mute`, `solo`, `sends`, `trado`, `reza`, `casal`, `vital`, `surge`, `insert_fx`, `midi_clips`.
+Allowed track keys: `name`, `role`, `chain`, `color`, `comment`, `volume` (`0..2`), `volume_db` (`-60..6`), `pan` (`0..1`, `0.5` = center), `mute`, `solo`, `sends`, `trado`, `reza`, `casal`, `vital`, `surge`, `insert_fx`, `midi_clips`, `instrument`.
+
+`instrument` (only on `trado` and `midi` tracks): the name of the musician's own VST3 instrument, a string or `{"plugin": "Battery 4"}`. Pazo finds it on this machine at build time (REAPER's plugin scan or the plugin's `moduleinfo.json`); nothing is hardcoded. Bitwig, REAPER and MorningDAW add it after Trado with no state, so it loads with its own defaults and the musician picks the kit. REAPER needs the plugin scanned once. A name that is missing, ambiguous or not installed gives a warning and leaves the track MIDI only. Match the Trado note map to the kit.
 
 Canonical roles: `drums`, `bass`, `chords`, `arpeggio`, `melody`, `pad`, `other` (aliases: `arp`, `lead`, `keys`, `piano`, `perc`, `fx`).
 

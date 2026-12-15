@@ -51,6 +51,7 @@ from .morningdaw_cells import (
     notes_to_cells,
     slice_notes,
 )
+from .external_plugins import ExternalInstrument, resolve_track_instruments
 from .presets import prepare_session_presets
 from .smf import CHASED_CONTROLLERS, CONTROL_CHANGE, PITCH_BEND, notes_from_events, read_smf
 from .state_packers import (
@@ -353,10 +354,26 @@ def _total_arrangement_beats(manifest: SessionManifest) -> float:
 def _build_track_devices(
     track: TrackSpec,
     manifest: SessionManifest,
-) -> tuple[list[tuple[MorningDawPluginSpec, bytes]], tuple[MorningDawPluginSpec, bytes] | None]:
-    """Build `(pre_instrument_sequencers, instrument)` comp chunks for a single track."""
+    external: ExternalInstrument | None = None,
+) -> tuple[list[tuple[MorningDawPluginSpec, bytes]], tuple[MorningDawPluginSpec, bytes | None] | None]:
+    """Build `(pre_instrument_sequencers, instrument)` comp chunks for a single track.
+
+    The musician's own instrument (`external`) has no comp chunk (`None`): it loads with its defaults.
+    """
     sequencers: list[tuple[MorningDawPluginSpec, bytes]] = []
-    instrument: tuple[MorningDawPluginSpec, bytes] | None = None
+    instrument: tuple[MorningDawPluginSpec, bytes | None] | None = None
+
+    if external is not None:
+        instrument = (
+            MorningDawPluginSpec(
+                key="external",
+                clap_id=f"vst3:{external.class_id}",
+                plugin_name=external.name,
+                plugin_vendor=external.vendor,
+                is_instrument=True,
+            ),
+            None,
+        )
 
     if track.trado is not None:
         trado_song_source: Any = (
@@ -436,7 +453,10 @@ def _build_track_devices(
     return sequencers, instrument
 
 
-def _render_mdproject_dict(manifest: SessionManifest) -> tuple[dict[str, Any], list[str]]:
+def _render_mdproject_dict(
+    manifest: SessionManifest,
+    external: dict[int, ExternalInstrument] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
     """Serialize a `SessionManifest` into a MorningDAW v4 `.mdproject` JSON dict."""
     num_tracks = len(manifest.tracks)
     total_beats = _total_arrangement_beats(manifest)
@@ -464,7 +484,10 @@ def _render_mdproject_dict(manifest: SessionManifest) -> tuple[dict[str, Any], l
     plugin_state_labels: list[str] = []
 
     next_dev_id = 1
-    per_track_built = [_build_track_devices(track, manifest) for track in manifest.tracks]
+    per_track_built = [
+        _build_track_devices(track, manifest, (external or {}).get(i))
+        for i, track in enumerate(manifest.tracks)
+    ]
 
     # Allocate DSP device IDs first, then instrument device IDs (matching MorningDAW's layout).
     for track, (sequencers, _) in zip(manifest.tracks, per_track_built):
@@ -515,7 +538,7 @@ def _render_mdproject_dict(manifest: SessionManifest) -> tuple[dict[str, Any], l
 
         if instrument is not None:
             spec, comp_chunk = instrument
-            instruments.append(
+            instrument_entry = (
                 {
                     "name": spec.plugin_name,
                     "kind": 7,
@@ -528,10 +551,13 @@ def _render_mdproject_dict(manifest: SessionManifest) -> tuple[dict[str, Any], l
                     "clap_id": spec.clap_id,
                     "plugin_name": spec.plugin_name,
                     "plugin_vendor": spec.plugin_vendor,
-                    "clap_state": pack_morningdaw_rdv3_state(comp_chunk),
+                    "clap_state": pack_morningdaw_rdv3_state(comp_chunk or b""),
                     "effects": [],
                 }
             )
+            if comp_chunk is None:
+                del instrument_entry["clap_state"]  # the musician's own plugin: no Pazo state
+            instruments.append(instrument_entry)
             track_inst.append(len(instruments))
             track_instrument_empty.append(False)
             track_instrument_dev.append(
@@ -837,6 +863,10 @@ def _validate_clap_state_entry(
     if not isinstance(clap_id, str) or not clap_id.strip():
         errors.append(f"{label}: missing non-empty 'clap_id'")
         return
+    if clap_state is None:
+        m0 = _VST3_CLAP_ID_RE.match(clap_id.strip())
+        if m0 and m0.group(1).upper() not in _EXPECTED_COMP_PREFIXES:
+            return  # the musician's own instrument: referenced without a state
     if not isinstance(clap_state, str) or not clap_state.strip():
         errors.append(f"{label}: missing non-empty 'clap_state'")
         return
@@ -1155,7 +1185,8 @@ def build_morningdaw_project(
     else:
         out = Path(output_path).expanduser().resolve()
 
-    doc, plugin_state_labels = _render_mdproject_dict(spec)
+    external, external_warnings = resolve_track_instruments(spec)
+    doc, plugin_state_labels = _render_mdproject_dict(spec, external)
     # `linear` writes `midi_clips` on the timeline; `scenes` writes them through the bundle.
     scene_warnings: list[str] = _add_timeline_clips(doc, spec) if layout == "linear" else []
     if layout == "scenes":
@@ -1191,7 +1222,12 @@ def build_morningdaw_project(
         synced = prepared.written_files
         sync_warnings = prepared.warnings
 
-    warnings = tuple(inspect_manifest_warnings(spec)) + tuple(scene_warnings) + sync_warnings
+    warnings = (
+        tuple(inspect_manifest_warnings(spec))
+        + tuple(scene_warnings)
+        + tuple(external_warnings)
+        + sync_warnings
+    )
 
     return BuildResult(
         output_path=out,
@@ -1201,6 +1237,11 @@ def build_morningdaw_project(
         synced_files=synced,
         warnings=warnings,
         **report_fields(
-            spec, f"MorningDAW project ({layout})", out, warnings, scenes=layout == "scenes"
+            spec,
+            f"MorningDAW project ({layout})",
+            out,
+            warnings,
+            scenes=layout == "scenes",
+            external={i: e.name for i, e in external.items()},
         ),
     )

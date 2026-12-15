@@ -45,6 +45,7 @@ from .manifest import (
     load_manifest,
 )
 from .paths import normalize_platform
+from .external_plugins import ExternalInstrument, resolve_track_instruments
 from .presets import prepare_session_presets
 from .state_packers import (
     CASAL_VST3_ID,
@@ -69,7 +70,7 @@ _REAPER_INI_LINE_RE = re.compile(
 _VST_HEADER_ID_RE = re.compile(r"(\d+)\{([0-9A-Fa-f]{32})\}")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
-_REAPER_PLUGIN_ORDER = ("trado", "reza", "casal", "vital", "surge")
+_REAPER_PLUGIN_ORDER = ("trado", "reza", "casal", "vital", "surge", "external")
 
 _EXPECTED_COMP_PREFIXES: dict[str, tuple[bytes, ...]] = {
     TRADO_VST3_ID: (b"<TRADO", b"<?xml"),
@@ -359,9 +360,29 @@ def _build_track_vst3_chunks(
     track: TrackSpec,
     manifest: SessionManifest,
     plugin_specs: dict[str, ReaperPluginSpec],
+    external: ExternalInstrument | None = None,
 ) -> list[tuple[ReaperPluginSpec, bytes]]:
-    """Build ordered `(ReaperPluginSpec, comp_chunk)` pairs for one track's `<FXCHAIN>`."""
+    """Build ordered `(ReaperPluginSpec, comp_chunk)` pairs for one track's `<FXCHAIN>`.
+
+    The musician's own instrument (`external`) comes last with an empty chunk: REAPER loads it
+    from its scanned file name and hash and the plugin starts with its own defaults.
+    """
     by_kind: dict[str, tuple[ReaperPluginSpec, bytes]] = {}
+
+    if external is not None and external.reaper_ready:
+        by_kind["external"] = (
+            ReaperPluginSpec(
+                key="external",
+                display_name=f"VST3i: {external.reaper_label}",
+                filename=str(external.filename),
+                hash32=int(external.hash32 or 0),
+                class_id=external.class_id,
+                num_in=0,
+                num_out=2,
+                flags=0,
+            ),
+            b"",
+        )
 
     if track.trado is not None:
         trado_song_source: Any = (
@@ -491,6 +512,7 @@ def _midi_item_lines(clip: MidiClipSpec, manifest: SessionManifest, indent: str)
 def _render_rpp_text(
     manifest: SessionManifest,
     plugin_specs: dict[str, ReaperPluginSpec],
+    external: dict[int, ExternalInstrument] | None = None,
 ) -> tuple[str, list[str]]:
     """Serialize a `SessionManifest` into REAPER `.rpp` text and return `(text, plugin_state_labels)`."""
     ts = int(time.time())
@@ -551,7 +573,7 @@ def _render_rpp_text(
 
     plugin_state_labels: list[str] = []
 
-    for track in manifest.tracks:
+    for track_index, track in enumerate(manifest.tracks):
         tr_guid = _new_rpp_guid()
         tr_vol = float(track.volume)
         tr_pan = _reaper_pan(track.pan)
@@ -559,7 +581,9 @@ def _render_rpp_text(
         tr_solo = 1 if track.solo else 0
         tr_color = _hex_to_reaper_color(track.color) or REAPER_DEFAULT_PEAKCOL
 
-        vst_entries = _build_track_vst3_chunks(track, manifest, plugin_specs)
+        vst_entries = _build_track_vst3_chunks(
+            track, manifest, plugin_specs, (external or {}).get(track_index)
+        )
 
         lines.append(f"  <TRACK {tr_guid}")
         lines.append(f'    NAME "{_escape_rpp_str(track.name)}"')
@@ -592,7 +616,9 @@ def _render_rpp_text(
             lines.append("      LASTSEL 0")
             lines.append("      DOCKED 0")
             for spec, comp_chunk in vst_entries:
-                blob0_lines, blob1_lines, blob2_lines = pack_reaper_vst3_blobs(spec, comp_chunk)
+                blob0_lines, blob1_lines, blob2_lines = (
+                    ([], [], []) if spec.key == "external" else pack_reaper_vst3_blobs(spec, comp_chunk)
+                )
                 fx_guid = _new_rpp_guid()
                 lines.append("      BYPASS 0 0 0")
                 lines.append(
@@ -797,6 +823,9 @@ def _validate_vst_block(index: int, header: str, body_lines: list[str], errors: 
     hdr_hash32 = int(m.group(1))
     class_id = m.group(2).upper()
 
+    if not body_lines and class_id not in _EXPECTED_COMP_PREFIXES:
+        return  # the musician's own instrument: referenced without a state
+
     try:
         b0, b1, b2 = _split_vst_body_into_three_blobs(body_lines)
         blob_hash32, _num_in, _num_out, comp_chunk = unpack_reaper_vst3_blobs((b0, b1, b2))
@@ -840,7 +869,10 @@ def build_reaper_project(
         out = Path(output_path).expanduser().resolve()
 
     plugin_specs = resolve_reaper_plugin_specs(reaper_ini_path=reaper_ini_path)
-    rpp_text, plugin_state_labels = _render_rpp_text(spec, plugin_specs)
+    external, external_warnings = resolve_track_instruments(
+        spec, reaper_ini_path=reaper_ini_path, need_reaper_data=True
+    )
+    rpp_text, plugin_state_labels = _render_rpp_text(spec, plugin_specs, external)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp_out = out.with_suffix(out.suffix + ".tmp")
@@ -862,6 +894,7 @@ def build_reaper_project(
 
     warnings = (
         tuple(inspect_manifest_warnings(spec))
+        + tuple(external_warnings)
         + sync_warnings
     )
 
@@ -872,5 +905,11 @@ def build_reaper_project(
         plugin_states=tuple(plugin_state_labels),
         synced_files=synced,
         warnings=warnings,
-        **report_fields(spec, "REAPER project", out, warnings),
+        **report_fields(
+            spec,
+            "REAPER project",
+            out,
+            warnings,
+            external={i: e.name for i, e in external.items()},
+        ),
     )

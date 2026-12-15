@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pazo"
-version = "1.0.0b4"
+version = "1.0.0b5"
 description = "Local MCP server, CLI, and DAW orchestrator for Trado, Casal, Vital, and Surge XT"
 readme = "README.md"
 license = "AGPL-3.0-or-later"

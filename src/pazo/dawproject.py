@@ -45,6 +45,7 @@ from .manifest import (
     normalize_daw,
 )
 from . import __version__
+from .external_plugins import ExternalInstrument, resolve_track_instruments
 from .presets import prepare_session_presets
 from .state_packers import (
     CASAL_VST3_ID,
@@ -211,8 +212,8 @@ def _build_metadata_xml(manifest: SessionManifest) -> str:
     )
 
 
-_BITWIG_DEVICE_ORDER = ("trado", "reza", "casal", "vital", "surge")
-_VST3_HOST_DEVICE_ORDER = ("reza", "vital", "surge", "trado", "casal")
+_BITWIG_DEVICE_ORDER = ("trado", "reza", "casal", "vital", "surge", "external")
+_VST3_HOST_DEVICE_ORDER = ("external", "reza", "vital", "surge", "trado", "casal")
 
 
 def _pack_track_devices(
@@ -221,9 +222,21 @@ def _pack_track_devices(
     used_paths: set[str],
     blobs: dict[str, bytes],
     profile: DawProfile = DAW_PROFILES["bitwig"],
+    external: ExternalInstrument | None = None,
 ) -> list[dict[str, str]]:
     """Build and pack all plugin states for a track, returning ordered device descriptors."""
     by_kind: dict[str, dict[str, str]] = {}
+
+    if external is not None:
+        # The musician's own instrument: referenced by class ID, no state (it loads its defaults).
+        by_kind["external"] = {
+            "tag": "Vst3Plugin",
+            "deviceID": external.class_id,
+            "deviceName": external.name,
+            "deviceRole": "instrument",
+            "name": external.name,
+            "statePath": "",
+        }
 
     def alloc_path(ext: str) -> str:
         path = fresh_preset_path(ext)
@@ -600,6 +613,7 @@ def _build_project_xml(
     manifest: SessionManifest,
     blobs: dict[str, bytes],
     profile: DawProfile = DAW_PROFILES["bitwig"],
+    external: dict[int, ExternalInstrument] | None = None,
 ) -> str:
     ids = _IdGen()
     used_paths: set[str] = set()
@@ -638,14 +652,16 @@ def _build_project_xml(
     ]
 
     # Regular tracks
-    for track in manifest.tracks:
+    for track_index, track in enumerate(manifest.tracks):
         tr_id = ids.next()
         ch_id = ids.next()
         all_track_ids_in_order.append(tr_id)
         if track.midi_clips:
             track_midi_clips[tr_id] = track.midi_clips
 
-        devices = _pack_track_devices(track, manifest, used_paths, blobs, profile)
+        devices = _pack_track_devices(
+            track, manifest, used_paths, blobs, profile, (external or {}).get(track_index)
+        )
         send_map = {s.bus: s for s in track.sends}
 
         lines.append(
@@ -669,7 +685,8 @@ def _build_project_xml(
                 )
                 lines.append("                        <Parameters/>")
                 lines.append(f'                        <Enabled value="true" id="{en_id}" name="On/Off"/>')
-                lines.append(f'                        <State path="{dev["statePath"]}"/>')
+                if dev["statePath"]:
+                    lines.append(f'                        <State path="{dev["statePath"]}"/>')
                 lines.append(f'                    </{dev["tag"]}>')
             _append_stock_fx_xml(lines, track.insert_fx, ids, profile)
             lines.append("                </Devices>")
@@ -1009,7 +1026,8 @@ def build_dawproject(
 
     blobs: dict[str, bytes] = {}
     metadata_xml = _build_metadata_xml(spec)
-    project_xml = _build_project_xml(spec, blobs, profile)
+    external, external_warnings = resolve_track_instruments(spec)
+    project_xml = _build_project_xml(spec, blobs, profile, external)
 
     out = Path(output_path).expanduser().resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1038,6 +1056,7 @@ def build_dawproject(
     warnings = (
         tuple(inspect_manifest_warnings(spec))
         + tuple(_midi_input_warnings(spec, profile))
+        + tuple(external_warnings)
         + sync_warnings
     )
 
@@ -1048,5 +1067,11 @@ def build_dawproject(
         plugin_states=tuple(sorted(blobs.keys())),
         synced_files=synced,
         warnings=warnings,
-        **report_fields(spec, f"{profile.label} .dawproject", out, warnings),
+        **report_fields(
+            spec,
+            f"{profile.label} .dawproject",
+            out,
+            warnings,
+            external={i: e.name for i, e in external.items()},
+        ),
     )

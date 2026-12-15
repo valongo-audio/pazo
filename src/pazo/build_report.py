@@ -8,7 +8,7 @@ track, and writes the short text an agent copies as is into its answer.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -124,9 +124,9 @@ def _instrument(track: TrackSpec) -> str:
     return "none"
 
 
-def _source(track: TrackSpec, scenes: bool) -> TrackSource:
+def _source(track: TrackSpec, scenes: bool, external_name: str | None = None) -> TrackSource:
     driver = "Trado" if track.trado is not None else "Casal" if track.casal is not None else None
-    instrument = _instrument(track)
+    instrument = external_name or _instrument(track)
     if scenes and (driver or track.midi_clips):
         played_by, mode = "scene clips", "clip"
     elif driver and track.midi_clips:
@@ -140,9 +140,18 @@ def _source(track: TrackSpec, scenes: bool) -> TrackSource:
     return TrackSource(track.name, track.chain, instrument, played_by, mode)
 
 
-def track_sources(manifest: SessionManifest, *, scenes: bool = False) -> tuple[TrackSource, ...]:
-    """Per manifest track: the instrument that sounds and what drives it (SPEC 10.10 table)."""
-    return tuple(_source(track, scenes) for track in manifest.tracks)
+def track_sources(
+    manifest: SessionManifest,
+    *,
+    scenes: bool = False,
+    external: Mapping[int, str] | None = None,
+) -> tuple[TrackSource, ...]:
+    """Per manifest track: the instrument that sounds and what drives it (SPEC 10.10 table).
+
+    `external` maps a track index to the name of the musician's own instrument that was added.
+    """
+    ext = external or {}
+    return tuple(_source(track, scenes, ext.get(i)) for i, track in enumerate(manifest.tracks))
 
 
 def _track_line(src: TrackSource) -> str:
@@ -197,10 +206,11 @@ def report_fields(
     warnings: Sequence[str],
     *,
     scenes: bool = False,
+    external: Mapping[int, str] | None = None,
 ) -> dict[str, object]:
     """`warning_groups`, `tracks`, `report` and `variety` (SPEC 10.11) for a builder's `BuildResult`."""
     groups = group_warnings(warnings, [t.name for t in manifest.tracks])
-    sources = track_sources(manifest, scenes=scenes)
+    sources = track_sources(manifest, scenes=scenes, external=external)
     return {
         "warning_groups": groups,
         "tracks": sources,
