@@ -1,20 +1,54 @@
 # Pazo User Guide
 
-Pazo is a local AI composition tool for **Trado**. It runs locally on your computer as an MCP server (`pazo-mcp`) and command-line tool (`pazo`), so you can connect your own AI assistant — cloud or 100% local — without subscriptions, credits, cloud lock-in, or black-box audio.
+Pazo is the local AI copilot for the Valongo Audio suite. It runs on your computer as an MCP server (`pazo-mcp`) and a command-line tool (`pazo`), so the AI assistant you already use — cloud or 100% local — can write music and sounds for your instruments: drum songs and Drummer styles for **Trado**, chords, basslines, arpeggios and melodies for **Casal**, original presets for **Vital** and **Surge XT**, and complete multi-track sessions that open in your DAW.
 
-Looking for plug-in setup, step editing, Drummer, or DAW MIDI routing? See the [Trado User Guide](https://valongoaudio.com/docs/trado/).
+Pazo never generates audio and never hands you a flat MIDI dump. Everything it writes is a native, editable file — `.tradosong`, `.casalsong`, `.style`, `.vital`, `.fxp`, a DAW project — validated before you open it, and it can edit the session that is already open in your DAW. You stay in control of every step, note and knob.
 
+Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User Guide](https://valongoaudio.com/docs/trado/) and the [Casal User Guide](https://valongoaudio.com/docs/casal/).
+
+- [What Pazo can do](#what-pazo-can-do)
 - [Requirements and install](#requirements-and-install)
 - [Connect your MCP client](#connect-your-mcp-client)
 - [Verify your setup](#verify-your-setup)
-- [Core workflows with Trado](#core-workflows-with-trado)
+- [How a Pazo session works](#how-a-pazo-session-works)
+- [Full sessions in your DAW](#full-sessions-in-your-daw)
+- [Drums with Trado](#drums-with-trado)
+- [Harmony and lines with Casal](#harmony-and-lines-with-casal)
+- [Vital and Surge XT presets](#vital-and-surge-xt-presets)
+- [Mix pass](#mix-pass)
+- [Live DAW editing with Pazo Link](#live-daw-editing-with-pazo-link)
+- [MIDI files](#midi-files)
+- [Example prompts](#example-prompts)
+- [Tips](#tips)
 - [MCP tools and CLI reference](#mcp-tools-and-cli-reference)
 - [Privacy, offline use and diagnostics](#privacy-offline-use-and-diagnostics)
 - [Troubleshooting](#troubleshooting)
 
+## What Pazo can do
+
+| Ask for… | Pazo writes | You open it in |
+| --- | --- | --- |
+| A complete track or sketch | A session with drums, bass, chords, arp, lead and pad, plus a DAW project or a live push into your template | Bitwig Studio, REAPER, MorningDAW, or any DAW with the 6-track template |
+| A drum song or groove | `.tradosong` with Song Mode parts and embedded Drummer styles | Trado |
+| A reusable drum feel | `.style` for Trado's Drummer | Trado → Drummer |
+| A kit mapping | XML note map from a screenshot or pad table | Trado → Settings → Note map |
+| Chords, bass, arps, melodies | `.casalsong` with shared progression, voicings, strums and styles | Casal |
+| A synth sound | Original `.vital` or `.fxp` preset, level-checked | Vital or Surge XT |
+| A mix | Levels, pan, EQ, dynamics and an optional master pass in the session | The DAW project |
+| A change to what's playing | A live edit of the open Trado or Casal instance | Your running DAW |
+| MIDI files | `song.mid` plus one file per track and part | Any DAW or tool |
+
+Pazo builds only with what you have installed. It checks your instruments first and tells you what is missing instead of writing files you cannot play.
+
 ## Requirements and install
 
-Pazo runs locally on **macOS, Linux and Windows** (Python 3.12+). To hear patterns in a DAW and use live editing, install **Trado** on macOS first using the signed `.pkg` installer (see [Trado User Guide — macOS and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). Trado's installer also places the local `pazo-link` and `pazo-midi` helpers in `/Library/Application Support/Valongo Audio/bin/` (source builds use `~/Library/Application Support/Valongo Audio/bin/`).
+Pazo runs locally on **macOS, Linux and Windows** (Python 3.12+). To hear sessions and edit them live you need, on macOS:
+
+- **Trado and Casal**, installed with the signed macOS installer (see [Trado User Guide — macOS and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). The installer also places the local `pazo-link` and `pazo-midi` helpers in `/Library/Application Support/Valongo Audio/bin/`.
+- **Vital** and/or **Surge XT** (both free) for synth tracks and presets.
+- **A drum instrument** of your choice for Trado (Logic Drum Kit Designer, BFD, Groove Agent, a Drum Rack or any kit with a note map).
+
+Install or update Trado, Casal and Pazo together, from the same release.
 
 ### 1. Install `uv`
 
@@ -30,23 +64,28 @@ Or with Homebrew on macOS:
 brew install uv
 ```
 
-### 2. Install Pazo and register the Trado profile
-
-For the Trado beta, install Pazo and register the `trado` profile with your detected MCP clients.
+### 2. Install Pazo and register it with your AI apps
 
 ```sh
 uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.2/pazo-1.0.0b2-py3-none-any.whl"
-pazo setup --profile trado
+pazo setup --profile full
 ```
 
-Setup registers the local MCP server with the Trado profile and links the Trado skill.
+Setup registers the local MCP server in every AI app it detects and links Pazo's skills (the instructions your assistant follows for each instrument).
+
+**Profiles:**
+
+| Profile | What it gives your assistant | Use it when |
+| --- | --- | --- |
+| `full` | The whole suite: sessions and DAW projects, Trado, Casal, Vital, Surge XT, mixing, live editing, MIDI export. | You want everything (recommended). |
+| `trado` | Drums only: Trado songs, styles, note maps and live editing (14 tools). | You only use Trado and want a smaller toolset for a small local model. |
 
 Prefer installing from a local Git checkout?
 
 ```sh
 git clone --branch v1.0.0-beta.2 https://github.com/valongo-audio/pazo.git
 cd pazo
-./install.sh --profile trado
+./install.sh --profile full
 ```
 
 ### Managing your installation
@@ -55,16 +94,17 @@ cd pazo
 
 | Command | Effect |
 | --- | --- |
-| `pazo setup --profile trado --dry-run` | Preview every config and skill change without writing anything. |
-| `pazo setup --profile trado --clients claude-desktop,cursor` | Configure only specific clients instead of auto-detecting. |
-| `pazo setup --profile trado --skip-mcp` | Link skills only without modifying MCP config files. |
-| `pazo setup --profile trado --uninstall` | Remove Pazo's skill links and `pazo-mcp` entries cleanly. |
+| `pazo setup --profile full --dry-run` | Preview every config and skill change without writing anything. |
+| `pazo setup --profile full --clients claude-desktop,cursor` | Configure only specific clients instead of auto-detecting. |
+| `pazo setup --profile full --skip-mcp` | Link skills only without modifying MCP config files. |
+| `pazo setup --profile full --surge-extra-content` | Also download Surge XT's free Additional Content packs (extra wavetables). |
+| `pazo setup --uninstall` | Remove Pazo's skill links, `pazo-mcp` entries and the Pazo Surge XT skin. |
 
-To upgrade, use the wheel URL from the [new release](https://github.com/valongo-audio/pazo/releases) with `uv tool install --force`, then rerun `pazo setup --profile trado`.
+To switch profile, run `pazo setup` again with the other `--profile`. To upgrade, use the wheel URL from the [new release](https://github.com/valongo-audio/pazo/releases) with `uv tool install --force`, then rerun `pazo setup`.
 
 ## Connect your MCP client
 
-`pazo setup --profile trado` detects installed desktop and CLI MCP clients automatically and registers `pazo-mcp` over local `stdio`.
+`pazo setup` detects installed desktop and CLI MCP clients automatically and registers `pazo-mcp` over local `stdio`.
 
 ### Auto-configured clients
 
@@ -92,7 +132,7 @@ Any local client that supports standard `stdio` MCP servers (such as Raycast, Go
   "mcpServers": {
     "pazo": {
       "command": "pazo-mcp",
-      "args": ["--profile", "trado"]
+      "args": ["--profile", "full"]
     }
   }
 }
@@ -103,10 +143,10 @@ Any local client that supports standard `stdio` MCP servers (such as Raycast, Go
 ```toml
 [mcp_servers.pazo]
 command = "pazo-mcp"
-args = ["--profile", "trado"]
+args = ["--profile", "full"]
 ```
 
-If a desktop client does not inherit your shell `PATH`, point `command` to the full path returned by `which pazo-mcp` (typically `~/.local/bin/pazo-mcp`).
+Use `"trado"` instead of `"full"` for the drums-only profile. If a desktop client does not inherit your shell `PATH`, point `command` to the full path returned by `which pazo-mcp` (typically `~/.local/bin/pazo-mcp`).
 
 ### About ChatGPT on the web
 
@@ -117,25 +157,83 @@ If a desktop client does not inherit your shell `PATH`, point `command` to the f
 After restarting your client, ask your assistant to run the `doctor` tool, or run it directly in Terminal:
 
 ```sh
-pazo --profile trado doctor
+pazo doctor
 ```
 
-A healthy Trado setup reports:
+`doctor` lists every product Pazo can use and how to fix what is missing:
 
-- **Trado plug-in** shows which Trado plug-in Pazo detects. Check **Trado MIDI** in your DAW if you use the AU MIDI FX in Logic Pro or UA LUNA.
-- **`pazo-link`**: confirms the live DAW bridge helper is present and compatible.
-- **`pazo-midi`**: confirms the offline MIDI verification helper is available.
-- **Format compatibility** reports the song schema Pazo writes and any compatibility warnings.
+- **Trado, Casal**: plug-ins found, with their AU versions for Logic Pro.
+- **Vital, Surge XT**: synths found (`available_synths`) and their preset folders.
+- **Audio validation**: whether Pazo can render presets offline to check their level (macOS, with the AU versions installed).
+- **`pazo-link`**: the live DAW bridge helper, present and compatible.
+- **`pazo-midi`**: the helper that checks songs with the plug-ins' own engines and exports MIDI.
+- **Format compatibility**: the song and preset formats Pazo writes.
 
 ### Workspace folder (`PAZO_WORKSPACE_DIR`)
 
-Pazo's workspace file tools (`write_workspace_file`, `read_workspace_file`) are sandboxed to `~/Music/Pazo/` so chat-only clients can create `.tradosong`, `.style`, and `.xml` files safely without terminal access.
+Pazo's workspace file tools (`write_workspace_file`, `read_workspace_file`) are sandboxed to `~/Music/Pazo/` so chat-only clients can create files safely without terminal access. Each session gets its own folder:
 
-To use a different folder, set `PAZO_WORKSPACE_DIR` to the same directory in both your terminal and your MCP client's environment. Pass paths relative to that workspace root (for example `indie-demo/verse-chorus.tradosong`).
+```text
+~/Music/Pazo/<session-name>/
+├── session.pazo.json        # the session description
+├── <Title>.dawproject | .rpp | .mdproject
+├── *.tradosong, *.casalsong   # only the ones written for this session
+└── presets/                 # custom .vital / .fxp
+```
 
-## Core workflows with Trado
+To use a different folder, set `PAZO_WORKSPACE_DIR` to the same directory in both your terminal and your MCP client's environment.
 
-Every file Pazo creates stays standard, editable Trado data and MIDI. You can tweak any hit, velocity, offset, or lock by hand in Trado at any time.
+## How a Pazo session works
+
+Ask for a track the way you would brief a producer: genre or mood, tempo, length, which instruments, what you want to hear. In clients that support skills you can start with `/pazo`; otherwise just ask.
+
+1. **Check.** Pazo runs `doctor` and looks at your installed songs, styles, kits and presets — and at your earlier Pazo sessions, so it does not repeat the same grooves, progressions and sounds.
+2. **One question round.** It asks, in a single message, only what it cannot decide: your DAW if you did not say, style if you gave none, and any limit your request hits (for example a tempo change mid-song). Each question comes with a recommended answer, and Pazo lists its own picks (tempo, key, length, sound choices) so one reply can change any of them.
+3. **Plan.** Title, tempo, meter, key and sections with exact bar counts. Trado and Casal get the same parts with the same lengths, so Song Mode stays in step.
+4. **Write.** Drums, harmony, presets and kits — reusing installed assets for supporting roles and writing new ones for the hero sounds — each one validated, and presets rendered offline to check their level.
+5. **Build.** A DAW project, or a live push into your open template.
+6. **Report.** What each track is, where it came from (catalog or new), total bars and length, the measured preset levels (or "audio not checked"), and every decision and limit.
+
+Pazo cannot hear. It reports measurements, never how something sounds: the listening verdict is yours.
+
+## Full sessions in your DAW
+
+### Path 1 — a project file
+
+Pazo compiles the session into a project you open directly. Trado and Casal play their parts live inside it, so every step stays editable; the project stores no MIDI.
+
+| DAW | File | Notes |
+| --- | --- | --- |
+| **Bitwig Studio** | `.dawproject` | Trado and Casal chained before each instrument, Vital/Surge XT as CLAP, section markers. Recommended when you have no preference. |
+| **REAPER** | `.rpp` | Same-track VST3 chains, cue markers. |
+| **MorningDAW** | `.mdproject` | Same-track VST3 chains, section markers. On request, a **scenes** layout with one scene per section (scenes hold notes, not CC or pitch bend). |
+| **Cubase, Fender Studio Pro** | `.dawproject` | On request only: these DAWs import the tracks and plug-ins but not the MIDI routing, so you pick each Trado/Casal track's MIDI input once by hand. |
+
+Builders validate their own output. A `.dawproject` does not store tempo or meter changes, so a song keeps one tempo and one meter.
+
+### Path 2 — the 6-track live template (any DAW)
+
+For Logic Pro, Ableton Live 12, Cubase, Fender Studio Pro, UA LUNA and other hosts, set up a template once and Pazo fills it live:
+
+| Track | Driver | Instrument |
+| --- | --- | --- |
+| `Drums` | Trado (Trado MIDI in Logic) | Your drum instrument |
+| `Bass` | Casal (Casal MIDI in Logic) | Vital or Surge XT |
+| `Chords` | Casal | Vital or Surge XT |
+| `Arp` | Casal | Vital or Surge XT |
+| `Lead` | Casal | Vital or Surge XT |
+| `Pad` | Casal | Vital or Surge XT |
+
+1. Build the six tracks with the exact names above, route each driver's MIDI into its instrument as described in the [Trado](https://valongoaudio.com/docs/trado/#macos-and-daw-setup) and [Casal](https://valongoaudio.com/docs/casal/) setup sections, turn on **Pazo Link** in Trado and **Link** in Casal, and save it as a template.
+2. Open the template and ask for a session. Pazo pushes every part in one step (`init_live_session`), silences the slots the song does not use, and saves the session's presets.
+3. Follow the short checklist it returns: set the BPM (and meter if not 4/4), pick each `Pazo/<Title> · <Track>` preset in its synth, load the kit if asked.
+4. Press play and keep editing in chat.
+
+Need a seventh track? Duplicate a Casal + synth track, rename it (`Pluck`, `FX`…), and ask Pazo to fill it.
+
+## Drums with Trado
+
+Every file Pazo creates stays standard, editable Trado data. You can tweak any hit, velocity, offset or lock by hand in Trado at any time.
 
 ### Full Song Mode arrangements
 
@@ -147,18 +245,6 @@ Ask the assistant to save the `.tradosong` in your Pazo workspace and validate i
 - Copy the JSON and choose **File → Import song from clipboard**.
 
 Then enable **Song Mode** in Trado to play the arrangement in sequence or drag it into your DAW as `.mid`. See the [Trado manual for creating, importing, and saving songs](https://valongoaudio.com/docs/trado/#songs-and-parts). For prompts you can adapt, see [Five practical drum workflows with Trado and Pazo](https://valongoaudio.com/blog/five-drum-workflows-with-trado-and-pazo/).
-
-### Live DAW editing with Pazo Link
-
-Pazo Link lets your assistant read and edit an open Trado session while your DAW stays running — no exporting or reloading required.
-
-1. Open Trado in your DAW and turn on **Settings → SONG → Pazo Link**.
-2. Ask your assistant to read your live Trado session (`read_live_session`). If more than one Trado instance is open, tell it which track or instance you want to edit.
-3. Ask for surgical changes — for example, adding snare ghost notes to Part 2 while leaving your kick pattern untouched, or adding a 1-bar tom fill at the end of Part 4.
-4. Listen to the update in your DAW. If playback is running, edits to the playing part may show as `queued` until the next part boundary.
-5. Undo in one step via your assistant (`revert_live_edit`) or directly in Trado (**Cmd-Z**). Save your DAW project or song preset to keep the result.
-
-**Manual-edit protection:** every Trado instance tracks an `edit_rev` counter. If you tweak steps by hand in Trado after Pazo read the session, `apply_live_edit` refuses to overwrite your work (`conflict`) and asks your assistant to read a fresh snapshot first.
 
 ### Custom Drummer styles
 
@@ -177,62 +263,183 @@ If you use Ableton Drum Rack, Native Instruments Battery, Kontakt, or any custom
 
 See [Trado User Guide — Note maps](https://valongoaudio.com/docs/trado/#note-maps) for manual editing and role assignment inside Trado. For a detailed step-by-step walkthrough of mapping a custom kit and checking every pad, see [TRADO-MACOS-WALKTHROUGH.md](https://github.com/valongo-audio/pazo/blob/main/docs/TRADO-MACOS-WALKTHROUGH.md).
 
+## Harmony and lines with Casal
+
+Ask for a progression, a bassline, chords, an arpeggio, a melody or a pad — or all of them together. Pazo writes one `.casalsong` with up to 16 tracks sharing a single chord progression, so every line follows the same harmony.
+
+- **Styles, not frozen notes.** Each track gets its own embedded styles and parts are driven by recipes, so Casal's **XY pad** and **Reroll** keep working on everything Pazo writes.
+- **Registers that never collide.** The bass stays low, chord voicings sit above it, arps and melodies above those.
+- **Song Mode that lines up.** Every part has explicit bars, chord cycles fit the section, and part *n* in Casal matches part *n* in Trado.
+- **Movement built in.** Velocity arcs, varied note lengths, slow CC sweeps and polymetric lanes, in proportion to the genre — or kept minimal and hypnotic if you ask.
+- **Ready for your synth.** Tracks named `Bass`, `Chords`, `Arp`, `Melody` or `Pad` drive Vital or Surge XT on MIDI channel 1: velocity, `CC 1` (intensity), `CC 74` (character) and ±2-semitone slides on mono lines.
+
+To open a song on its own, ask Pazo to save it to Casal's songs folder (`~/Library/Application Support/Valongo Audio/Casal/songs/`) and pick it in Casal's **Presets** browser, or import the file. Custom styles go to `Casal/styles/`.
+
+## Vital and Surge XT presets
+
+Pazo designs original presets from scratch — it never copies or edits third-party patches. Ask for one sound, a pack, or one preset per track of a song.
+
+**Three ways to brief a sound:**
+
+1. **From a description.** Role (`bass`, `chords`, `arpeggio`, `melody`, `pad`), genre and tempo, 3–4 concrete adjectives (*woody, resonant, intimate*), how it moves over a note and a phrase, what soft notes and accents do, and how much space.
+2. **From a reference.** A WAV file, a described hardware family, or (on macOS) another synth you have as an Audio Unit. Pazo captures the character without cloning or sampling it, and compares the render with the reference using measured spectral, envelope and stereo distances.
+3. **For a Casal song.** One preset per track, fitted to each track's note range and to the CC and velocity moves the song actually uses.
+
+**What every preset has:**
+
+- It sounds full at rest, with all four **Macros** at zero.
+- **CC 1** adds intensity and **CC 74** changes character or space, so Casal's lanes move the sound with no MIDI Learn.
+- Velocity does what the part needs (level, tone, attack, or deliberately nothing).
+- Four named Macros, each with an audible job, and a one-line comment explaining them.
+- Mix hygiene: mono low end on basses, high-pass on poly sounds, controlled FX tails, and a resting level inside Pazo's target window.
+
+**Validation.** On macOS with the AU versions installed, Pazo renders every preset offline and checks level, peaks, low-end mono, velocity and CC response; a preset that is only too loud or too quiet can be corrected automatically. If rendering is not available (or on Linux and Windows), Pazo says that only the static checks ran.
+
+**Where they go:** Vital's user presets (`~/Music/Vital/User/Presets/Pazo/<Role>/`), Surge XT's user patches, or the session's `presets/` folder.
+
+**Quick mode.** Say *quick*, *fast* or *no validation* for a single preset: Pazo asks nothing, states its assumptions, stays inside safe level limits and skips the render. Never used inside a full session.
+
+**Vital or Surge XT?** Pazo uses the synth you ask for. If you do not choose, it picks the one that suits each sound best among those installed (for example Surge XT's string model for a plucked sound) and tells you why.
+
+## Mix pass
+
+Inside a session, Pazo can mix in the project itself, at the depth you ask for:
+
+- **Levels and pan only**, when you will mix with your own plug-ins.
+- **Corrective**: fixes only real frequency overlaps or stray peaks.
+- **Full**: gain staging, stereo placement, EQ and dynamics for the genre, with about −6 dBFS of headroom into the master, plus an optional master pass.
+
+It uses only the four processors a `.dawproject` carries to every DAW (EQ, compressor, gate, limiter). Reverb, delay and saturation come from the instruments themselves (Vital and Surge XT FX, and Casal's `CC 74` space lane); if you want an extra send reverb, Pazo tells you where to add it.
+
+## Live DAW editing with Pazo Link
+
+Pazo Link lets your assistant read and edit open **Trado** and **Casal** instances while your DAW keeps running — no exporting, saving or reloading.
+
+1. Turn on **Settings → SONG → Pazo Link** in Trado and **Link** in Casal.
+2. Ask your assistant to read the live session (`read_live_session`). It sees every open instance, including unsaved tweaks. If several are open, tell it which track you mean.
+3. Ask for surgical changes: *ghost notes on the snare in part 2*, *make the chorus arp busier*, *push the bass up an octave in the drop*, *add a bridge after part 4*. Pazo edits only what you name, in every instance at once.
+4. Listen. Edits to the part that is playing are **queued** until its next boundary, so the music never glitches.
+5. Undo in one step with `revert_live_edit`, or with **Cmd-Z** in the plug-in. Save your DAW project or song preset to keep the result.
+
+**Recipes and styles live.** Change a part's style or XY position and the plug-in regenerates that part; add or replace a style in the open song. Trado's locked rows are kept; Casal asks you to unlock locked steps first.
+
+**Manual-edit protection.** If you change something by hand after Pazo read the session, Pazo refuses to overwrite it (`conflict`) and reads a fresh snapshot first.
+
+**What it does not do.** Pazo never clicks, scripts or controls your DAW or plug-in windows, and never starts or stops the transport. When something needs your hand — set the BPM, pick a preset, insert a plug-in, press *Reload* in Trado's Drummer browser — it asks you in one sentence. Synth presets change by editing the preset file, which you then re-select.
+
+## MIDI files
+
+Trado and Casal export `.mid` themselves (drag the **.mid** handle into your DAW). When you want files from a whole session without opening a DAW, ask Pazo for MIDI files: it writes `midi/song.mid` plus one file per track and per part, using the plug-ins' own engines through `pazo-midi`, so the notes match what Trado and Casal play.
+
+## Example prompts
+
+Adapt these freely; Pazo asks only for what is missing.
+
+1. **A full track.** *"Make a 3-minute melodic techno track at 124 BPM in A minor for Bitwig: drums, rolling bass, stab chords, an arp and a wide pad. Build up in the first minute and leave a 2-bar break before the drop."*
+2. **A sketch in your template.** *"I have the 6-track template open in Logic. Fill it with a 6-part lo-fi hip-hop sketch at 82 BPM, dusty swung drums, jazzy seventh chords and a soft Rhodes-like pad. Leave Arp empty."*
+3. **Bass for your drums.** *"Read my live Trado session and write a Casal bassline in E minor that follows the same parts and bar counts, locked to the kick in the verses and walking in the chorus."*
+4. **A progression with character.** *"Write a 4-part Casal song in D♭ major for a neo-soul ballad: open voicings, slow rake strums, passing chords into each turnaround, and a counter-melody only in the last part."*
+5. **A custom Casal style.** *"Create a Casal arp style for 1990s trance: 16th-note gates that get busier towards the top of the XY pad, octave jumps, three Reroll variants."*
+6. **A Vital preset.** *"Design a Vital bass for deep house at 122 BPM: round, rubbery, slightly detuned, short decay. CC 1 should open the filter and add drive; CC 74 adds a little room."*
+7. **Presets for a song.** *"Make one Surge XT preset per track of `night-drive.casalsong`, all from the same analog-synth family but clearly different from each other, and check their levels."*
+8. **From a reference.** *"Here's `pluck.wav`. Make a Vital pluck with the same brightness and decay, not a copy, and tell me how close it measures."*
+9. **Mix it.** *"Do a corrective mix pass on this session: fix the low-end overlap between kick and bass and add a gentle master limiter at −1 dB."*
+10. **Live tweak.** *"In the open session, make the second chorus bigger: Casal chords an octave up with a wider spread, Trado's crash on every downbeat, and a 1-bar tom fill before it."*
+11. **MIDI export.** *"Export this session as MIDI files, one per track and part."*
+
+Drum-only prompts (Song Mode arrangements, odd meters, custom kits from a screenshot) are collected in [Five practical drum workflows with Trado and Pazo](https://valongoaudio.com/blog/five-drum-workflows-with-trado-and-pazo/).
+
+## Tips
+
+- **Say your DAW in the first message** and Pazo skips that question.
+- **Give bar counts** for sections you care about (*8-bar intro, 16-bar verse*); otherwise Pazo picks a structure and tells you.
+- **"You choose the rest"** works: Pazo decides tempo, key and sounds and lists them, so one reply can change any.
+- **Reuse what you like.** Name an installed Trado song, Casal song or preset and Pazo builds around it without touching the original file.
+- **Variety is tracked.** Pazo remembers what earlier sessions used and avoids repeating the same groove, progression or synth architecture — ask for *the same as last time* if you want that.
+- **Iterate live, rebuild rarely.** Once a session is open, small changes are faster over Link; ask for a rebuild only for big structural changes.
+- **Small local models** do better with the `trado` profile or with one task per prompt (one preset, one song).
+- **Keep your session folders.** Everything under `~/Music/Pazo/` is plain files you can reopen, version or share.
+
 ## MCP tools and CLI reference
 
-### MCP tools (`--profile trado`)
-
-In `--profile trado`, `pazo-mcp` exposes **14 tools** tailored to Trado workflows:
+### MCP tools (`--profile full`)
 
 | Group | Tools | Purpose |
 | --- | --- | --- |
-| Discovery & guides | `doctor`, `list_catalog`, `format_guide` | Inspect setup health, browse installed songs/styles, and load format guides. |
-| Workspace files | `write_workspace_file`, `read_workspace_file` | Read and write `.tradosong`, `.style`, and `.xml` files inside `~/Music/Pazo/`. |
-| Trado authoring & validation | `generate_trado_song`, `validate_asset` | Generate note-map-checked songs and validate `.tradosong` / `.style` files (including Song Mode alignment). |
-| Custom note maps | `create_trado_note_map`, `validate_trado_note_map`, `load_trado_note_map` | Build a note map from verified pad evidence, validate it, and stage it into Trado's **Your note maps**. |
-| Live DAW editing | `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit` | Inspect open Trado instances, apply validated path or whole-song edits, and undo batches safely. |
+| Discovery & guides | `doctor`, `list_catalog`, `format_guide` | Check what is installed, browse installed songs, styles, kits, presets and earlier sessions, and load format guides. |
+| Workspace files | `write_workspace_file`, `read_workspace_file` | Read and write session files inside `~/Music/Pazo/`. |
+| Validation | `validate_asset`, `validate_audio`, `compare_preset_audio` | Validate any song, style, kit, preset or project; render presets and kits offline to check level and response; compare a preset with a reference WAV. |
+| Trado note maps | `create_trado_note_map`, `validate_trado_note_map`, `load_trado_note_map` | Build, check and stage a custom kit map. |
+| Vital | `create_vital_preset`, `edit_vital_preset`, `describe_vital_preset`, `list_vital_parameters` | Design, edit and inspect `.vital` presets. |
+| Surge XT | `create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters` | Design, edit and inspect `.fxp` presets. |
+| Projects & MIDI | `build_dawproject`, `build_reaper_project`, `build_morningdaw_project`, `build_session_bundle` | Compile a session into a Bitwig/Cubase/Studio Pro `.dawproject`, a REAPER `.rpp`, a MorningDAW `.mdproject`, or MIDI files. |
+| Live DAW editing | `init_live_session`, `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit` | Fill an open template, read open instances, apply edits and undo them. |
+
+### MCP tools (`--profile trado`)
+
+The `trado` profile exposes 14 tools: `doctor`, `list_catalog`, `format_guide`, `write_workspace_file`, `read_workspace_file`, `generate_trado_song`, `validate_asset`, the three note-map tools, and `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit`, all limited to Trado.
 
 ### Command-line interface (`pazo`)
 
 | Command | Purpose |
 | --- | --- |
 | `pazo --version` | Show the installed Pazo version. |
-| `pazo --profile trado doctor` | Check Trado plug-in visibility, `pazo-link`, `pazo-midi`, and workspace readiness. |
-| `pazo setup --profile trado [flags]` | Configure MCP clients and skills (`--dry-run`, `--clients`, `--skip-mcp`, `--uninstall`). |
-| `pazo --profile trado validate <path>` | Validate a `.tradosong`, `.style`, or XML note map. |
+| `pazo doctor` | Check installed products, helpers, audio validation and workspace (`pazo --profile trado doctor` for Trado only). |
+| `pazo setup --profile full [flags]` | Configure MCP clients and skills (`--dry-run`, `--clients`, `--skip-mcp`, `--surge-extra-content`, `--uninstall`). |
+| `pazo validate <path>` | Validate a session, song, style, preset, note map or project. |
+| `pazo build <session.pazo.json> -o <file>` | Compile a session into `.dawproject`, `.rpp` or `.mdproject` (`--daw bitwig\|reaper\|morningdaw\|cubase\|studiopro`, `--layout scenes` for MorningDAW). |
+| `pazo bundle <session.pazo.json> --midi [--out DIR]` | Export the session's MIDI files without a DAW. |
+| `pazo link init <session.pazo.json>` | Fill your open 6-track template over Link. |
 | `pazo trado map create\|validate\|load` | Create a note map from structured evidence, validate it, or stage it for Trado. |
-| `pazo trado song generate <source> --map <kit.xml> --out <song.tradosong>` | Validate a draft song against the selected XML note map and write the `.tradosong`. |
-| `pazo diagnostics [--profile trado] [--out FILE]` | Build a sanitized local support ZIP with `doctor` output, versions, and bounded logs. |
+| `pazo trado song generate <source> --map <kit.xml> --out <song.tradosong>` | Validate a draft song against a note map and write the `.tradosong`. |
+| `pazo au-render <vital\|surge> <preset> <out.wav>` | Render a preset to WAV on macOS (`--note`, `--vel`, `--dur`). |
+| `pazo install-surge-content` | Download Surge XT's free Additional Content packs (`--list`, `--packs`, `--uninstall`). |
+| `pazo install-skin` | Install or update the Pazo skin for Surge XT. |
+| `pazo diagnostics [--profile full\|trado] [--out FILE]` | Build a sanitized local support ZIP with `doctor` output, versions and bounded logs. |
 
 ## Privacy, offline use and diagnostics
 
 - **100% local execution, zero telemetry:** Pazo runs directly on your machine with no Valongo Audio account, no cloud relay, and no analytics. When you use a hosted language model, your AI client handles prompts, attachments, and tool results under its provider’s terms. For offline use, configure **LM Studio** with a local model.
 - **Ephemeral live snapshots:** `read_live_session` deletes temporary snapshot files from `~/Library/Application Support/Valongo Audio/live/` immediately after reading them into session memory.
-- **Bounded local logs:** Pazo writes a small, size-limited diagnostic log to `~/Library/Logs/Valongo Audio/Pazo/pazo.log` (and Trado writes to `~/Library/Logs/Valongo Audio/Trado/trado.log`).
-- **Sanitized support bundles:** run `pazo diagnostics --profile trado` to create a local ZIP (`pazo-diagnostics-trado-<timestamp>.zip`). Your username, home path, and credential-like tokens are stripped automatically, and no audio, MIDI, prompts, or project paths are included. Nothing is uploaded — inspect the ZIP before attaching it to a bug report.
+- **Bounded local logs:** Pazo writes a small, size-limited diagnostic log to `~/Library/Logs/Valongo Audio/Pazo/pazo.log`.
+- **Sanitized support bundles:** run `pazo diagnostics` to create a local ZIP. Your username, home path, and credential-like tokens are stripped automatically, and no audio, MIDI, prompts, or project paths are included. Nothing is uploaded — inspect the ZIP before attaching it to a bug report.
 
 ## Troubleshooting
 
 ### My MCP client does not see Pazo
 
-1. Run `pazo setup --profile trado --dry-run` to check which clients and config files Pazo detected.
+1. Run `pazo setup --profile full --dry-run` to check which clients and config files Pazo detected.
 2. Restart the MCP client completely (quit and reopen desktop apps such as Claude Desktop or LM Studio).
 3. If your client reports `command not found` for `pazo-mcp` or `uv`, make sure `~/.local/bin` is on your `PATH`, or replace `"command": "pazo-mcp"` with the absolute path returned by `which pazo-mcp`.
-4. Verify Python 3.12+ is available and run `pazo --profile trado doctor` in Terminal.
+4. Verify Python 3.12+ is available and run `pazo doctor` in Terminal.
+
+### Pazo says a product or synth is missing
+
+Run `pazo doctor` and follow its fix hint. Pazo only builds with installed instruments; install the missing one (or tell Pazo to use another) and ask again.
 
 ### `bridge_unavailable` when using live DAW editing
 
-1. Confirm Trado is open in your DAW and **Settings → SONG → Pazo Link** is enabled.
-2. Run `pazo --profile trado doctor` and check that `pazo-link` is found at `/Library/Application Support/Valongo Audio/bin/pazo-link` (installed automatically by Trado's `.pkg` installer) or `~/Library/Application Support/Valongo Audio/bin/pazo-link` for source builds. You can also set `PAZO_LINK_BIN` explicitly.
-3. Make sure your MCP client is running locally on the same Mac as your DAW.
+1. Confirm Trado or Casal is open in your DAW with **Pazo Link** (Trado) or **Link** (Casal) enabled.
+2. Run `pazo doctor` and check that `pazo-link` is found at `/Library/Application Support/Valongo Audio/bin/pazo-link` (installed by the Trado + Casal installer). You can also set `PAZO_LINK_BIN` explicitly.
+3. If `doctor` reports an incompatible helper, reinstall Trado and Casal with the installer from the same release as your Pazo.
+4. Make sure your MCP client is running locally on the same Mac as your DAW.
 
 ### `conflict` or `conflict_reverted` on a live edit
 
-You edited steps or settings inside Trado after Pazo read the session. Pazo refuses to overwrite manual DAW edits. Ask your assistant to call `read_live_session` again and re-apply only the change you want.
+You edited steps or settings inside the plug-in after Pazo read the session. Pazo refuses to overwrite manual DAW edits. Ask your assistant to read the live session again and re-apply only the change you want.
+
+### A template track stays silent after `init_live_session`
+
+Check that the track names match the template (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`), that Link is on in each Trado and Casal instance, and that each driver's MIDI reaches its instrument. Pazo lists any slot it could not pair; it never guesses.
+
+### Audio was not checked
+
+`validate_audio` needs macOS and the AU versions of Vital or Surge XT. Without them Pazo still validates the files statically and says so. Listen at a low monitor level before turning it up.
 
 ### `busy` or `timeout` on a live edit
 
 - **`busy`**: another Pazo process currently holds the live lock (`~/Library/Application Support/Valongo Audio/live/.lock`). Wait for the other command to finish and retry.
-- **`timeout`**: the plug-in did not acknowledge the update in time. Some DAWs (such as Fender Studio Pro 8) only process effect plug-ins while the transport is running — start playback or check that Trado's track is active and not frozen/disabled.
+- **`timeout`**: the plug-in did not acknowledge the update in time. Some DAWs (such as Fender Studio Pro 8) only process effect plug-ins while the transport is running — start playback or check that the plug-in's track is active and not frozen/disabled.
 
 ### Generated patterns trigger the wrong pads or no sound
 

@@ -17,6 +17,7 @@ from .builders.trado_state import (
     TRADO_STYLE_SCHEMA_VERSION,
 )
 from .link import (
+    helper_build_version,
     pazo_link_binary,
     pazo_live_dir,
     pazo_midi_binary,
@@ -64,6 +65,26 @@ def _trado_format_report() -> dict[str, Any]:
     }
 
 
+def _helpers_skew_entry(
+    home: Path | None, *, platform_name: str | None = None, env: dict[str, str] | None = None
+) -> dict[str, Any] | None:
+    """A warning entry when `pazo-link` and `pazo-midi` come from different builds (they ship together)."""
+    link_bin = pazo_link_binary(home=home, platform_name=platform_name, env=env)
+    midi_bin = pazo_midi_binary(home=home, platform_name=platform_name, env=env)
+    if not (link_bin.is_file() and midi_bin.is_file()):
+        return None
+    link_version, midi_version = helper_build_version(link_bin), helper_build_version(midi_bin)
+    if not (link_version and midi_version) or link_version == midi_version:
+        return None
+    return {
+        "id": "helpers_version_skew", "name": "pazo-link / pazo-midi build",
+        "path": str(link_bin.parent), "status": "warning", "optional": True,
+        "enables": "Matching live editing (pazo-link) and native validation (pazo-midi)",
+        "reason": f"pazo-link is {link_version} but pazo-midi is {midi_version}.",
+        "how_to_fix": "Reinstall Trado/Casal from one installer so both helpers come from the same build.",
+    }
+
+
 def run_trado_doctor(
     *,
     home: Path | None = None,
@@ -98,6 +119,9 @@ def run_trado_doctor(
         prerequisites.append({"id": key, "name": label, "path": str(binary),
                               "status": "ok" if binary.is_file() and os.access(binary, os.X_OK) else "missing",
                               "optional": True})
+    skew = _helpers_skew_entry(home, **kw)
+    if skew:
+        prerequisites.append(skew)
     return {
         "profile": "trado",
         "version": __version__,
@@ -262,8 +286,13 @@ def run_doctor(
     home: Path | None = None,
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
+    include_reza: bool = True,
 ) -> dict[str, Any]:
-    """Run full prerequisite, format-compatibility, synth, audio-validation, and live-bridge checks."""
+    """Run full prerequisite, format-compatibility, synth, audio-validation, and live-bridge checks.
+
+    ``include_reza=False`` is the published `full` profile: Reza is not released yet, so it is neither
+    required nor reported. The internal `suite` profile passes True.
+    """
     resolved_home = (home or Path.home()).expanduser()
     plat = normalize_platform(platform_name)
     kw = {"platform_name": plat, "env": env}
@@ -276,6 +305,8 @@ def run_doctor(
     installed_plugin_paths: dict[str, Path | None] = {}
     missing_core_plugins = 0
     for label, candidates in get_plugin_checks(resolved_home, **kw):
+        if not include_reza and label.startswith("Reza"):
+            continue
         found = next((p for p in candidates if p.exists()), None)
         installed_plugin_paths[label] = found
         if label == "Trado VST3" and found is None and (trado_au := installed_au.get("Trado AU")):
@@ -475,6 +506,9 @@ def run_doctor(
     ]
 
     prerequisites += _check_bundle_capabilities(resolved_home, platform_name=plat, env=env)
+    skew = _helpers_skew_entry(resolved_home, platform_name=plat, env=env)
+    if skew:
+        prerequisites.append(skew)
 
     format_compat = check_format_compatibility(resolved_home, **kw)
     audio_validation = _check_audio_validation_availability(
@@ -510,7 +544,7 @@ def run_doctor(
         },
     }
 
-    return {
+    report: dict[str, Any] = {
         "version": __version__,
         "ok": missing_core_plugins == 0 and format_compat["ok"],
         "missing_plugins": missing_core_plugins,
@@ -575,3 +609,20 @@ def run_doctor(
             },
         },
     }
+    return report if include_reza else _without_reza(report)
+
+
+def _without_reza(report: dict[str, Any]) -> dict[str, Any]:
+    """Drop every Reza entry from a doctor report (the published `full` profile)."""
+    report["prerequisites"] = [item for item in report["prerequisites"] if not item["id"].startswith("reza")]
+    report["format_compatibility"]["checks"].pop("reza", None)
+    report["audio_validation"]["by_type"].pop("reza", None)
+    for folders in (
+        report["live_bridge"]["prepared_preset_folders"],
+        report["delivery_paths"]["path2_live_template"]["prepared_preset_folders"],
+    ):
+        folders.pop("reza_pazo", None)
+    path1 = report["delivery_paths"]["path1_bitwig"]
+    trado_installed = any(p["name"].startswith("Trado") and p["installed"] for p in report["plugins"])
+    path1["full_suite_ready"] = path1["ready"] and trado_installed
+    return report

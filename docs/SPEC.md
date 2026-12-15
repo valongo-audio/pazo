@@ -205,6 +205,16 @@ Each track has `name` (required), `role` (`drums`, `bass`, `chords`, `arpeggio`,
 
 Pazo's standalone Trado contract covers local MCP creation and validation for Trado user note maps, the Trado profile for authoring and Link, offline workflow verification, and validated map staging. [Trado + Pazo product contract](TRADO-PRODUCT-CONTRACT.md)
 
+### Profiles
+
+| Profile | Products | Skills linked by `pazo setup` | Notes |
+|---|---|---|---|
+| `full` (default) | Trado, Casal, Vital, Surge XT | all but `reza` | Every published product. Same tools as `suite`, registered without Reza: descriptions and enums leave it out, a call that asks for it (`.rezakit`/`.rezavoice`, `reza*` catalog or guide, a manifest with a Reza track) returns `ok: false`, and results drop `reza*` keys. `doctor` neither requires nor reports Reza. `pazo setup` also copies Casal's factory Vital presets from the installer (`/Library/Application Support/Valongo Audio/Casal/Presets/Vital`, `PAZO_CASAL_PRESETS_DIR` overrides) into the Vital `Casal` bank, touching only files that ship with Casal. |
+| `trado` | Trado | `trado` | Below. |
+| `suite` | `full` plus Reza | all | Internal until Reza is released. |
+
+`pazo setup`, the CLI and `pazo-mcp` default to `full`; `pazo setup` registers `pazo-mcp` with `--profile <name>` for any other profile.
+
 ### Trado-only profile
 
 Append `--profile trado` after `pazo-mcp` in the existing client's stdio launch arguments and reconnect. Remove the selector or use `--profile full` and reconnect to restore the full registry. Both entry points default to `full` and take their selection from launch arguments independently of which products are installed. For the CLI, put `--profile trado` before the subcommand. It permits `doctor`, `diagnostics`, `validate` and `trado`. The `trado` subcommands also run in the full profile.
@@ -798,11 +808,12 @@ Builders also return **`variety`**: a list of `{"code", "tracks", "message"}` fo
 
 | Helper | Built by | Does | Capability in `doctor` |
 |---|---|---|---|
+| `pazo-link` | `trado-casal` | Live bridge: lists, pulls and pushes open Trado and Casal instances over Link (§10) | live bridge |
 | `pazo-midi` | `trado-casal` | Plays a Trado or Casal state headless with the real processor and writes the SMF it emits (Song Mode, swing, fills, voicings, strums, arps, CC 1/74, pitch bend) | `midi_export` |
 | `pazo-reza` | `drum-synth` (`RZ.BNC`, V125) | Renders a `.mid` with a Reza kit through `Source/dsp/` to a 24-bit stereo WAV | `reza_render` |
 | `au_render.py` | Pazo (existing) | Swift AU host for Vital, Surge XT and Reza on macOS | `synth_au_render` |
 
-- **Shared contract (version 1).** `--version` prints `{"name", "contract", "version"}`; `doctor` marks a helper available only when the file is executable **and** `contract == 1`. Every call prints one JSON object on `stdout` (`{"status":"ok", …}` or `{"status":"error","code":"usage|invalid_input|io|render","message"}`) and exits `0` ok, `1` input rejected, `2` usage, `3` output I/O, `4` render failure. Pazo maps them to `BundleError` codes and never parses `stderr`.
+- **Shared contract (version 1).** `--version` prints `{"name", "contract", "version"}`; `doctor` marks a helper available only when the file is executable **and** `contract == 1`. `LiveBridgeClient` refuses a `pazo-link` without that contract and asks to reinstall Trado & Casal from the same release. `pazo-link` and `pazo-midi` ship in the same installer, so `doctor` (every profile) warns with `helpers_version_skew` when their `version` differs, and the diagnostics ZIP records it. Every call prints one JSON object on `stdout` (`{"status":"ok", …}` or `{"status":"error","code":"usage|invalid_input|io|render","message"}`) and exits `0` ok, `1` input rejected, `2` usage, `3` output I/O, `4` render failure. Pazo maps them to `BundleError` codes and never parses `stderr`.
 - **Calls Pazo makes.** `pazo-midi render --state <xml> --out <f.mid> --bpm <tempo> --time-sig <N/D>` and `pazo-midi info --state <xml>` (`info --song <file> --plugin trado|casal` to check a song, §12.1); `pazo-reza render --kit <tuned.rezakit> --midi <f.mid> --out <f.wav> [--start-bar S --bars N] --tail <s>`. Overrides: `PAZO_MIDI_BIN`, `PAZO_REZA_BIN` (as `PAZO_LINK_BIN`).
 
 ### 11.2 Command, MCP Tool and Output Layout

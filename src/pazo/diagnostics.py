@@ -242,6 +242,14 @@ def _probe_helper_version(
     }
 
 
+def _helpers_version_skew(midi: dict[str, Any], link: dict[str, Any]) -> bool | None:
+    """True when both helpers report a version and the two differ (they ship from one build); None if unknown."""
+    a, b = midi.get("version"), link.get("version")
+    if not a or not b:
+        return None
+    return a != b
+
+
 def _find_trado_logs(
     home: Path,
     *,
@@ -322,8 +330,8 @@ def build_diagnostics_bundle(
     env: dict[str, str] | None = None,
 ) -> DiagnosticsBundleResult:
     """Create a local, sanitized ZIP support bundle. Never makes network calls."""
-    if profile not in ("trado", "full"):
-        raise ValueError(f"Unsupported diagnostics profile: {profile!r} (expected 'trado' or 'full')")
+    if profile not in ("trado", "full", "suite"):
+        raise ValueError(f"Unsupported diagnostics profile: {profile!r} (expected 'trado', 'full' or 'suite')")
 
     resolved_home = (home or Path.home()).expanduser()
     extra_homes: list[str] = []
@@ -334,7 +342,10 @@ def build_diagnostics_bundle(
 
     kw = {"home": resolved_home, "platform_name": platform_name, "env": env}
 
-    raw_doctor = run_trado_doctor(**kw) if profile == "trado" else run_doctor(**kw)
+    if profile == "trado":
+        raw_doctor = run_trado_doctor(**kw)
+    else:
+        raw_doctor = run_doctor(**kw, include_reza=profile == "suite")
     doctor_data = sanitize_obj(raw_doctor, home=resolved_home, extra_homes=extra_homes)
 
     pazo_midi = _probe_helper_version(
@@ -343,6 +354,8 @@ def build_diagnostics_bundle(
     pazo_link = _probe_helper_version(
         pazo_link_binary(**kw), home=resolved_home, extra_homes=extra_homes
     )
+
+    helper_skew = _helpers_version_skew(pazo_midi, pazo_link)
 
     trado_logs = _find_trado_logs(resolved_home, platform_name=platform_name, env=env)
     pazo_log = _find_pazo_log(resolved_home, platform_name=platform_name, env=env)
@@ -398,6 +411,7 @@ def build_diagnostics_bundle(
         "helpers": {
             "pazo_midi": pazo_midi,
             "pazo_link": pazo_link,
+            "version_skew": helper_skew,
         },
         "logs": {
             "included": included_logs,

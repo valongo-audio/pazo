@@ -134,15 +134,14 @@ def cmd_au_render(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_doctor(*, trado: bool = False) -> int:
+def cmd_doctor(*, trado: bool = False, include_reza: bool = True) -> int:
     """Check installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
     if trado:
         report = run_trado_doctor()
         print(json.dumps(report, indent=2))
         return 0 if report["missing_plugins"] == 0 else 1
 
-
-    report = run_doctor()
+    report = run_doctor(include_reza=include_reza)
     print(f"pazo {report['version']} — environment check")
     print(f"  Available synths: {', '.join(report['available_synths']) or '(none)'}")
     print("\nPrerequisites:")
@@ -178,12 +177,11 @@ def cmd_doctor(*, trado: bool = False) -> int:
         p2 = dp["path2_live_template"]
         print(f"  [{'OK     ' if p2['ready'] else 'MISSING'}] {p2['name']}")
         folders = p2["prepared_preset_folders"]
-        print(
-            "            prepared Pazo/ folders: "
-            f"Vital={'ok' if folders['vital_pazo']['exists'] else 'on-demand'}, "
-            f"Surge={'ok' if folders['surge_pazo']['exists'] else 'on-demand'}, "
-            f"Reza={'ok' if folders['reza_pazo']['exists'] else 'on-demand'}"
-        )
+        labels = (("Vital", "vital_pazo"), ("Surge", "surge_pazo"), ("Reza", "reza_pazo"))
+        states = [
+            f"{label}={'ok' if folders[key]['exists'] else 'on-demand'}" for label, key in labels if key in folders
+        ]
+        print(f"            prepared Pazo/ folders: {', '.join(states)}")
         if not p2["ready"]:
             print(f"            fix: {p2['how_to_fix']}")
 
@@ -625,7 +623,12 @@ def main(argv: list[str] | None = None) -> int:
         description="Local MCP and command-line tools for Trado",
     )
     parser.add_argument("--version", action="version", version=f"pazo {__version__}")
-    parser.add_argument("--profile", choices=("full", "trado"), default="full")
+    parser.add_argument(
+        "--profile",
+        choices=VALID_PROFILES,
+        default=DEFAULT_SETUP_PROFILE,
+        help="full (default): Trado, Casal, Vital and Surge XT; trado: Trado only",
+    )
     sub = parser.add_subparsers(dest="command")
     _add_trado_commands(sub)
 
@@ -639,9 +642,9 @@ def main(argv: list[str] | None = None) -> int:
     p_diag.add_argument(
         "--profile",
         dest="diag_profile",
-        choices=("trado", "full"),
+        choices=VALID_PROFILES,
         default=None,
-        help="Diagnostics profile: 'trado' or 'full' (defaults to top-level --profile)",
+        help="Diagnostics profile (defaults to top-level --profile)",
     )
 
     p_val = sub.add_parser("validate", help="Validate a manifest, song, style, kit, voice, Vital/Surge XT preset, .dawproject, .rpp, or .mdproject")
@@ -714,7 +717,7 @@ def main(argv: list[str] | None = None) -> int:
         dest="setup_profile",
         choices=VALID_PROFILES,
         default=DEFAULT_SETUP_PROFILE,
-        help="Installation profile (default: trado)",
+        help="Installation profile (default: full)",
     )
     p_setup.add_argument("--dry-run", "-n", action="store_true", help="Print planned actions without writing to disk")
     p_setup.add_argument("--uninstall", action="store_true", help="Remove Pazo skill symlinks, pazo-mcp entries, and Pazo.surge-skin")
@@ -772,8 +775,10 @@ def main(argv: list[str] | None = None) -> int:
     trado = args.profile == "trado"
     if trado and args.command not in (None, "doctor", "validate", "trado", "diagnostics"):
         parser.error(f"{args.command!r} is unavailable in the Trado profile. Choose doctor, validate, diagnostics or trado.")
+    if args.profile != "suite" and args.command == "au-render" and args.kind == "reza":
+        parser.error("Reza is not part of this Pazo release.")
     if args.command == "doctor":
-        return cmd_doctor(trado=trado) if trado else cmd_doctor()
+        return cmd_doctor(trado=True) if trado else cmd_doctor(include_reza=args.profile == "suite")
     if args.command == "diagnostics":
         diag_profile = args.diag_profile or args.profile
         return cmd_diagnostics(out_path=args.out, profile=diag_profile)

@@ -1055,7 +1055,7 @@ class McpServerToolsTest(unittest.TestCase):
 
         self.assertEqual(set(typing.get_args(FormatGuideKind)), {"list", *_FORMAT_GUIDE_MAP})
         try:
-            server = create_mcp_server()
+            server = create_mcp_server(profile="suite")
         except ImportError:
             self.skipTest("optional 'mcp' SDK not installed")
         schema = server._tool_manager._tools["format_guide"].parameters
@@ -1528,3 +1528,42 @@ class NativeSongCheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_full_profile_is_the_suite_toolset_without_reza(tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(tmp_path))
+    full = create_mcp_server(profile="suite")
+    released = create_mcp_server(profile="full")
+
+    def listed(server):
+        return {tool.name: tool.model_dump(by_alias=True) for tool in asyncio.run(server.list_tools())}
+
+    full_tools, tc_tools = listed(full), listed(released)
+    assert set(tc_tools) == set(full_tools)
+    assert "reza" in json.dumps(full_tools).lower()
+    assert "reza" not in json.dumps(tc_tools).lower()
+    assert [p.name for p in asyncio.run(released.list_prompts())] == ["pazo"]
+
+    def call(name, arguments):
+        result = asyncio.run(released.call_tool(name, arguments))
+        content = result[0] if isinstance(result, tuple) else getattr(result, "content", result)
+        return json.loads(content[0].text)
+
+    rejected = (
+        ("validate_asset", {"path": "kits/house.rezakit"}),
+        ("list_catalog", {"category": "reza_kits"}),
+        ("write_workspace_file", {"relative_path": "kits/v.rezavoice", "content": "<REZA_VOICE/>"}),
+        ("init_live_session", {"manifest": {"title": "t", "tracks": [{"name": "Drums", "trado": {}, "reza": {}}]}}),
+    )
+    for name, arguments in rejected:
+        answer = call(name, arguments)
+        assert answer["ok"] is False and "Reza is not part" in answer["error"], (name, answer)
+
+    manifest = tmp_path / "s.pazo.json"
+    manifest.write_text(json.dumps({"tracks": [{"name": "Drums", "chain": "trado_reza"}]}), encoding="utf-8")
+    assert "Reza is not part" in call("build_dawproject", {"manifest_path": str(manifest), "output_path": str(tmp_path / "s.dawproject")})["error"]
+
+    catalog = call("list_catalog", {"category": "all", "limit": 1})
+    assert "reza" not in json.dumps(catalog).lower()
+    assert "reza" not in json.dumps(call("format_guide", {"kind": "list"})).lower()

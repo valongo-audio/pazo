@@ -23,10 +23,12 @@ from typing import Any
 
 from . import __version__
 from .paths import (
+    casal_packaged_vital_presets_dir,
     claude_desktop_config_dir,
     normalize_platform,
     opencode_config_dir,
     surge_pazo_skin_dir,
+    vital_casal_bank_dir,
     vital_user_presets_root,
     vscode_user_config_dir,
 )
@@ -43,12 +45,18 @@ ALL_CLIENTS: tuple[str, ...] = (
     "lm-studio",
 )
 
-VALID_PROFILES: tuple[str, ...] = ("full", "trado")
-DEFAULT_SETUP_PROFILE = "trado"
-# Wave 1 Trado-only profile links only skills/trado (which bundles PROFILE.md,
+# `full` is every published product (Trado, Casal, Vital, Surge XT); `suite` adds Reza, which is not
+# released yet; `trado` is Trado alone.
+VALID_PROFILES: tuple[str, ...] = ("full", "trado", "suite")
+DEFAULT_SETUP_PROFILE = "full"
+# The Trado-only profile links only skills/trado (which bundles PROFILE.md,
 # LIVE-EDITING.md, SONG-SCHEMA.md, STYLE-AUTHORING.md, and GROOVE-PALETTE.md).
-# skills/pazo targets the full multi-track suite (Casal/Reza/Vital/Surge XT).
+# skills/pazo targets the multi-track suite (Casal/Vital/Surge XT, plus Reza in `suite`).
 TRADO_PROFILE_SKILLS: tuple[str, ...] = ("trado",)
+# Skills left out of the `full` profile: Reza is not released yet (only `suite` links it).
+UNRELEASED_SKILLS: tuple[str, ...] = ("reza",)
+# Profiles that prepare Vital and Surge XT (banks, presets and skin).
+SYNTH_PROFILES: tuple[str, ...] = ("full", "suite")
 
 
 def bundled_surge_skin_dir() -> Path:
@@ -118,6 +126,61 @@ def install_surge_skin(
         shutil.rmtree(dst)
     shutil.copytree(src, dst)
     print(f"  [{done_label:12s}] {'Surge Pazo Skin':18s} {dst}")
+    return dst
+
+
+def install_casal_vital_presets(
+    *,
+    home: Path | None = None,
+    platform_name: str | None = None,
+    env: dict[str, str] | None = None,
+    dry_run: bool = False,
+    uninstall: bool = False,
+    source_dir: Path | None = None,
+) -> Path:
+    """Copy Casal's factory Vital presets from the installer into the user's Vital "Casal" bank.
+
+    Only files that ship with Casal are written or removed; the musician's own presets in that
+    folder are never touched. Returns the bank directory.
+    """
+    resolved_home = (home or Path.home()).expanduser().resolve()
+    plat = normalize_platform(platform_name)
+    src = source_dir or casal_packaged_vital_presets_dir(platform_name=plat, env=env)
+    dst = vital_casal_bank_dir(resolved_home, platform_name=plat, env=env)
+    label = "Vital Casal Presets"
+
+    if src is None or not src.is_dir():
+        if not uninstall:
+            print(f"  [{'INFO':12s}] {label:18s} not installed: install Trado & Casal with the macOS installer")
+        return dst
+    presets = sorted(p.relative_to(src) for p in src.rglob("*.vital") if p.is_file())
+
+    if uninstall:
+        removed = [rel for rel in presets if (dst / rel).is_file()]
+        for rel in removed:
+            if not dry_run:
+                (dst / rel).unlink()
+        if not dry_run:
+            for folder in sorted({(dst / rel).parent for rel in removed}, key=lambda d: len(d.parts), reverse=True):
+                while folder != dst.parent and folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
+                    folder = folder.parent
+        if removed:
+            action = "WOULD REMOVE" if dry_run else "REMOVED"
+            print(f"  [{action:12s}] {label:18s} {len(removed)} preset(s) from {dst}")
+        return dst
+
+    changed = [rel for rel in presets if not (dst / rel).is_file() or (dst / rel).read_bytes() != (src / rel).read_bytes()]
+    if not changed:
+        print(f"  [{'OK':12s}] {label:18s} {dst} ({len(presets)} presets)")
+        return dst
+    if dry_run:
+        print(f"  [{'WOULD COPY':12s}] {label:18s} {len(changed)} preset(s) to {dst}")
+        return dst
+    for rel in changed:
+        (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src / rel, dst / rel)
+    print(f"  [{'INSTALLED':12s}] {label:18s} {len(changed)} preset(s) to {dst}")
     return dst
 
 
@@ -617,7 +680,7 @@ def run_setup(
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
 ) -> int:
-    """Link multi-client skills, register pazo-mcp, and (in full profile) prepare Vital/Surge XT."""
+    """Link multi-client skills, register pazo-mcp, and (with a synth profile) prepare Vital/Surge XT."""
     if profile not in VALID_PROFILES:
         print(
             f"error: unknown profile {profile!r}; choose from {', '.join(VALID_PROFILES)}",
@@ -654,6 +717,8 @@ def run_setup(
         if not skill_dirs:
             print(f"error: required Trado skill not found under {skills_src}", file=sys.stderr)
             return 1
+    elif profile == "full":
+        skill_dirs = [p for p in all_skill_dirs if p.name not in UNRELEASED_SKILLS]
     else:
         skill_dirs = all_skill_dirs
 
@@ -821,12 +886,17 @@ def run_setup(
                     uninstall=uninstall,
                 )
 
-    if profile == "full":
+    if profile in SYNTH_PROFILES:
+        install_casal_vital_presets(
+            home=resolved_home,
+            platform_name=plat,
+            env=env,
+            dry_run=dry_run,
+            uninstall=uninstall,
+        )
         if not uninstall:
             vital_root = vital_user_presets_root(resolved_home, platform_name=plat, env=env)
-            vital_casal_bank = vital_root / "Casal"
             vital_pazo_bank = vital_root / "Pazo"
-            print(f"  [{'OK' if vital_casal_bank.exists() else 'INFO':12s}] {'Vital Casal Bank':18s} {vital_casal_bank}")
             if vital_pazo_bank.is_dir():
                 print(f"  [{'OK':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
             elif dry_run:
@@ -874,7 +944,7 @@ def main(argv: list[str] | None = None) -> int:
         "--profile",
         choices=VALID_PROFILES,
         default=DEFAULT_SETUP_PROFILE,
-        help="Installation profile (default: trado)",
+        help="Installation profile (default: full)",
     )
     parser.add_argument("--dry-run", "-n", action="store_true", help="Preview changes without modifying disk")
     parser.add_argument("--uninstall", action="store_true", help="Remove Pazo skill symlinks and pazo-mcp entries")

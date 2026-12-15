@@ -9,11 +9,13 @@ Pure-Python tool functions can be called directly in tests or wrapped by the off
 
 from __future__ import annotations
 
+import functools
 import inspect
 import json
 import os
 import subprocess
 import sys
+import typing
 import argparse
 import xml.etree.ElementTree as ET
 import xml.etree.ElementTree as ET
@@ -197,9 +199,9 @@ def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
     return ws_root, candidate
 
 
-def tool_doctor() -> dict[str, Any]:
+def tool_doctor(*, include_reza: bool = True) -> dict[str, Any]:
     """Inspect installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
-    return _run_doctor()
+    return _run_doctor(include_reza=include_reza)
 
 
 def _safe_json_meta(path: Path) -> dict[str, Any]:
@@ -1417,7 +1419,7 @@ _TRADO_INSTRUCTIONS = (
     "Pazo for Trado: author and validate .tradosong songs, .style Drummer styles (Trado and Casal also load "
     ".json) and note maps, and edit the open song over Link. " + _UI_RULE
 )
-_FULL_INSTRUCTIONS = (
+_SUITE_INSTRUCTIONS = (
     "Pazo orchestrates Trado, Reza, Casal, Vital and Surge XT: authoring, validation, DAW projects and live "
     "editing of open sessions over Link. " + _UI_RULE
 )
@@ -1525,9 +1527,152 @@ def _register_trado_profile(mcp: Any, text_result: dict[str, Any]) -> None:
         return _compact_json(live.revert_edit(edit_id))
 
 
+# `full`: every published product, without Reza (not released yet). `suite`: also Reza.
+PROFILES: tuple[str, ...] = ("full", "trado", "suite")
+
+_RELEASED_INSTRUCTIONS = (
+    "Pazo orchestrates Trado, Casal, Vital and Surge XT: authoring, validation, DAW projects and live "
+    "editing of open sessions over Link. Drums go through Trado to the musician's own drum instrument "
+    "(note maps). Reza is not part of this release: never offer, author or load it. " + _UI_RULE
+)
+
+# Exact phrases in the suite's tool descriptions, rewritten for the published `full` profile.
+_WITHOUT_REZA_PHRASES: tuple[tuple[str, str], ...] = (
+    ("(Trado, Casal, Reza, Vital, Surge XT)", "(Trado, Casal, Vital, Surge XT)"),
+    (", Reza kits/voices,", ","),
+    ("(trado, casal, reza, vital, surge, mix)", "(trado, casal, vital, surge, mix)"),
+    ("(.pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, etc.)",
+     "(.pazo.json, .song, .tradosong, .style, .casalsong, .vital, .fxp, etc.)"),
+    (".pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, .dawproject,",
+     ".pazo.json, .song, .tradosong, .style, .casalsong, .vital, .fxp, .dawproject,"),
+    ("`.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files", "`.vital` or `.fxp` files"),
+    ("(Trado->Reza, Casal->Vital/Surge XT)", "(Casal->Vital/Surge XT)"),
+    ("Casal, Trado and Reza instances", "Casal and Trado instances"),
+    ("Casal/Trado/Reza", "Casal/Trado"),
+    ("Trado/Reza/Casal", "Trado/Casal"),
+    ("every Casal lane or Trado row uncut; for Reza `part` is \"master\" or a voice index 0..15.",
+     "every Casal lane or Trado row uncut."),
+)
+_REZA_CATALOG_PREFIX = "reza"
+_REZA_SUFFIXES = (".rezakit", ".rezavoice")
+
+
+def _without_reza_text(text: str | None) -> str | None:
+    if text is None:
+        return None
+    for old, new in _WITHOUT_REZA_PHRASES:
+        text = text.replace(old, new)
+    return text
+
+
+def _without_reza_annotation(annotation: Any) -> Any:
+    """A Literal annotation without its Reza members (enum schemas the client sees)."""
+    if typing.get_origin(annotation) is Literal:
+        kept = tuple(a for a in typing.get_args(annotation) if not str(a).startswith(_REZA_CATALOG_PREFIX))
+        return Literal[kept] if kept else annotation
+    return annotation
+
+
+def _manifest_uses_reza(manifest: Any) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    tracks = manifest.get("tracks")
+    if not isinstance(tracks, list):
+        return False
+    for track in tracks:
+        if isinstance(track, dict) and (track.get("reza") is not None or "reza" in str(track.get("chain", ""))):
+            return True
+    return False
+
+
+def _manifest_file_uses_reza(value: str) -> bool:
+    path = Path(value).expanduser()
+    if not path.is_absolute() and not path.is_file():
+        path = _workspace_root() / value
+    try:
+        return _manifest_uses_reza(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return False  # the tool itself reports an unreadable manifest
+
+
+def _mentions_reza_file(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.lower().endswith(_REZA_SUFFIXES)
+    if isinstance(value, dict):
+        return any(_mentions_reza_file(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_mentions_reza_file(v) for v in value)
+    return False
+
+
+def _reza_request(arguments: dict[str, Any]) -> bool:
+    """Whether a tool call asks for Reza: its files, guide, catalog or a manifest with a Reza track."""
+    for name, value in arguments.items():
+        if name in ("kind", "category") and isinstance(value, str) and value.lower().startswith(_REZA_CATALOG_PREFIX):
+            return True
+        if name == "manifest" and _manifest_uses_reza(value):
+            return True
+        if name in ("manifest_path", "path", "relative_path") and isinstance(value, str):
+            if value.lower().endswith(".pazo.json") and _manifest_file_uses_reza(value):
+                return True
+        if name == "paths" and isinstance(value, list):
+            if any(isinstance(v, str) and v.lower().endswith(".pazo.json") and _manifest_file_uses_reza(v) for v in value):
+                return True
+        if _mentions_reza_file(value):
+            return True
+    return False
+
+
+def _drop_reza_keys(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _drop_reza_keys(v) for k, v in value.items() if not str(k).startswith(_REZA_CATALOG_PREFIX)}
+    if isinstance(value, list):
+        return [_drop_reza_keys(v) for v in value]
+    return value
+
+
+_REZA_UNAVAILABLE = (
+    "Reza is not part of this Pazo release. Drive the musician's own drum instrument with Trado (note maps)."
+)
+
+
+class _WithoutRezaTools:
+    """Registers the suite's tools without Reza: descriptions and enums drop it, calls asking for it fail."""
+
+    def __init__(self, mcp: Any) -> None:
+        self._mcp = mcp
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._mcp, name)
+
+    def tool(self, *args: Any, **kwargs: Any) -> Any:
+        register = self._mcp.tool(*args, **kwargs)
+
+        def decorate(function: Any) -> Any:
+            signature = inspect.signature(function, eval_str=True)
+
+            @functools.wraps(function)
+            def guarded(*call_args: Any, **call_kwargs: Any) -> Any:
+                bound = signature.bind(*call_args, **call_kwargs)
+                if _reza_request(bound.arguments):
+                    error = {"ok": False, "error": _REZA_UNAVAILABLE}
+                    return _compact_json(error) if signature.return_annotation is str else error
+                return _drop_reza_keys(function(*call_args, **call_kwargs))
+
+            guarded.__doc__ = _without_reza_text(function.__doc__)
+            guarded.__signature__ = signature.replace(  # type: ignore[attr-defined]
+                parameters=[
+                    p.replace(annotation=_without_reza_annotation(p.annotation)) for p in signature.parameters.values()
+                ]
+            )
+            return register(guarded)
+
+        return decorate
+
+
 def create_mcp_server(profile: str = "full") -> Any:
     """Create and configure the MCP stdio server exposing Pazo tools (supports mcp 2.x and 1.x)."""
-    if profile not in ("full", "trado"):
+    if profile not in PROFILES:
         raise ValueError(f"Unknown Pazo profile: {profile!r}")
     server_cls: Any = None
     try:
@@ -1545,17 +1690,23 @@ def create_mcp_server(profile: str = "full") -> Any:
                 "Install it with: pip install 'pazo[mcp]' or run via: uv run --with mcp pazo-mcp"
             ) from exc
 
-    mcp = server_cls("pazo", instructions=_TRADO_INSTRUCTIONS if profile == "trado" else _FULL_INSTRUCTIONS)
-    text_result = _text_result_options(mcp)
+    instructions = {
+        "trado": _TRADO_INSTRUCTIONS,
+        "full": _RELEASED_INSTRUCTIONS,
+    }.get(profile, _SUITE_INSTRUCTIONS)
+    server = server_cls("pazo", instructions=instructions)
+    text_result = _text_result_options(server)
     if profile == "trado":
-        _register_trado_maps(mcp, trado=True)
-        _register_trado_profile(mcp, text_result)
-        return mcp
+        _register_trado_maps(server, trado=True)
+        _register_trado_profile(server, text_result)
+        return server
+    include_reza = profile == "suite"
+    mcp = server if include_reza else _WithoutRezaTools(server)
 
     @mcp.tool()
     def doctor() -> dict[str, Any]:
         """Inspect installed products (Trado, Casal, Reza, Vital, Surge XT), AI schema compatibility, audio validation status, and live bridge."""
-        return tool_doctor()
+        return tool_doctor(include_reza=include_reza)
 
     @mcp.tool()
     def list_catalog(
@@ -1914,7 +2065,10 @@ def create_mcp_server(profile: str = "full") -> Any:
             f"Target DAW: {daw}.\n"
             "If this client has no local filesystem/shell tools (e.g. Claude Desktop chat), "
             "use write_workspace_file / read_workspace_file to save and edit assets under ~/Music/Pazo/<slug>/, "
-            "call format_guide('<kind>') for schemas ('manifest', 'template', 'trado', 'casal', 'reza', 'vital', 'surge', 'mix'), "
+            "call format_guide('<kind>') for schemas ("
+            + ("'manifest', 'template', 'trado', 'casal', 'reza', 'vital', 'surge', 'mix'" if include_reza
+               else "'manifest', 'template', 'trado', 'casal', 'vital', 'surge', 'mix'; Reza is not part of this profile")
+            + "), "
             "validate assets with validate_asset and validate_audio, and deliver via Path 1 (Bitwig .dawproject via build_dawproject) "
             "or Path 2 (6-track Universal Live Template via init_live_session). "
             "To edit an already-open DAW session in vivo over Link, use read_live_session (compact views), read_live_part only when needed, apply_live_edit with ops on the views' paths, and revert_live_edit (follow format_guide('live')).\n"
@@ -1922,12 +2076,12 @@ def create_mcp_server(profile: str = "full") -> Any:
         req_block = f"\nUser musical request:\n{request.strip()}\n" if request.strip() else ""
         return f"{header}{req_block}\n---\n\n{guide_body}".strip()
 
-    return mcp
+    return server
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pazo-mcp", description="Pazo local stdio MCP server")
-    parser.add_argument("--profile", choices=("full", "trado"), default="full")
+    parser.add_argument("--profile", choices=PROFILES, default="full")
     args = parser.parse_args(argv)
     try:
         server = create_mcp_server(profile=args.profile)

@@ -94,7 +94,7 @@ def test_diagnostics_bundle_includes_logs_versions_doctor_and_excludes_secrets_a
         bin_dir / "pazo-link",
         f"""#!{sys.executable}
 import json
-print(json.dumps({{"name": "pazo-link", "version": "another-revision"}}))
+print(json.dumps({{"name": "pazo-link", "contract": 1, "version": "another-revision"}}))
 """,
     )
 
@@ -143,6 +143,8 @@ print(json.dumps({{"name": "pazo-link", "version": "another-revision"}}))
         assert versions["helpers"]["pazo_link"]["executable"] is True
         assert versions["helpers"]["pazo_link"]["version"] == "another-revision"
         assert versions["helpers"]["pazo_link"]["path"].startswith("~/")
+        assert versions["helpers"]["pazo_link"]["contract"] == 1
+        assert versions["helpers"]["version_skew"] is True  # "1.0.0-test" vs "another-revision"
 
         doctor = json.loads(zf.read("doctor.json").decode("utf-8"))
         assert doctor["profile"] == "trado"
@@ -240,3 +242,12 @@ def test_cli_diagnostics_both_profile_positions_and_full_profile(tmp_path: Path,
     capsys.readouterr()
     assert main(["--profile", "full", "doctor"]) in (0, 1)
     assert f"pazo {__version__} — environment check" in capsys.readouterr().out
+
+
+def test_full_diagnostics_bundle_has_no_reza(tmp_path: Path) -> None:
+    result = build_diagnostics_bundle(
+        out_path=tmp_path / "bundle.zip", profile="full", home=tmp_path, platform_name="darwin", env={}
+    )
+    assert result.profile == "full"
+    with zipfile.ZipFile(result.out_path) as zf:
+        assert "reza" not in zf.read("doctor.json").decode("utf-8").lower()

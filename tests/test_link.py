@@ -129,6 +129,10 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+if sys.argv[1:] == ["--version"]:
+    print(json.dumps({"name": "pazo-link", "contract": 1, "version": "fake"}))
+    sys.exit(0)
+
 state_path = Path(os.environ["FAKE_LINK_STATE"])
 live_dir = Path(os.environ["PAZO_LIVE_DIR"])
 live_dir.mkdir(parents=True, exist_ok=True)
@@ -759,3 +763,12 @@ class LinkBridgeUnitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_bridge_refuses_a_pazo_link_without_the_helper_contract(tmp_path: Path) -> None:
+    env = FakeLinkEnv(tmp_path, _base_state())
+    for body in ('{"name": "pazo-link", "version": "old"}', '{"name": "pazo-link", "contract": 2, "version": "new"}'):
+        env.bin_path.write_text(f"#!{sys.executable}\nprint({body!r})\n", encoding="utf-8")
+        client = LiveBridgeClient(binary_path=env.bin_path, live_dir=env.live_dir)
+        with pytest.raises(BridgeUnavailableError, match="contract"):
+            client._run_cli("list")

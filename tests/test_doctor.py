@@ -12,6 +12,7 @@ import pytest
 
 from pazo import link
 from pazo.doctor import check_format_compatibility, run_doctor, run_trado_doctor
+from pazo.paths import valongo_bin_dir
 
 
 @pytest.fixture(autouse=True)
@@ -284,3 +285,35 @@ class DoctorDiagnosticsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake helpers use a shebang")
+@pytest.mark.parametrize("profile", ["trado", "full"])
+def test_doctor_warns_when_the_two_helpers_come_from_different_builds(tmp_path: Path, profile: str) -> None:
+    bin_dir = valongo_bin_dir(tmp_path, platform_name="darwin")
+    bin_dir.mkdir(parents=True)
+    for name, version in (("pazo-link", "build-a"), ("pazo-midi", "build-b")):
+        helper = bin_dir / name
+        helper.write_text(
+            f"#!{sys.executable}\nimport json\nprint(json.dumps({{'name': {name!r}, 'contract': 1, 'version': {version!r}}}))\n",
+            encoding="utf-8",
+        )
+        helper.chmod(0o755)
+    run = run_trado_doctor if profile == "trado" else run_doctor
+    report = run(home=tmp_path, platform_name="darwin", env={})
+    skew = [p for p in report["prerequisites"] if p["id"] == "helpers_version_skew"]
+    assert len(skew) == 1 and skew[0]["status"] == "warning"
+    assert "build-a" in skew[0]["reason"] and "build-b" in skew[0]["reason"]
+
+
+def test_released_doctor_neither_requires_nor_reports_reza(tmp_path: Path) -> None:
+    full = run_doctor(home=tmp_path, platform_name="darwin", env={})
+    released = run_doctor(home=tmp_path, platform_name="darwin", env={}, include_reza=False)
+
+    assert any(p["name"].startswith("Reza") for p in full["plugins"])
+    assert "reza" not in json.dumps(released).lower()
+    # Reza is a core plugin in the internal suite only: missing it never fails the published doctor.
+    assert released["missing_plugins"] == full["missing_plugins"] - 1
+    assert {p["id"] for p in full["prerequisites"]} - {p["id"] for p in released["prerequisites"]} == {
+        "reza_plugin", "reza_kits", "reza_voices", "reza_render",
+    }

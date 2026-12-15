@@ -326,6 +326,19 @@ def probe_native_helper(binary: Path, *, timeout: float = 15.0) -> tuple[bool, s
     return True, f"Ready ({binary.name} {info.get('version', '?')})."
 
 
+def helper_build_version(binary: Path, *, timeout: float = 5.0) -> str | None:
+    """The `version` a helper reports for `--version`, or None if it cannot be read."""
+    try:
+        proc = subprocess.run(
+            [str(binary), "--version"], capture_output=True, text=True, timeout=timeout, check=False
+        )
+        info = json.loads(proc.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    version = info.get("version") if isinstance(info, dict) else None
+    return version if isinstance(version, str) and version else None
+
+
 def pazo_live_dir(
     *,
     home: Path | None = None,
@@ -813,6 +826,19 @@ class LiveBridgeClient:
         self._binary_override = Path(binary_path).expanduser() if binary_path is not None else None
         self._live_dir_override = Path(live_dir).expanduser() if live_dir is not None else None
         self.timeout_seconds = timeout_seconds
+        self._contract_ok_for: Path | None = None
+
+    def _require_contract(self, exe: Path) -> None:
+        """Refuse a `pazo-link` that does not speak this Pazo's helper contract (checked once per binary)."""
+        if self._contract_ok_for == exe:
+            return
+        available, reason = probe_native_helper(exe, timeout=min(self.timeout_seconds, 15.0))
+        if not available:
+            raise BridgeUnavailableError(
+                f"{reason} Reinstall Trado/Casal from the same release as Pazo.",
+                {"binary_path": str(exe)},
+            )
+        self._contract_ok_for = exe
 
     @property
     def binary_path(self) -> Path:
@@ -838,6 +864,7 @@ class LiveBridgeClient:
                 f"pazo-link binary is not executable: {exe}",
                 {"binary_path": str(exe)},
             )
+        self._require_contract(exe)
 
         try:
             proc = subprocess.run(

@@ -76,9 +76,11 @@ class PluginBundleTest(unittest.TestCase):
             self.assertIn("Antigravity MCP", proc.stdout)
             self.assertIn("Claude Code", proc.stdout)
             self.assertIn("VS Code / Copilot", proc.stdout)
-            self.assertIn("profile=trado", proc.stdout)
-            self.assertNotIn("Vital Pazo Bank", proc.stdout)
-            self.assertNotIn("Surge Pazo Skin", proc.stdout)
+            # Default `full` profile: Vital/Surge XT preparation and no Reza skill (not released yet).
+            self.assertNotIn("profile=", proc.stdout)
+            self.assertIn("Vital Pazo Bank", proc.stdout)
+            self.assertIn("Surge Pazo Skin", proc.stdout)
+            self.assertNotIn("skills/reza", proc.stdout)
             self.assertFalse((Path(tmp) / ".gemini/config/mcp_config.json").exists())
 
     def test_setup_install_and_uninstall_preserve_existing_mcp_configs(self) -> None:
@@ -120,7 +122,7 @@ class PluginBundleTest(unittest.TestCase):
             self.assertEqual(rc, 0)
 
             # Skills linked to new Antigravity path and legacy/stale symlinks cleaned
-            for skill in ("pazo", "trado", "casal", "reza", "vital-preset", "surge-preset", "mix"):
+            for skill in ("pazo", "trado", "casal", "vital-preset", "surge-preset", "mix"):
                 self.assertEqual((home / ".gemini/config/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
                 self.assertEqual((home / ".claude/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
                 self.assertEqual((home / ".copilot/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
@@ -194,7 +196,7 @@ class PluginBundleTest(unittest.TestCase):
             self.assertEqual(rc, 0)
 
             # Skills linked to shared ~/.agents/skills, OpenCode, and Cursor
-            for skill in ("pazo", "trado", "casal", "reza", "vital-preset", "surge-preset", "mix"):
+            for skill in ("pazo", "trado", "casal", "vital-preset", "surge-preset", "mix"):
                 self.assertEqual((home / ".agents/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
                 self.assertEqual(
                     (home / ".config/opencode/skills" / skill).resolve(),

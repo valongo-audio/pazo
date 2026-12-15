@@ -328,6 +328,24 @@ def vital_casal_bank_dir(
     return vital_user_presets_root(resolved_home, platform_name=platform_name, env=env) / "Casal"
 
 
+def casal_packaged_vital_presets_dir(
+    *,
+    platform_name: str | None = None,
+    env: dict[str, str] | None = None,
+) -> Path | None:
+    """Casal's factory Vital presets as the macOS installer lays them out (`PAZO_CASAL_PRESETS_DIR` overrides).
+
+    `pazo setup` copies them into the user's Vital "Casal" bank (`vital_casal_bank_dir`). None where no
+    installer ships them (Linux, Windows).
+    """
+    override = (env if env is not None else os.environ).get("PAZO_CASAL_PRESETS_DIR")
+    if override:
+        return Path(override).expanduser()
+    if normalize_platform(platform_name) == "darwin":
+        return Path("/Library/Application Support/Valongo Audio/Casal/Presets/Vital")
+    return None
+
+
 def vital_pazo_bank_dir(
     home: Path | None = None,
     *,
