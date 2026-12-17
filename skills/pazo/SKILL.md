@@ -46,6 +46,7 @@ Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): his
   - `Drums`: `chain: "trado"` (Trado alone; the musician loads their own drum instrument on the track), or `"midi"` without Trado. A `.tradosong` with embedded Drummer `styles` + `recipe` (standalone `.style`; `.json` loads too).
   - If the musician's drum instrument needs its own pad layout, reference a validated Trado note map as `trado.kit`; if it is missing, say so.
   - `Bass`, `Chords`, `Arp`, `Melody`, `Pad`: `chain: "casal_vital"` or `"casal_surge"`, one shared `.casalsong` with embedded `track.styles` + `recipe`, and a role-matched `.vital` or `.fxp` per track.
+  - Own instrument, or no Vital/Surge XT: `chain: "casal"`; they load it on the track.
 - Synth per track: the user's choice; else the best synth for that sound (CREATIVE-DIRECTION §3) among `available_synths`, honoring a non-`auto` `synth_preference`. Every track gets its own identity line (source → shaping → motion → space).
 - Arrangement: the brief wins (a requested loop stays a loop). Otherwise split long sections so each half adds or removes a layer, use short aligned transitions (builds, 1–2 bar breaks, turnarounds), and do not play every track in every section.
 

@@ -18,6 +18,8 @@ from pazo.manifest import ManifestValidationError, validate_manifest
 from pazo.morningdaw import build_morningdaw_project
 from pazo.reaper import build_reaper_project, validate_reaper_project
 
+from live_recipes import casal_song
+
 BATTERY_CID = "11112222333344445555666677778888"
 KIT_CID = "AAAABBBBCCCCDDDDEEEEFFFF00001111"
 FX_CID = "99990000999900009999000099990000"
@@ -124,7 +126,7 @@ class ManifestFieldTest(unittest.TestCase):
         )
         self.assertIsNone(self._validate(self._track()).tracks[0].instrument)
 
-    def test_only_trado_and_midi_tracks_take_one(self) -> None:
+    def test_only_tracks_without_their_own_synth_take_one(self) -> None:
         bass = {
             "name": "Bass",
             "role": "bass",
@@ -134,7 +136,9 @@ class ManifestFieldTest(unittest.TestCase):
         }
         with self.assertRaises(ManifestValidationError) as ctx:
             self._validate(bass)
-        self.assertIn("only allowed on 'trado' or 'midi' tracks", str(ctx.exception))
+        self.assertIn("only allowed on 'trado', 'casal' or 'midi' tracks", str(ctx.exception))
+        own = self._validate({"name": "Bass", "role": "bass", "casal": {"song": "c.casalsong"}, "instrument": "Battery 4"})
+        self.assertEqual((own.tracks[0].chain, own.tracks[0].instrument), ("casal", "Battery 4"))
         midi = {"name": "Keys", "role": "chords", "chain": "midi", "instrument": "Battery 4"}
         self.assertEqual(self._validate(midi).tracks[0].instrument, "Battery 4")
 
@@ -178,6 +182,26 @@ class BuildersTest(unittest.TestCase):
         self.assertTrue(any("instrument not added" in w for w in r.warnings))
         self.assertNotIn("Nope", (self.root / "o.rpp").read_text(encoding="utf-8"))
         self.assertIn("no instrument", r.report)
+
+    def test_casal_alone_builds_for_any_instrument(self) -> None:
+        self._isolate_host()
+        (self.root / "c.casalsong").write_text(json.dumps(casal_song()), encoding="utf-8")
+        bass = {"name": "Bass", "role": "bass", "casal": {"song": str(self.root / "c.casalsong")}}
+        for instrument, sound in ((None, "no instrument"), ("Battery 4", "Battery 4")):
+            spec = validate_manifest(
+                {"title": "Own", "tempo": 120, "tracks": [{**bass, **({"instrument": instrument} if instrument else {})}]},
+                validate_paths=True,
+            )
+            r = build_reaper_project(spec, self.root / "c.rpp", reaper_ini_path=self.ini)
+            self.assertEqual(validate_reaper_project(self.root / "c.rpp"), [])
+            self.assertIn(f"Bass: {sound}", r.report)
+            self.assertIn("Casal", (self.root / "c.rpp").read_text(encoding="utf-8"))
+            for daw in ("bitwig", "studiopro", "cubase"):
+                build_dawproject(spec, self.root / f"{daw}.dawproject", daw=daw)
+                with zipfile.ZipFile(self.root / f"{daw}.dawproject") as z:
+                    xml = z.read("project.xml").decode("utf-8")
+                self.assertIn('deviceName="Casal"', xml)
+                self.assertNotIn("Vital", xml)
 
     def _isolate_host(self) -> None:
         import pazo.external_plugins as ep

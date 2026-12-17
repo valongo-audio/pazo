@@ -67,7 +67,7 @@ brew install uv
 ### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.6/pazo-1.0.0b6-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.7/pazo-1.0.0b7-py3-none-any.whl"
 pazo setup --profile full
 ```
 
@@ -83,7 +83,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.6 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.7 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh --profile full
 ```

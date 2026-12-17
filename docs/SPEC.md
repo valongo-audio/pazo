@@ -147,9 +147,9 @@ JUCE_EMPTY_PRIVATE_TAIL = 16 * b"\x00" + b"JUCEPrivateData"   # 31 bytes (no byp
 |---|---|---|---|---|---|
 | `bitwig` | CLAP `.clap-preset` | `Trado → Reza`, `Casal → Vital/Surge XT` (MIDI flows down the chain; Trado in Reza note-map mode, Reza in Omni) | Bitwig `deviceID`s (EQ+, Compressor, Peak Limiter, Gate) | `<Track>` wrapping a `master` `<Channel>` | `Bitwig Studio 6.1` |
 | `cubase` | VST3 `.vstpreset` (§2.4) | instrument, then the Trado / Casal `audioFX` insert on the same track, then stock DSP (Cubase 16 export order) | element type + generic `deviceName` only (no Bitwig IDs) | top-level `<Channel role="master">` (Cubase 16 export) | `Pazo <version>` |
-| `studiopro` (alias `fender`) | VST3 `.vstpreset` (§2.4) | same as `cubase` | same as `cubase` | `<Track>` wrapping the master channel (form Studio Pro already imported) | `Pazo <version>` |
+| `studiopro` (alias `fender`) | VST3 `.vstpreset` (§2.4) | Trado / Casal `audioFX` device before the instrument on the same track, then stock DSP | same as `cubase` | `<Track>` wrapping the master channel (form Studio Pro already imported) | `Pazo <version>` |
 
-**Standard limit (XSD evidence):** the official DAWproject v1.0 `Project.xsd` has no element or attribute for MIDI input, MIDI output, note routing, or sidechain. The only `destination` attributes (`channel` and `send`, both `xs:IDREF`) route audio to mixer channels; `deviceRole` is limited to `instrument | noteFX | audioFX | analyzer`. The Cubase 16 reference export confirms this: its Reza/Trado and Vital/Casal tracks carry no MIDI Input information. A `.dawproject` therefore cannot preset "Trado → Reza" or "Casal → Vital" in hosts where insert FX do not feed the instrument directly. Pazo places Trado / Casal as `audioFX` inserts on the instrument's own track, so they load and are offered as MIDI sources in one click, and returns one warning per track in `BuildResult.warnings` (printed by `pazo build`, returned by `build_dawproject`):
+**Standard limit (XSD evidence):** the official DAWproject v1.0 `Project.xsd` has no element or attribute for MIDI input, MIDI output, note routing, or sidechain. The only `destination` attributes (`channel` and `send`, both `xs:IDREF`) route audio to mixer channels; `deviceRole` is limited to `instrument | noteFX | audioFX | analyzer`. The Cubase 16 reference export confirms this: its Reza/Trado and Vital/Casal tracks carry no MIDI Input information. A `.dawproject` therefore cannot preset "Trado → Reza" or "Casal → Vital" in hosts where insert FX do not feed the instrument directly. Pazo places Trado / Casal as `audioFX` devices on the instrument's own track (before the instrument for Studio Pro, after it for Cubase), so they load and are offered as MIDI sources in one click, and returns one warning per track in `BuildResult.warnings` (printed by `pazo build`, returned by `build_dawproject`):
 - **Cubase:** set the track's MIDI Input (Inspector › input routing) to the `Trado` / `Casal` insert (user-confirmed behaviour for VST3 `Fx` plugins with MIDI output).
 - **Studio Pro:** set the instrument track input to `<track> · Inserts · <Trado|Casal>/MIDI Output 1` with monitoring on (the port naming Studio Pro 8 stores in its own `.song` files).
 
@@ -187,6 +187,7 @@ Each track has `name` (required), `role` (`drums`, `bass`, `chords`, `arpeggio`,
 | `chain` | Required plugin blocks | Topology |
 |---|---|---|
 | `trado` | `trado` | `Trado (VST3 audioFX)` alone: it emits MIDI for the drum instrument the musician loads on the track (+ optional `midi_clips`) |
+| `casal` | `casal` | `Casal (VST3 audioFX)` alone: it emits MIDI for any instrument the musician has |
 | `casal_vital` | `casal`, `vital` | `Casal (VST3 audioFX) -> Vital (CLAP instrument)` |
 | `casal_surge` | `casal`, `surge` | `Casal (VST3 audioFX) -> Surge XT (CLAP instrument)` |
 | `vital` | `vital` | `Vital (CLAP instrument)` (+ optional `midi_clips`) |

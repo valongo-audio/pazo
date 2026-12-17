@@ -61,7 +61,7 @@ ROLE_DEFAULT_COLORS: dict[str, str] = {
     "other": "#64748b",
 }
 
-VALID_CHAINS = ("trado", "casal_vital", "casal_surge", "vital", "surge", "reza", "midi")
+VALID_CHAINS = ("trado", "casal", "casal_vital", "casal_surge", "vital", "surge", "reza", "midi")
 VALID_SYNTH_PREFERENCES = ("auto", "vital", "surge")
 VALID_DENOMINATORS = (1, 2, 4, 8, 16, 32)
 VALID_PITCH_CLASSES: dict[str, int] = {
@@ -1063,9 +1063,9 @@ def _parse_external_instrument(
     if not isinstance(raw, str) or not raw.strip():
         errors.append(f"{where}.instrument must be a plugin name string (or {{\"plugin\": name}})")
         return None, None
-    if chain not in ("trado", "midi"):
+    if chain not in ("trado", "casal", "midi"):
         errors.append(
-            f"{where}.instrument is only allowed on 'trado' or 'midi' tracks (chain={chain!r} already has its own instrument)"
+            f"{where}.instrument is only allowed on 'trado', 'casal' or 'midi' tracks (chain={chain!r} already has its own instrument)"
         )
         return None, None
     return raw.strip(), state
@@ -1080,6 +1080,8 @@ def _infer_chain(track_raw: dict[str, Any]) -> str | None:
 
     if has_trado and not (has_reza or has_casal or has_vital or has_surge):
         return "trado"
+    if has_casal and not (has_trado or has_reza or has_vital or has_surge):
+        return "casal"
     if has_casal and has_vital and not (has_trado or has_reza or has_surge):
         return "casal_vital"
     if has_casal and has_surge and not (has_trado or has_reza or has_vital):
@@ -1352,6 +1354,7 @@ def validate_manifest(
         # Validate plugin inputs against chain topology
         expected_plugins: dict[str, set[str]] = {
             "trado": {"trado"},
+            "casal": {"casal"},
             "casal_vital": {"casal", "vital"},
             "casal_surge": {"casal", "surge"},
             "vital": {"vital"},

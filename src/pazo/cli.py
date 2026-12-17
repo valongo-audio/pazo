@@ -663,7 +663,7 @@ def main(argv: list[str] | None = None) -> int:
             "Target DAW profile (default: manifest.daw or bitwig; auto-selects reaper for .rpp and morningdaw for .mdproject): "
             "bitwig (CLAP synths, Trado/Casal chained before the instrument), reaper (native .rpp with same-track "
             "VST3 FX chains), morningdaw (native .mdproject v4 with same-track VST3 RDV3 chains), "
-            "cubase or studiopro/fender (all-VST3, instrument then Trado/Casal insert)"
+            "studiopro/fender (all-VST3, Trado/Casal before the instrument) or cubase (all-VST3, instrument then Trado/Casal insert)"
         ),
     )
     p_build.add_argument(

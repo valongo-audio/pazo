@@ -1,6 +1,6 @@
 ---
 name: casal
-description: "Author, customize and validate Casal (.casalsong) polyrhythmic harmonic and melodic songs: shared chord progressions, register separation, embedded voicings/strums/styles and common Casal <-> synth (Vital or Surge XT) MIDI control lanes. Use to compose custom bass, chords, arpeggios, melodies or pads for Casal or Pazo sessions."
+description: "Author, customize and validate Casal (.casalsong) polyrhythmic harmonic and melodic songs: shared chord progressions, register separation, embedded voicings/strums/styles and MIDI for any instrument (Vital / Surge XT control lanes). Use to compose custom bass, chords, arpeggios, melodies or pads for Casal or Pazo sessions."
 ---
 
 # Casal — Harmonic & Polyrhythmic Song Authoring
@@ -9,18 +9,19 @@ Compose portable **`.casalsong`** files for **Casal**: up to 32 shared `parts` �
 
 ## Prerequisites
 
-Call `doctor` first unless already done in this conversation.
+Call `doctor` first, once per conversation.
 
-- Required: `Casal VST3`, plus at least one target synth (Vital or Surge XT) for a playable session. If Casal is missing, tell the user with `doctor`'s fix hint and stop.
+- Required: `Casal VST3` (missing: give `doctor`'s fix hint and stop). It drives ANY instrument; Vital and Surge XT are optional, never stop for them.
 - Recommended: `Casal Songs` (`Casal/songs`) to reuse installed songs via `list_catalog`.
 
 ## Brief & Questions
 
-First get the brief: key and scale, tempo, sections (`parts` and `bars`), chord progression(s), tracks and roles, target synth(s) (Vital or Surge XT), and rhythmic/dynamic mood.
+First get the brief: key and scale, tempo, sections (`parts` and `bars`), chord progression(s), tracks and roles, target instrument(s) (any), and rhythmic/dynamic mood.
 
 - Called by another agent (such as `pazo`): ask that agent for any missing field that changes the result. Inside `/pazo`, Pazo's intake rule governs user questions.
 - Called by a person: if tracks/roles, key/mood or structure is missing, ask 1–3 closed questions in one round, each with a recommended option.
 - Minor defaults (filename, default folder, seeds) need no question; state them in the summary.
+- Scale: the asked one or an existing one; if the asked one doesn't exist, say so.
 
 ## Musical & Structural Rules
 
@@ -33,7 +34,7 @@ First get the brief: key and scale, tempo, sections (`parts` and `bars`), chord 
    - Scale degree `d` sounds at `MIDI = 48 + R + 12 * (octave - 2) + scale_semitones(d)` (default `octave = 2`, C3 = 60).
    - Bass: `MIDI 28..48`, never above 48. `octave = 0` for roots `E..B` (`24 + R`: E=28, A=33, Bb=34), `octave = 1` for `C..D#` (`36 + R`: C=36, D=38).
    - Chords / Pad (`voice.mode = "chord"`): `registerLow = B + 8` (`B` = the bass's highest note), `registerHigh = registerLow + 12`, so drop voicings clear the bass. A track named `"Chords"` never plays single notes.
-   - Melody / Arp: clear `registerHigh`, at most `96`. For exact modes, see the song schema's pitch check.
+   - Melody / Arp: clear `registerHigh`, at most `96`.
 4. Song Mode and chord cycles:
    - Every top-level `"parts"` entry has `"bars"` (`1..64`), matching Trado.
    - Each part's chord cycle (`sum(cell.steps or stepsPerChord)`, in bars) divides the section's `bars` (a 4-bar cycle in 4-, 8- or 16-bar sections), so no section starts mid-progression.
@@ -51,7 +52,7 @@ First get the brief: key and scale, tempo, sections (`parts` and `bars`), chord 
 
 ## Musical Craft
 
-Apply in proportion to the genre; stay minimal or hypnotic if the prompt asks. Choose harmony, line archetypes per role and X/Y-ready styles from `references/LINE-PALETTE.md` for this brief, never one line shape by habit; give every style weights in three tiers (`100`, `75..90`, `35..65`) and drive sections with recipes whose `x`/`y` follow the song's energy.
+Apply in proportion to the genre; stay minimal or hypnotic if the prompt asks. Choose harmony (also `chromatic` chords), line archetypes per role and X/Y-ready styles from `references/LINE-PALETTE.md` for this brief, never one line shape by habit; give every style weights in three tiers (`100`, `75..90`, `35..65`) and drive sections with recipes whose `x`/`y` follow the song's energy.
 
 1. Micro (step): `velocity` arcs (accents, ghosts), varied `length` (staccato, legato), subtle `offset`, `chance` or `probAB`.
 2. Meso (2–8 bars): if the style wants movement, never hold `cc1`/`cc2` at a static `length: 1` over 8–24 bars. Use slow lanes (`rate: "/2"` or `"/4"`; `32 steps × /4 = 8 bars` per part) on `cc1`, `cc2` and `velocity`, and polymetric lengths (a 7-, 12- or 15-step `velocity`/`cc1`/`probAB` lane over a 16-step `gate`).

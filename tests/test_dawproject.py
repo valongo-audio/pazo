@@ -77,10 +77,11 @@ class DawprojectCompilerTest(unittest.TestCase):
         self.assertIs(get_daw_profile(" Studio-Pro "), DAW_PROFILES["studiopro"])
         self.assertEqual(DAW_PROFILES["bitwig"].synth_plugin_format, "clap")
         self.assertTrue(DAW_PROFILES["bitwig"].drivers_before_instrument)
+        self.assertTrue(DAW_PROFILES["studiopro"].drivers_before_instrument)
         for key in ("cubase", "studiopro"):
             self.assertEqual(DAW_PROFILES[key].synth_plugin_format, "vst3")
-            self.assertFalse(DAW_PROFILES[key].drivers_before_instrument)
             self.assertFalse(DAW_PROFILES[key].bitwig_stock_device_ids)
+        self.assertFalse(DAW_PROFILES["cubase"].drivers_before_instrument)
         with self.assertRaises(ValueError):
             get_daw_profile("protools")
 
@@ -165,10 +166,10 @@ class DawprojectCompilerTest(unittest.TestCase):
                     self.assertEqual(drum.attrib["deviceID"], REZA_VST3_ID)
             self.assertIn(["Trado", "Reza"], orders["bitwig"])
             self.assertIn(["Casal", "Vital"], orders["bitwig"])
-            for daw in ("cubase", "studiopro"):
-                self.assertIn(["Reza", "Trado"], orders[daw])
-                self.assertIn(["Vital", "Casal"], orders[daw])
-                self.assertNotIn(["Trado", "Reza"], orders[daw])
+            self.assertIn(["Trado", "Reza"], orders["studiopro"])
+            self.assertIn(["Casal", "Vital"], orders["studiopro"])
+            self.assertIn(["Reza", "Trado"], orders["cubase"])
+            self.assertIn(["Vital", "Casal"], orders["cubase"])
 
             buf = io.StringIO()
             with redirect_stdout(buf):

@@ -19,7 +19,22 @@ Trado uses strict JSON validation: unknown keys or out-of-range numbers reject t
 | `styles` | style[] | no | Embedded Drummer styles referenced by `parts[].recipe.style` (see `STYLE-AUTHORING.md`). Omit if no part uses a recipe. |
 | `parts` | part[] | **yes** | 1–32 parts in song order. |
 
-*(Do not include `instruments` when authoring from scratch — Trado writes that for per-row DAW overrides.)*
+### Per-instrument settings (`instruments`, optional)
+
+`[{"instrument": "hat", "tracklen": 12, "rot": 2}]` — one entry per instrument (a role, or `name:<row name>`), applied in every part. Omitted keys follow the part.
+
+| Key | Values | Musical use |
+|---|---|---|
+| `tracklen` | `1..64` steps | Own loop length: polymeter (12 or 14 steps over a 16-step part). |
+| `rot` | `0..63` steps | Rotates the row: displaced or interlocking layers. |
+| `dir` | `0` forward, `1` backward, `2` ping-pong, `3` random | Evolving percussion. |
+| `rate` | `"1/4"`, `"1/8"`, `"1/16"`, `"1/32"`, `"1/8T"`, `"1/16T"`, `"1/32T"` | Triplets or double time on one row. |
+| `swing` | `50..75` | Own swing. |
+| `offset` | `-63..63` ms | Push or lay back one instrument. |
+| `len` | `10..100` % | Note length. |
+| `level` | `0..150` % | Velocity scale. |
+| `choke` | `0..8` | Choke group (`0` none). |
+| `lock` | `0`/`1` | Keeps Trado's generators off the row. |
 
 ## 2. Part Object (`parts[i]`)
 

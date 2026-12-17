@@ -34,7 +34,7 @@ Create 6 tracks with these exact names so `pazo-link` reports clear labels for d
 
 1. Create 6 Instrument Tracks named `Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`.
 2. On `Drums`, load **Reza** as the instrument and insert **Trado** (VST3) on the track's **Inserts**. In the track inspector's **In** (MIDI Input) dropdown, choose `Drums · Inserts · Trado/MIDI Output 1` (or the `Trado` MIDI output source).
-3. On `Bass`, `Chords`, `Arp`, `Lead`, and `Pad`, load **Vital** or **Surge XT** as the instrument, insert **Casal** (VST3) on the track's **Inserts**, and set each track's MIDI **In** to `<Track> · Inserts · Casal/MIDI Output 1`.
+3. On `Bass`, `Chords`, `Arp`, `Lead`, and `Pad`, load any instrument you like (**Vital** and **Surge XT** get Pazo's presets), insert **Casal** (VST3) on the track's **Inserts**, and set each track's MIDI **In** to `<Track> · Inserts · Casal/MIDI Output 1`.
 4. Enable **Monitor** on the tracks if required by your Studio Pro monitoring preference, verify notes trigger the instruments when playing Trado/Casal, and **Save as Template**.
 
 ### Cubase

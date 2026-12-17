@@ -23,7 +23,7 @@ Casal validates strictly: unknown keys, out-of-range integers, or unresolved qua
 ### Valid Roots & Scales (Exact Strings)
 
 - **`root` (12):** `"C"`, `"C#"`, `"D"`, `"D#"`, `"E"`, `"F"`, `"F#"`, `"G"`, `"G#"`, `"A"`, `"A#"` *(use sharps, e.g. `"A#"` for Bb, `"D#"` for Eb, `"F#"` for Gb)*, `"B"`.
-- **`scale` (14):** `"Major"`, `"Natural minor"`, `"Harmonic minor"`, `"Melodic minor"`, `"Dorian"`, `"Phrygian"`, `"Lydian"`, `"Mixolydian"`, `"Locrian"`, `"Major pentatonic"`, `"Minor pentatonic"`, `"Blues"`, `"Whole tone"`, `"Chromatic"`.
+- **`scale` (34):** `"Major"`, `"Natural minor"`, `"Harmonic minor"`, `"Melodic minor"`, `"Dorian"`, `"Phrygian"`, `"Lydian"`, `"Mixolydian"`, `"Locrian"`, `"Major pentatonic"`, `"Minor pentatonic"`, `"Blues"`, `"Whole tone"`, `"Chromatic"`, `"Harmonic major"`, `"Double harmonic major"`, `"Hungarian minor"`, `"Neapolitan minor"`, `"Neapolitan major"`, `"Phrygian dominant"`, `"Dorian b2"`, `"Dorian #4"`, `"Lydian augmented"`, `"Lydian dominant"`, `"Mixolydian b6"`, `"Locrian #2"`, `"Altered"`, `"Whole-half diminished"`, `"Half-whole diminished"`, `"Augmented"`, `"Major blues"`, `"Hirajoshi"`, `"In-sen"`, `"Iwato"`.
 
 ## 2. Shared `parts[i]` Object
 
@@ -56,6 +56,7 @@ Casal validates strictly: unknown keys, out-of-range integers, or unresolved qua
 - `stepsPerChord`: `1..64` (default `16` = 1 bar of `1/16`; `8` = 1 bar of `1/8`).
 - `cells`: 1–64 objects:
   - `degree`: `0..11` (scale degree: `0` = I/i, `1` = II/ii, `2` = III/iii, `3` = IV/iv, `4` = V/v, `5` = VI/vi, `6` = VII/vii).
+  - Or `chromatic` instead of `degree` (exactly one of the two): `0..11` semitones above the tonic, for chords outside the scale: borrowed chords (bIII `3`, bVI `8`, bVII `10`), Neapolitan `1`. Give them an explicit `quality`.
   - `quality`: `"auto"` or any of the 22 factory quality IDs (`maj`, `min`, `m7`, `maj7`, `7`, `sus4`, etc.).
   - `steps`: optional `1..64` override for this chord cell's duration.
 
@@ -114,14 +115,6 @@ Each lane object:
 | `offset` | `0..126` | `63` | Timing shift in ms: `value - 63` (`55`=-8 ms early, `73`=+10 ms late). |
 | `bend` | `0..126` | `63` | Pitch bend (`63`=center; `±2` st with Vital profile). Do not combine with `slide`. |
 | `cc1`, `cc2`, `cc3` | `0..127` | `0` | Must specify `"controller": <0..127>` and `"on": true`. |
-
-### Pitch check for a requested scale
-
-Write down the target pitch classes separately from Casal's playback mode. For a scale Casal lacks, use Chromatic in the song or shared part key, with explicit semitone offsets in a scale-mode pitch lane. The shared key sets the playback mode for the part. For double harmonic major, use offsets 0, 1, 4, 5, 7, 8, 11 from the root.
-
-To keep existing tracks in Phrygian while writing a double harmonic major line, pair each explicit scale degree with a matching `transpose` step: `25` for zero-based degrees 2 and 6 modulo 7, `24` otherwise. Give the two lanes the same length, rate and direction. Override both in the pattern after recipe expansion, so Y can still shape the groove and dynamics. Recipe Y may change a pitch degree while leaving a paired transpose step unchanged. Check passing notes and both pitch branches whenever they are used.
-
-When exporting MIDI, compare the rendered note-on pitch classes with the requested set, including any required degrees. `build_session_bundle` reports `tracks[].pitch_classes` (C=0). Apply this check to pitched tracks. When rendered MIDI is unavailable, check the authored degrees and shifts and report how the scale was checked.
 
 ## 6. Worked Multi-Track Example (Embedded Styles + Recipes + CC Wiring)
 

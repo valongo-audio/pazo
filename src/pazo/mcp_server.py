@@ -1949,7 +1949,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         """Compile a session.pazo.json (by path or inline dict) into a validated .dawproject archive.
 
         daw: 'bitwig' (CLAP Vital/Surge XT, Trado/Casal chained before the instrument), 'cubase', or
-        'studiopro' (alias 'fender'): all-VST3 with Trado/Casal as audioFX inserts on the same track.
+        'studiopro' (alias 'fender'): all-VST3 with Trado/Casal as audioFX devices on the same track (before the instrument in Studio Pro, after it in Cubase).
         DAWproject v1.0 cannot store MIDI routing: the `midi_input_manual` warning says which MIDI Input
         to pick per track. Omit to use the manifest's `daw` field.
         Returns `report` (finished text to copy as is into the answer: project, what plays each track,
