@@ -50,7 +50,28 @@ Pazo runs locally on **macOS, Linux and Windows** (Python 3.12+). To hear sessio
 
 Install or update Trado, Casal and Pazo together, from the same release.
 
-### 1. Install `uv`
+### Option 1: macOS all-in-one installer (recommended)
+
+The signed macOS `.pkg` installer installs **Trado**, **Casal**, `pazo-link`, `pazo-midi`, and Casal's factory Vital presets — and includes **Pazo** as a selectable option (checked by default):
+
+1. Download and run the signed macOS `.pkg` installer from [Valongo Audio](https://valongoaudio.com/casal/#get-casal).
+2. The installer lists every component. Leave **Pazo — AI assistant (optional)** checked, or untick it if you only want the plug-ins.
+3. The installer downloads `uv` if it is not already installed, installs Pazo with Python 3.12, and runs `pazo setup` for your detected AI apps.
+4. Restart your AI app and ask it to run `doctor`.
+
+If your Mac is offline during installation, Trado and Casal still install normally. Once you are online (or if you install a new AI app later), run:
+
+```sh
+bash "/Library/Application Support/Valongo Audio/pazo/install-pazo.sh"
+```
+
+The installer writes Pazo's setup log to `~/Library/Logs/Valongo Audio/pazo-install.log`.
+
+### Option 2: Manual install (macOS, Linux, Windows)
+
+Prefer installing from Terminal (or on Linux/Windows)? Follow the two steps below.
+
+#### 1. Install `uv`
 
 `uv` manages Python 3.12 and installs `pazo` in an isolated environment:
 
@@ -64,7 +85,7 @@ Or with Homebrew on macOS:
 brew install uv
 ```
 
-### 2. Install Pazo and register it with your AI apps
+#### 2. Install Pazo and register it with your AI apps
 
 ```sh
 uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.7/pazo-1.0.0b7-py3-none-any.whl"
