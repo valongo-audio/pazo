@@ -14,7 +14,8 @@ After delivering via **either Path 1 or Path 2**, when the user asks to edit or 
    - Pulls every open **Casal**, **Trado**, and **Reza** instance from plugin memory (unsaved tweaks included). Each instance comes as a compact `view`, never a payload: Pazo keeps the payloads. Every part, lane, row and voice carries its `path`; `hidden` counts content that is stored but not shown.
    - If `status == "bridge_unavailable"`, tell the user `pazo-link` or an open Link session is not available and fall back to `.dawproject`/`.rpp`/`.mdproject` mode. If `status == "busy"`, ask to retry once the other Pazo session finishes.
    - If `cancelled_patches` is non-empty, say a queued part edit was cancelled because the user edited that part before its boundary, and offer to reapply it.
-2. **Confirm the playback workflow (see Playback Workflows in the `pazo` skill):**
+2. **Confirm the playback workflow:**
+   - **A, plugin-driven** (the default in every DAW): Trado and Casal play their parts, so a Link edit is heard. **B, clip-driven** (MorningDAW `layout="scenes"`, or MIDI the user recorded or exported to clips): the clips play and the sequencers are bypassed.
    - If unsure whether the session is A or B (e.g. the user may have rebuilt it with scenes), ask once. In B, warn up front that the edit is not heard until the scene or clip is updated.
 3. **Pair parts by position (`1..32`):**
    - Inspect `part_alignment` from `read_live_session()`. Trado and Casal follow each other by part index, not name. Always pair parts by position and treat names as labels; if names or `bars` differ at a position you need to edit, point out the mismatch to the user instead of guessing.
@@ -39,7 +40,26 @@ After delivering via **either Path 1 or Path 2**, when the user asks to edit or 
 7. **Synths & new tracks:**
    - Pazo never edits the open DAW project or mutates Vital's MIDI Learn. For a brand-new track, ask the user to insert the plugin in their DAW and then pull/push into it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth.
 
+## New sections, tracks and sounds
+
+A live request for an intro, a build, a new part or a preset is composition, not a small edit: read `CREATIVE-DIRECTION.md` first (`format_guide("pazo")`), above all *Best Synth per Sound* and *Tension and release*. Start from the part the user already likes and leave it untouched unless asked.
+
+## Save and export
+
+**What the DAW keeps.** Trado, Casal and Reza hold their songs and kits inside the DAW project, so they last only if the user saves it. A save can also miss Link edits: in Bitwig, Trado and Casal parts changed over Link came back in an older version after saving and reopening. Until the files below exist, do not tell the user the work is safe. If they ask whether closing the DAW loses the work, answer that first, then export.
+
+1. **Ask once**, after the first large edit: the DAW project's name and folder. Use that name for the folder, songs and kit; never invent one. Without an answer, use `~/Music/Pazo/<slug>/`.
+2. **Export** after each large change the user accepts and before they close the DAW. Wait until no edit is `queued`, call `read_live_session`, then `read_live_part` for every part, every `styles/<id>` and, for Reza, `"master"` and voices `0..15`. Drop every `path` key and write with `write_workspace_file`:
+   - **Casal**, one `.casalsong` per instance: each part's `name`, `bars`, `key` and `chord` go to `parts[]`; the rest of it (`recipe`, `rate`, `voice`, `lanes`…) to the pattern at the same position in `tracks[0].patterns[]` (without `root` and `scale`, which repeat `key`); styles to `tracks[0].styles`. A CC lane that is off and has no `controller` takes `0`.
+   - **Trado**, one `.tradosong`: parts as read, with `rows` turned from an object into a list of `{"instrument": <row>, ...}`; styles to the top-level `styles`.
+   - **Reza**, one `.rezakit`: `master` and the 16 voices as the attributes of `<MASTER>` and `<VOICE>` (`format_guide("reza")` has the full file).
+   - **Presets:** copy the `.vital` / `.fxp` files you made. Link cannot read a synth: what the user changed in its window is only in the DAW project.
+3. **Check:** `validate_asset` on every file, and the same part count and `bars` as the live view. Then copy the folder next to the DAW project if the client can write there, give the full path, and remind the user to save the project too.
+4. **After a reopen**, `read_live_session` and compare with the export. If an instance came back older, say which and offer to restore it (`payload` with `replace_all: true`, or the user opens the file in the plug-in).
+
 ## Recipes and styles over Link
+
+**Steps written by hand do not survive the recipe.** While a part has a `recipe`, moving X/Y or pressing Reroll, in the plug-in or by a Link edit, writes its steps again. Put a change the user wants to keep into the style (`styles/<id>`), or drop the recipe by sending the whole part (`set` on its path) without `recipe`. If a pull shows that steps the user had approved are gone, say so and offer to put them back before building on that part.
 
 A pulled part carries its recipe **and** the steps it generated (Trado `rows`, Casal `lanes`), and the plugin keeps those steps as they are. Pazo therefore drops them when a batch changes a recipe, so the plugin generates the part again. Never rebuild a part by hand to "apply" a recipe.
 

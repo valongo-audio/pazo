@@ -1,6 +1,6 @@
 # Creative Direction & Technical Choices
 
-Pazo exists to give musicians a strong, distinct starting point: a session worth opening, not the most probable one. The suite is wide — two full synths, two programmable sequencers and a 5-engine drum synth — so every session should use it on purpose. Read this in step 3 (Plan) of every session.
+Pazo exists to give musicians a strong, distinct starting point: a session worth opening, not the most probable one. The suite is wide — two full synths, two programmable sequencers and a 5-engine drum synth — so every session should use it on purpose. Read this in step 3 (Plan) of every session, and before adding a section, a track or a sound to an open one.
 
 ## 1. Method
 
@@ -9,6 +9,8 @@ Pazo exists to give musicians a strong, distinct starting point: a session worth
 3. **Sound first, tool second.** For each track decide what it must do (role in the mix, register, movement, how it changes across sections), then pick the best tool for that sound with §3–§5. Write a one-line identity per track: *source → shaping → motion → space*, e.g. "Karplus string pluck → no filter, west-coast fold on accents → `CC 1` opens fold → short spring reverb".
 4. **Plan dynamics.** Give every section an `x` / `y` target per plugin (§6) before writing styles, so the song moves.
 5. **Review before building.** Run the checklist in §7 and fix what fails.
+
+**Style knowledge is yours.** These references say what the tools can do, not how each genre goes. Bring the idiom yourself: what drives it, how it builds and releases, what it leaves out. When you do not know a style, technique or described reference well, search the web if the client allows it, and take tempo, structure, roles and sound traits, never a melody, a sample or a name. Before adding to the user's material, name what makes that part work (pulse, register, density, sound) and derive the new part from it.
 
 Frontier models: use judgment beyond these tables whenever a better technical answer exists; the tables are the floor, not the ceiling. State any non-obvious choice and why.
 
@@ -77,6 +79,22 @@ Both sequencers expose X (Simple ↔ Complex) and Y (Soft ↔ Hard). Embedded st
 - The quietest and the peak section of each active track differ by at least 30 in Casal `x` and 0.3 in Trado `x`, unless the brief asks for a static loop.
 - Repeated sections change `seed` (Reroll) so a second verse is related, not identical.
 - A style whose weights are all `100` (Casal) or a single anchor level with no `roles` ranges (Trado) has no X travel: fix it.
+
+### Tension and release
+
+Every style moves energy between sections; only the means and the amount change. Decide what the transition must do, then choose the tools that do it in this style, from one pickup note to a long build:
+
+| Function | What it does | Tools |
+|---|---|---|
+| Build | raises expectation | Trado `vel` ramps, denser rows, `rep`, `fill`; Casal rising `cc1`/`cc2`, `octave`, shorter `length`, `ratchet`; harmony that does not resolve; less low end |
+| Cut | makes the arrival larger | silence or one held sound; mute rows and gates together, and remember synth and reverb tails keep sounding |
+| Arrival | releases it | what was held back returns (low end, full kit, wide chords); a hit on the first beat |
+| Breakdown | resets the ear | remove the anchors, keep one identity element |
+| Link | joins two sections softly | a pickup, a fill, a passing chord, a shared note |
+
+- Contrast comes from what you take away before the arrival as much as from what you add to it.
+- Effects such as a sweep or an impact can be a free Reza voice played by Trado, or their own synth track.
+- **Something that happens once needs its own part.** A Casal lane is at most 32 steps (2 bars at `1/16`) and a Trado part 64 (4 bars): in a longer section it loops, and so does a stop or a hit inside it. Split the section (`Build A` / `Build B`) in every instance, with equal `bars`.
 
 ## 7. Pre-Build Checklist
 

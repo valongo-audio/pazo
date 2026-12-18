@@ -7,11 +7,11 @@ description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital and Surge 
 
 Turn a musical prompt into a multi-track session (Trado drums, Reza kits, Casal harmony, original Vital / Surge XT presets) built only from what the user has installed.
 
-**Single asset, not a song:** when the person asks only for a preset, a drum voice or a kit, delegate to `vital-preset`, `surge-preset` or `reza` (in their Quick Mode only if the person asked for it) without the question round below. Inside a `pazo` session, Quick Mode is never used.
+**Single asset, not a song:** when the person asks only for a preset, a drum voice or a kit, delegate to `vital-preset`, `surge-preset` or `reza` (in their Quick Mode only if the person asked for it) without the question round below. Unless they named the synth, pick it per sound with CREATIVE-DIRECTION §3. Inside a `pazo` session, Quick Mode is never used.
 
 ## Rules
 
-1. Black box: use only Pazo skills, their `references/` files and `pazo-mcp`. Never read plugin or compiler source.
+1. Black box: use only Pazo skills, their `references/` and `pazo-mcp` (web search only for musical knowledge). Never read plugin or compiler source.
 2. Build only with the builders in step 5 (or `pazo build`). Never hand-edit a compiled project.
 3. Never target an uninstalled plugin.
 4. No artist, album, song or brand names in the slug, file or track names, `title`, `comment` or metadata. Name things as [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md) §2 says.
@@ -72,7 +72,7 @@ Write `session.pazo.json` per [references/MANIFEST.md](references/MANIFEST.md), 
 
 - Path 1 (project file), Bitwig: `build_dawproject(manifest_path, output_path, daw="bitwig")`. A Cubase or Studio Pro `.dawproject` (`daw="cubase"` / `"studiopro"`) only on request: it cannot store MIDI routing.
 - REAPER: `build_reaper_project`. MorningDAW: `build_morningdaw_project`, linear. Both sync `Pazo/` presets.
-- MorningDAW scenes only on request (`layout="scenes"`, needs `pazo-midi`): scenes hold the notes, not CC or pitch bend. Manual steps for multi-out and stock effects: [references/MORNINGDAW-DEVICES.md](references/MORNINGDAW-DEVICES.md).
+- MorningDAW scenes only on request (`layout="scenes"`, needs `pazo-midi`): scenes hold the notes, not CC or pitch bend.
 - Path 2, live template (any other DAW): have the user open the 6-track template (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`) with Link on in Trado and Casal ([references/TEMPLATE-GUIDE.md](references/TEMPLATE-GUIDE.md) the first time), call `init_live_session(manifest_path=...)` and show its `checklist`. On `bridge_unavailable`, `missing_instances` or `unmatched_roles`, show the exact slots; do not guess.
 - MIDI files only if asked: `build_session_bundle(manifest_path=...)`.
 
@@ -84,6 +84,6 @@ The builder's `report`, copied as is, or the live `checklist`; each track's orig
 
 ## After Delivery
 
-For any change to a delivered session, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (or `format_guide("live")`): `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit`. Never rebuild over an open project silently: if it is unclear whether to edit live or rebuild, ask.
+For any change to an open session, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, export). New sections, tracks or sounds also follow CREATIVE-DIRECTION. Never rebuild over an open project silently: if unclear, ask.
 
 **Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks, no transport control): use Link or files; if a click is needed (*Reload*, BPM, preset, plug-in), ask in one short sentence.

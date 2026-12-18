@@ -30,6 +30,8 @@ Change harmonic colour at least once per song when the genre allows: a new progr
 - `ratchet` (`2–4`) for rolls and bounces; `chance` and `probAB` for living variation; `offset` for push and lay-back; pattern `swing` for shuffle.
 - `slide` (mono only) for acid and legato leads; `bend` (±2 st) for scoops and falls; `length` lane for staccato vs legato contrast.
 
+- A lane loops inside its part (32 steps = 2 bars at `1/16`): a stop, pickup or hit meant to happen once goes in its own part.
+
 ## 3. Line Archetypes by Role
 
 Each archetype names the lanes that make it. Mix them across sections (an off-beat bass in the verse, a syncopated one in the chorus).
