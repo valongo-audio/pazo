@@ -31,7 +31,7 @@ Decide reuse, customize or create, and pick engines, SCULPT and master per voice
 | :---: | :--- | :---: | :--- |
 | `0` | **CLUB** | `52.75 Hz` | Hybrid club machine: fast kick sweep, bright snare/clap, sharp metallic hats & cymbals. |
 | `1` | **WARM** | `47.70 Hz` | Warm analog sub: deep bridged-T kick, snappy electro snare, even 4-burst clap, square-bank hats/cowbell. |
-| `2` | **PCM** | `57.40 Hz` | Crisp 8-bit dry PCM: 80s synthwave/pop/electro crack (`tune` shifts clock, `decay` shapes VCA). |
+| `2` | **PCM** | `64.30 Hz` | Crisp 8-bit dry PCM: 80s synthwave/pop/electro crack (`tune` shifts clock, `decay` shapes VCA). |
 | `3` | **SNAP** | `55.00 Hz` | The WARM circuits with their own values: higher, shorter and tighter; lean kick, crisp hats & cymbals. |
 | `4` | **REZA** | `50.00 Hz` | Free synth: body waveform (`syn_wave`), pitch mod (`syn_mod`), filtered/gated noise (`syn_noise_*`). |
 

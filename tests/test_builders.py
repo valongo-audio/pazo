@@ -511,7 +511,7 @@ class RezaFormatTest(unittest.TestCase):
         self.assertEqual((REZA_STATE_VERSION, REZA_VOICE_VERSION), (1, 1))
         self.assertEqual(REZA_ENGINES, {0: "CLUB", 1: "WARM", 2: "PCM", 3: "SNAP", 4: "REZA"})
         # Kick A fundamentals of library/engines/{club,warm,pcm,snap,reza}.xml
-        self.assertEqual(KICK_A_BASE_FREQ_HZ, {0: 52.75, 1: 47.7, 2: 57.4, 3: 55.0, 4: 50.0})
+        self.assertEqual(KICK_A_BASE_FREQ_HZ, {0: 52.75, 1: 47.7, 2: 64.3, 3: 55.0, 4: 50.0})
 
     def test_kit_with_pcm_and_snap_voices_round_trips_at_version_1(self) -> None:
         xml = _reza_kit_xml({0: 2, 1: 3, 2: 3, 3: 2})
@@ -542,7 +542,7 @@ class RezaFormatTest(unittest.TestCase):
             self.assertTrue(any("version" in e for e in validate_reza_voice_xml(voice % old)), old)
 
     def test_kit_key_follows_the_swapped_engine_numbers(self) -> None:
-        # PCM (2) kick A is 57.4 Hz (A#1 area), SNAP (3) is 55.0 Hz (exactly A1): A needs no shift on SNAP.
+        # PCM (2) kick A is 64.3 Hz (C2 area), SNAP (3) is 55.0 Hz (exactly A1): A needs no shift on SNAP.
         self.assertEqual(compute_macro_tune_for_key(3, 0.0, 9), 0.0)
         self.assertNotEqual(compute_macro_tune_for_key(2, 0.0, 9), 0.0)
 

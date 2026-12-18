@@ -19,7 +19,7 @@ REZA_MAX_CHOKE_GROUP = 4
 KICK_A_BASE_FREQ_HZ: dict[int, float] = {
     0: 52.75,
     1: 47.7,
-    2: 57.4,
+    2: 64.3,
     3: 55.0,
     4: 50.0,
 }
