@@ -45,18 +45,15 @@ ALL_CLIENTS: tuple[str, ...] = (
     "lm-studio",
 )
 
-# `full` is every published product (Trado, Casal, Vital, Surge XT); `suite` adds Reza, which is not
-# released yet; `trado` is Trado alone.
-VALID_PROFILES: tuple[str, ...] = ("full", "trado", "suite")
+# `full` is every product (whatever is installed); `trado` is Trado alone.
+VALID_PROFILES: tuple[str, ...] = ("full", "trado")
 DEFAULT_SETUP_PROFILE = "full"
 # The Trado-only profile links only skills/trado (which bundles PROFILE.md,
 # LIVE-EDITING.md, SONG-SCHEMA.md, STYLE-AUTHORING.md, and GROOVE-PALETTE.md).
-# skills/pazo targets the multi-track suite (Casal/Vital/Surge XT, plus Reza in `suite`).
+# skills/pazo targets the multi-track suite (Casal/Vital/Surge XT, plus Reza).
 TRADO_PROFILE_SKILLS: tuple[str, ...] = ("trado",)
-# Skills left out of the `full` profile: Reza is not released yet (only `suite` links it).
-UNRELEASED_SKILLS: tuple[str, ...] = ("reza",)
 # Profiles that prepare Vital and Surge XT (banks, presets and skin).
-SYNTH_PROFILES: tuple[str, ...] = ("full", "suite")
+SYNTH_PROFILES: tuple[str, ...] = ("full",)
 
 
 def bundled_surge_skin_dir() -> Path:
@@ -717,8 +714,6 @@ def run_setup(
         if not skill_dirs:
             print(f"error: required Trado skill not found under {skills_src}", file=sys.stderr)
             return 1
-    elif profile == "full":
-        skill_dirs = [p for p in all_skill_dirs if p.name not in UNRELEASED_SKILLS]
     else:
         skill_dirs = all_skill_dirs
 

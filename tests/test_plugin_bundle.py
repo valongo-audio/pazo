@@ -76,11 +76,11 @@ class PluginBundleTest(unittest.TestCase):
             self.assertIn("Antigravity MCP", proc.stdout)
             self.assertIn("Claude Code", proc.stdout)
             self.assertIn("VS Code / Copilot", proc.stdout)
-            # Default `full` profile: Vital/Surge XT preparation and no Reza skill (not released yet).
+            # Default `full` profile: Vital/Surge XT preparation with every skill.
             self.assertNotIn("profile=", proc.stdout)
             self.assertIn("Vital Pazo Bank", proc.stdout)
             self.assertIn("Surge Pazo Skin", proc.stdout)
-            self.assertNotIn("skills/reza", proc.stdout)
+            self.assertIn("skills/reza", proc.stdout)
             self.assertFalse((Path(tmp) / ".gemini/config/mcp_config.json").exists())
 
     def test_setup_install_and_uninstall_preserve_existing_mcp_configs(self) -> None:

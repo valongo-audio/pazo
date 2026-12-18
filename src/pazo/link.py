@@ -639,7 +639,7 @@ def validate_live_payload(kind: str, payload: Any) -> list[str]:
         errors = validate_trado_song(payload) or validate_trado_live(payload)
     elif norm == "reza":
         if not isinstance(payload, str):
-            return ["Reza live payload must be an XML string (<REZA version=\"16\">...</REZA>)."]
+            return ["Reza live payload must be an XML string (<REZA version=\"1\">...</REZA>)."]
         return validate_reza_xml(payload)
     else:
         return [f"Unsupported live plugin kind {kind!r}; expected one of {sorted(SUPPORTED_LIVE_KINDS)}."]

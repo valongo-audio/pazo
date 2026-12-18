@@ -54,7 +54,7 @@ Canonical roles: `drums`, `bass`, `chords`, `arpeggio`, `melody`, `pad`, `other`
 
 | `chain` | Required plugin blocks | Topology |
 |---|---|---|
-| `trado` | `trado` | `Trado (VST3 audioFX)` alone: it emits MIDI for the drum instrument the musician loads on the track |
+| `trado` | `trado` (+ optional `reza`) | `Trado (VST3 audioFX)` in front of the track's drum instrument: Reza (`reza` block), another plug-in (`instrument`) or the one the musician loads |
 | `casal` | `casal` | `Casal (VST3 audioFX)` alone: it emits MIDI for whatever instrument the musician loads on the track |
 | `casal_vital` | `casal`, `vital` | `Casal (VST3 audioFX) -> Vital (CLAP instrument)` |
 | `casal_surge` | `casal`, `surge` | `Casal (VST3 audioFX) -> Surge XT (CLAP instrument)` |

@@ -28,7 +28,7 @@ VITAL_MORPHS = (
     "none", "vocode", "formant scale", "harmonic stretch", "inharmonic stretch", "smear",
     "random amplitudes", "low pass", "high pass", "phase disperse", "shepard tone", "spectral time skew",
 )
-REZA_ENGINES = {0: "909", 1: "808", 2: "606", 3: "707", 4: "SYN"}
+REZA_ENGINES = {0: "CLUB", 1: "WARM", 2: "PCM", 3: "SNAP", 4: "REZA"}
 REZA_DRIVE_MODES = {0: "soft", 1: "crunch", 2: "hard"}
 
 # Words that say nothing about a session; never reported as "used title words".

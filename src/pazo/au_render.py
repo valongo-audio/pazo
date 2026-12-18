@@ -450,7 +450,7 @@ def prepare_reza_kit_au_state(
     tune_scope: str = "tonal",
     deterministic_render: bool = True,
 ) -> tuple[bytes, list[dict[str, Any]]]:
-    """Build Reza `<REZA version="16">` AU state bytes + per-voice metadata `[{index, midi_note, mute}]`."""
+    """Build Reza `<REZA version="1">` AU state bytes + per-voice metadata `[{index, midi_note, mute}]`."""
     xml_text = build_reza_state_xml(
         kit_path,
         RezaBuildOptions(kit_key=kit_key, tune_scope=tune_scope) if kit_key else None,
@@ -483,7 +483,7 @@ def prepare_reza_voice_au_state(
     kit_key: str | None = None,
     deterministic_render: bool = True,
 ) -> tuple[bytes, dict[str, Any]]:
-    """Wrap a `<REZA_VOICE version="5">` preset inside a neutral 16-voice `<REZA version="16">` host kit."""
+    """Wrap a `<REZA_VOICE version="1">` preset inside a neutral 16-voice `<REZA version="1">` host kit."""
     raw = Path(voice_path).expanduser().read_text(encoding="utf-8")
     vroot = ET.fromstring(raw)
     source_voice = int(vroot.attrib.get("sourceVoice", "0"))

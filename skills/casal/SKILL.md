@@ -12,7 +12,7 @@ Compose portable **`.casalsong`** files for **Casal**: up to 32 shared `parts` Ã
 Call `doctor` first, once per conversation.
 
 - Required: `Casal VST3` (missing: give `doctor`'s fix hint and stop). It drives ANY instrument; Vital and Surge XT are optional, never stop for them.
-- Recommended: `Casal Songs` (`Casal/songs`) to reuse installed songs via `list_catalog`.
+- Reuse first (`list_catalog`: `casal_songs`, `casal_styles`): embed a fitting style; `save_style` only if the user agrees.
 
 ## Brief & Questions
 
@@ -68,8 +68,8 @@ Read before authoring (also `format_guide("casal")`):
 
 ## Output Destination
 
-- Standalone default: `<valongo_app_support_dir>/Casal/songs/<slug>.casalsong` (macOS: `~/Library/Application Support/Valongo Audio/Casal/songs/`; lowercase `songs`).
-- Standalone styles: `<valongo_app_support_dir>/Casal/styles/<slug>.style` (`.style` or `.json`).
+- Standalone default: `<valongo_app_support_dir>/Casal/Songs/<slug>.casalsong` (macOS: `~/Library/Application Support/Valongo Audio/Casal/Songs/`).
+- Standalone styles: `save_style` (`.style`; Casal also loads `.json`).
 - Delegated by `pazo`: `~/Music/Pazo/<slug>/`, referenced in `session.pazo.json`.
 
 ## Validation

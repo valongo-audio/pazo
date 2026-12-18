@@ -47,7 +47,7 @@ class BuildReportTests(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def test_same_warning_on_five_tracks_is_one_line(self) -> None:
-        """S09.1: five MIDI Input warnings were paraphrased; the builder now groups them."""
+        """Repeated MIDI Input warnings across tracks are grouped into a single message."""
         names = ["Bass", "Chords", "Arp", "Lead", "Pad"]
         manifest = _session(self.root, [_casal_vital(self.root, n) for n in names])
         res = tool_build_dawproject(

@@ -218,14 +218,14 @@ def valongo_app_support_dir(
     return _xdg_data_home(home, env) / "Valongo Audio"
 
 
-def trado_drummer_dir(
+def trado_styles_dir(
     home: Path | None = None,
     *,
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
 ) -> Path:
     resolved_home = (home or Path.home()).expanduser()
-    return valongo_app_support_dir(resolved_home, platform_name=platform_name, env=env) / "Trado/Drummer"
+    return valongo_app_support_dir(resolved_home, platform_name=platform_name, env=env) / "Trado/Styles"
 
 
 def trado_songs_dir(
@@ -275,7 +275,7 @@ def casal_songs_dir(
     env: dict[str, str] | None = None,
 ) -> Path:
     resolved_home = (home or Path.home()).expanduser()
-    return valongo_app_support_dir(resolved_home, platform_name=platform_name, env=env) / "Casal/songs"
+    return valongo_app_support_dir(resolved_home, platform_name=platform_name, env=env) / "Casal/Songs"
 
 
 def casal_styles_dir(
@@ -285,7 +285,28 @@ def casal_styles_dir(
     env: dict[str, str] | None = None,
 ) -> Path:
     resolved_home = (home or Path.home()).expanduser()
-    return valongo_app_support_dir(resolved_home, platform_name=platform_name, env=env) / "Casal/styles"
+    return valongo_app_support_dir(resolved_home, platform_name=platform_name, env=env) / "Casal/Styles"
+
+
+def factory_styles_dir(
+    product: str,
+    *,
+    platform_name: str | None = None,
+    env: dict[str, str] | None = None,
+) -> Path | None:
+    """The factory styles of `product` ("trado" or "casal") as the macOS installer lays them out.
+
+    `PAZO_FACTORY_DIR` overrides the folder that holds `Trado/Styles` and `Casal/Styles`. None where no
+    installer ships them (Linux, Windows).
+    """
+    override = (env if env is not None else os.environ).get("PAZO_FACTORY_DIR")
+    if override:
+        root = Path(override).expanduser()
+    elif normalize_platform(platform_name) == "darwin":
+        root = Path("/Library/Application Support/Valongo Audio")
+    else:
+        return None
+    return root / product.title() / "Styles"
 
 
 def reza_kits_dir(
@@ -456,7 +477,7 @@ def installed_product_paths(
     kw = {"platform_name": platform_name, "env": env}
     return {
         "valongo_root": valongo_app_support_dir(resolved_home, **kw),
-        "trado_drummer": trado_drummer_dir(resolved_home, **kw),
+        "trado_styles": trado_styles_dir(resolved_home, **kw),
         "trado_songs": trado_songs_dir(resolved_home, **kw),
         "casal_songs": casal_songs_dir(resolved_home, **kw),
         "casal_styles": casal_styles_dir(resolved_home, **kw),

@@ -330,8 +330,8 @@ def build_diagnostics_bundle(
     env: dict[str, str] | None = None,
 ) -> DiagnosticsBundleResult:
     """Create a local, sanitized ZIP support bundle. Never makes network calls."""
-    if profile not in ("trado", "full", "suite"):
-        raise ValueError(f"Unsupported diagnostics profile: {profile!r} (expected 'trado', 'full' or 'suite')")
+    if profile not in ("trado", "full"):
+        raise ValueError(f"Unsupported diagnostics profile: {profile!r} (expected 'trado' or 'full')")
 
     resolved_home = (home or Path.home()).expanduser()
     extra_homes: list[str] = []
@@ -345,7 +345,7 @@ def build_diagnostics_bundle(
     if profile == "trado":
         raw_doctor = run_trado_doctor(**kw)
     else:
-        raw_doctor = run_doctor(**kw, include_reza=profile == "suite")
+        raw_doctor = run_doctor(**kw)
     doctor_data = sanitize_obj(raw_doctor, home=resolved_home, extra_homes=extra_homes)
 
     pazo_midi = _probe_helper_version(

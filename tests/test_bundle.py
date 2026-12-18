@@ -109,6 +109,18 @@ class BundleMidiStageTests(unittest.TestCase):
         self.assertEqual(args[args.index("--bpm") + 1], "128")
         self.assertEqual(args[args.index("--time-sig") + 1], "4/4")
 
+    def test_window_end_counts_half_beats_in_odd_eighth_meters(self) -> None:
+        write_fake_pazo_midi(self.helper)
+        manifest_path = _write_test_session(self.root)
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        raw["time_signature"] = "7/8"
+        manifest_path.write_text(json.dumps(raw), encoding="utf-8")
+
+        stage = build_session_bundle(manifest_path, out_dir=self.root / "bundle")
+        self.assertEqual(stage.report["window"]["bars"], 12)
+        # 12 bars x 3.5 beats at 128 BPM.
+        self.assertAlmostEqual(stage.report["window"]["end_s"], 12 * 3.5 * 60 / 128)
+
     def test_one_file_per_track_and_part_and_a_rerun_drops_the_old_ones(self) -> None:
         # Beat 16 is the first of the second section: bar 5.
         write_fake_pazo_midi(self.helper, trado_notes=[(0, 0.25, 9, 36, 100), (16, 0.25, 9, 38, 90)])

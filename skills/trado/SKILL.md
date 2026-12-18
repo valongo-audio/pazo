@@ -12,7 +12,7 @@ Compose playable drum parts for **Trado**: 1–32 parts per song, written either
 Call `doctor` first unless the environment was already checked in this conversation.
 
 - Required: `Trado VST3` (or `Trado AU` on macOS). If it is missing, tell the user with `doctor`'s fix hint and stop instead of writing unusable files.
-- Recommended: `Trado Drummer Styles` (`Trado/Drummer`) and `Trado Songs` (`Trado/Songs`) to reuse installed assets via `list_catalog`.
+- Reuse first (`list_catalog`: `trado_songs`, `trado_styles`): embed a fitting style; `save_style` only if the user agrees.
 
 ## Brief & Questions
 
@@ -53,7 +53,7 @@ Read before authoring (also `format_guide("trado")`):
 
 - Standalone default:
   - Songs: `<valongo_app_support_dir>/Trado/Songs/<slug>.tradosong` (macOS: `~/Library/Application Support/Valongo Audio/Trado/Songs/`).
-  - Styles: `<valongo_app_support_dir>/Trado/Drummer/<slug>.style` (Trado and Casal load `.style` and `.json`).
+  - Styles: `save_style` (`.style`; Trado and Casal also load `.json`).
 - Delegated by `pazo`: `~/Music/Pazo/<slug>/`, referenced in `session.pazo.json`.
 
 ## Validation

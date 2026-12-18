@@ -468,7 +468,7 @@ def test_full_6track_bootstrap_atomic_push_presets_and_checklist(
         assert [p["name"] for p in payload["parts"]] == ["Intro", "Chorus"]
         assert [p["bars"] for p in payload["parts"]] == [4, 8]
 
-    # Reza received Kit-Key-tuned <REZA version="16"> XML (F# = pitch class 6)
+    # Reza received Kit-Key-tuned <REZA version="1"> XML (F# = pitch class 6)
     reza_xml = state["instances"]["reza-1"]["payload"]
     reza_root = ET.fromstring(reza_xml)
     master_el = reza_root.find("MASTER")

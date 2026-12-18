@@ -9,13 +9,11 @@ Pure-Python tool functions can be called directly in tests or wrapped by the off
 
 from __future__ import annotations
 
-import functools
 import inspect
 import json
 import os
 import subprocess
 import sys
-import typing
 import argparse
 import xml.etree.ElementTree as ET
 import xml.etree.ElementTree as ET
@@ -51,14 +49,13 @@ from .morningdaw import build_morningdaw_project as _compile_morningdaw_project
 from .reaper import build_reaper_project as _compile_reaper_project
 from .session_history import summarize_sessions as _summarize_sessions
 from .setup_env import resolve_repo_root
+from .style_library import installed_styles, save_style as _save_style
 from .paths import (
     casal_songs_dir,
-    casal_styles_dir,
     reza_kits_dir,
     reza_voices_dir,
     surge_user_presets_root,
     surge_user_wavetables_dir,
-    trado_drummer_dir,
     trado_songs_dir,
     vital_user_presets_root,
 )
@@ -199,9 +196,9 @@ def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
     return ws_root, candidate
 
 
-def tool_doctor(*, include_reza: bool = True) -> dict[str, Any]:
+def tool_doctor() -> dict[str, Any]:
     """Inspect installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
-    return _run_doctor(include_reza=include_reza)
+    return _run_doctor()
 
 
 def _safe_json_meta(path: Path) -> dict[str, Any]:
@@ -227,6 +224,20 @@ def _infer_origin(path: Path, root: Path, *, factory_folders: tuple[str, ...] = 
     return default
 
 
+# Carried by every style listing, so the rule travels with the styles and not in each skill.
+_STYLES_USE = (
+    "Reuse a style that fits before writing one: get it with id=<id> and embed its content in the song "
+    "(Trado: top-level styles; Casal: track.styles). Unchanged, it keeps its id; with any change give it an id "
+    "this catalog does not list. Keep a new one for good with save_style only when the user asks or accepts "
+    "your one-line offer. Never edit or overwrite an installed style file."
+)
+
+
+def tool_save_style(product: str, genre: str, style: dict[str, Any]) -> dict[str, Any]:
+    """Add a Trado or Casal style to the user's own styles."""
+    return _save_style(product, genre, style)
+
+
 def tool_list_catalog(
     category: str = "all",
     query: str = "",
@@ -234,6 +245,7 @@ def tool_list_catalog(
     summary: bool | None = None,
     *,
     trado: bool = False,
+    id: str = "",
 ) -> dict[str, Any]:
     """Discover installed factory and user assets across Trado, Casal, Reza, Vital, and Surge XT.
 
@@ -241,12 +253,15 @@ def tool_list_catalog(
     third-party Vital/Surge XT factory libraries). Each entry reports `origin` (`factory`,
     `user`, `pazo` for files in a product's `Pazo/` folder, i.e. copies synced by an earlier
     session, or `unknown`), and empty categories include an explicit notice in `empty_categories`.
+    Styles also report `genre`, and a user style with a factory id `overrides_factory`. `id` (styles
+    only, with one style category) returns that style with its `content`.
     Casal songs that `validate_asset` rejects (e.g. `version` not 1) are not listed: they appear
     in `skipped_invalid` (path and first error) and do not count in `counts`.
     """
     home = Path.home()
     cat = (category or "all").strip().lower()
     q = (query or "").strip().lower()
+    wanted_id = (id or "").strip()
     use_summary = (cat == "all" and not q) if summary is None else bool(summary)
     cap = max(1, min(int(limit), 500))
     effective_cap = min(cap, 5) if use_summary else cap
@@ -268,6 +283,8 @@ def tool_list_catalog(
         valid_categories = ("all", "trado_songs", "trado_styles")
     if cat not in valid_categories:
         return {"ok": False, "error": f"Unknown category {category!r}; choose from {valid_categories}"}
+    if wanted_id and cat not in ("trado_styles", "casal_styles"):
+        return {"ok": False, "error": "id needs category 'trado_styles' or 'casal_styles'."}
 
     selected = valid_categories[1:] if cat == "all" else (cat,)
 
@@ -289,7 +306,7 @@ def tool_list_catalog(
     empty_categories: dict[str, str] = {}
     skipped_invalid: dict[str, list[dict[str, str]]] = {}
 
-    def record_category(key: str, entries: list[dict[str, Any]], total_installed: int, scanned_path: Path) -> None:
+    def record_category(key: str, entries: list[dict[str, Any]], total_installed: int, scanned_path: Path | str) -> None:
         installed_counts[key] = total_installed
         total_counts[key] = len(entries)
         result["items"][key] = entries[:effective_cap]
@@ -298,10 +315,44 @@ def tool_list_catalog(
                 f"No installed {key} found in {scanned_path}. "
                 "Compose this part from scratch (or install the product's library)."
             )
-        elif len(entries) == 0 and q:
+        elif len(entries) == 0 and (q or wanted_id):
+            asked = f"id {wanted_id!r}" if wanted_id else f"query {q!r}"
             empty_categories[key] = (
-                f"No {key} matched query {q!r} ({total_installed} installed in {scanned_path})."
+                f"No {key} matched {asked} ({total_installed} installed in {scanned_path})."
             )
+
+    def record_styles(key: str, product: str) -> None:
+        styles, folders = installed_styles(product, home)
+        if trado:
+            styles = [s for s in styles if s.data.get("type") == "style" and "format" not in s.data]
+        factory_ids = {s.id for s in styles if s.origin == "factory"}
+        entries: list[dict[str, Any]] = []
+        for style in styles:
+            if wanted_id and style.id != wanted_id:
+                continue
+            item = {
+                "id": style.id,
+                "name": style.data.get("name", style.path.stem),
+                "genre": style.genre,
+                "tags": style.data.get("tags", []),
+                "origin": style.origin,
+                "path": str(style.path),
+            }
+            if product == "casal":
+                item["kind"] = style.data.get("kind")
+                item["energy"] = style.data.get("energy")
+            if style.origin != "factory" and style.id in factory_ids:
+                item["overrides_factory"] = True
+            if not use_summary:
+                item["description"] = style.data.get("description", "")
+            if not matches(item):
+                continue
+            if wanted_id:
+                item["content"] = style.data
+            entries.append(item)
+        record_category(key, entries, len(styles), " and ".join(str(f) for f in folders))
+        if entries:
+            result["styles_use"] = _STYLES_USE
 
     if "trado_songs" in selected:
         entries: list[dict[str, Any]] = []
@@ -339,28 +390,7 @@ def tool_list_catalog(
         record_category("trado_songs", entries, installed_n, songs_dir)
 
     if "trado_styles" in selected:
-        entries = []
-        styles_dir = trado_drummer_dir(home)
-        installed_n = 0
-        if styles_dir.is_dir():
-            for p in sorted(styles_dir.rglob("*")):
-                if not p.is_file() or p.suffix.lower() not in (".json", ".style"):
-                    continue
-                meta = _safe_json_meta(p)
-                if trado and (meta.get("type") != "style" or "format" in meta):
-                    continue
-                installed_n += 1
-                origin = _infer_origin(p, styles_dir, default="unknown")
-                item = {
-                    "id": meta.get("id", p.stem),
-                    "name": meta.get("name", p.stem),
-                    "tags": meta.get("tags", []),
-                    "origin": origin,
-                    "path": str(p),
-                }
-                if matches(item):
-                    entries.append(item)
-        record_category("trado_styles", entries, installed_n, styles_dir)
+        record_styles("trado_styles", "trado")
 
     if "casal_songs" in selected:
         entries = []
@@ -401,28 +431,7 @@ def tool_list_catalog(
         record_category("casal_songs", entries, installed_n, csongs_dir)
 
     if "casal_styles" in selected:
-        entries = []
-        cstyles_dir = casal_styles_dir(home)
-        installed_n = 0
-        if cstyles_dir.is_dir():
-            for p in sorted(cstyles_dir.rglob("*")):
-                if not p.is_file() or p.suffix.lower() not in (".json", ".style"):
-                    continue
-                installed_n += 1
-                meta = _safe_json_meta(p)
-                origin = _infer_origin(p, cstyles_dir, default="unknown")
-                item = {
-                    "id": meta.get("id", p.stem),
-                    "name": meta.get("name", p.stem),
-                    "kind": meta.get("kind"),
-                    "energy": meta.get("energy"),
-                    "tags": meta.get("tags", []),
-                    "origin": origin,
-                    "path": str(p),
-                }
-                if matches(item):
-                    entries.append(item)
-        record_category("casal_styles", entries, installed_n, cstyles_dir)
+        record_styles("casal_styles", "casal")
 
     if "reza_kits" in selected:
         entries = []
@@ -1421,7 +1430,8 @@ _TRADO_INSTRUCTIONS = (
 )
 _SUITE_INSTRUCTIONS = (
     "Pazo orchestrates Trado, Reza, Casal, Vital and Surge XT: authoring, validation, DAW projects and live "
-    "editing of open sessions over Link. " + _UI_RULE
+    "editing of open sessions over Link. Use what is installed (see doctor): if a request needs a plug-in or "
+    "helper that is missing, say so and continue with the rest. " + _UI_RULE
 )
 
 
@@ -1439,9 +1449,15 @@ def _register_trado_profile(mcp: Any, text_result: dict[str, Any]) -> None:
         query: str = "",
         limit: int = 15,
         summary: bool | None = None,
+        id: str = "",
     ) -> dict[str, Any]:
-        """Discover installed Trado songs and Drummer styles. Use 'all' for both."""
-        return tool_list_catalog(category, query, limit, summary, trado=True)
+        """Discover installed Trado songs and factory and user Drummer styles. Use 'all' for both. With category 'trado_styles', `id` returns that style's content."""
+        return tool_list_catalog(category, query, limit, summary, trado=True, id=id)
+
+    @mcp.tool()
+    def save_style(genre: str, style: dict[str, Any]) -> dict[str, Any]:
+        """Keep a Drummer style for good in the user's own styles (Trado/Styles/<genre>/<id>.style). Only when the user asks or accepts your offer. Never overwrites; the id must be new."""
+        return tool_save_style("trado", genre, style)
 
     @mcp.tool()
     def format_guide(kind: Literal["list", "trado", "live"]) -> dict[str, Any]:
@@ -1527,146 +1543,8 @@ def _register_trado_profile(mcp: Any, text_result: dict[str, Any]) -> None:
         return _compact_json(live.revert_edit(edit_id))
 
 
-# `full`: every published product, without Reza (not released yet). `suite`: also Reza.
-PROFILES: tuple[str, ...] = ("full", "trado", "suite")
-
-_RELEASED_INSTRUCTIONS = (
-    "Pazo orchestrates Trado, Casal, Vital and Surge XT: authoring, validation, DAW projects and live "
-    "editing of open sessions over Link. Drums go through Trado to the musician's own drum instrument "
-    "(note maps). Reza is not part of this release: never offer, author or load it. " + _UI_RULE
-)
-
-# Exact phrases in the suite's tool descriptions, rewritten for the published `full` profile.
-_WITHOUT_REZA_PHRASES: tuple[tuple[str, str], ...] = (
-    ("(Trado, Casal, Reza, Vital, Surge XT)", "(Trado, Casal, Vital, Surge XT)"),
-    (", Reza kits/voices,", ","),
-    ("(trado, casal, reza, vital, surge, mix)", "(trado, casal, vital, surge, mix)"),
-    ("(.pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, etc.)",
-     "(.pazo.json, .song, .tradosong, .style, .casalsong, .vital, .fxp, etc.)"),
-    (".pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, .dawproject,",
-     ".pazo.json, .song, .tradosong, .style, .casalsong, .vital, .fxp, .dawproject,"),
-    ("`.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files", "`.vital` or `.fxp` files"),
-    ("Casal, Trado and Reza instances", "Casal and Trado instances"),
-    ("Casal/Trado/Reza", "Casal/Trado"),
-    ("Trado/Reza/Casal", "Trado/Casal"),
-    ("every Casal lane or Trado row uncut; for Reza `part` is \"master\" or a voice index 0..15.",
-     "every Casal lane or Trado row uncut."),
-)
-_REZA_CATALOG_PREFIX = "reza"
-_REZA_SUFFIXES = (".rezakit", ".rezavoice")
-
-
-def _without_reza_text(text: str | None) -> str | None:
-    if text is None:
-        return None
-    for old, new in _WITHOUT_REZA_PHRASES:
-        text = text.replace(old, new)
-    return text
-
-
-def _without_reza_annotation(annotation: Any) -> Any:
-    """A Literal annotation without its Reza members (enum schemas the client sees)."""
-    if typing.get_origin(annotation) is Literal:
-        kept = tuple(a for a in typing.get_args(annotation) if not str(a).startswith(_REZA_CATALOG_PREFIX))
-        return Literal[kept] if kept else annotation
-    return annotation
-
-
-def _manifest_uses_reza(manifest: Any) -> bool:
-    if not isinstance(manifest, dict):
-        return False
-    tracks = manifest.get("tracks")
-    if not isinstance(tracks, list):
-        return False
-    for track in tracks:
-        if isinstance(track, dict) and (track.get("reza") is not None or "reza" in str(track.get("chain", ""))):
-            return True
-    return False
-
-
-def _manifest_file_uses_reza(value: str) -> bool:
-    path = Path(value).expanduser()
-    if not path.is_absolute() and not path.is_file():
-        path = _workspace_root() / value
-    try:
-        return _manifest_uses_reza(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return False  # the tool itself reports an unreadable manifest
-
-
-def _mentions_reza_file(value: Any) -> bool:
-    if isinstance(value, str):
-        return value.lower().endswith(_REZA_SUFFIXES)
-    if isinstance(value, dict):
-        return any(_mentions_reza_file(v) for v in value.values())
-    if isinstance(value, (list, tuple)):
-        return any(_mentions_reza_file(v) for v in value)
-    return False
-
-
-def _reza_request(arguments: dict[str, Any]) -> bool:
-    """Whether a tool call asks for Reza: its files, guide, catalog or a manifest with a Reza track."""
-    for name, value in arguments.items():
-        if name in ("kind", "category") and isinstance(value, str) and value.lower().startswith(_REZA_CATALOG_PREFIX):
-            return True
-        if name == "manifest" and _manifest_uses_reza(value):
-            return True
-        if name in ("manifest_path", "path", "relative_path") and isinstance(value, str):
-            if value.lower().endswith(".pazo.json") and _manifest_file_uses_reza(value):
-                return True
-        if name == "paths" and isinstance(value, list):
-            if any(isinstance(v, str) and v.lower().endswith(".pazo.json") and _manifest_file_uses_reza(v) for v in value):
-                return True
-        if _mentions_reza_file(value):
-            return True
-    return False
-
-
-def _drop_reza_keys(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {k: _drop_reza_keys(v) for k, v in value.items() if not str(k).startswith(_REZA_CATALOG_PREFIX)}
-    if isinstance(value, list):
-        return [_drop_reza_keys(v) for v in value]
-    return value
-
-
-_REZA_UNAVAILABLE = (
-    "Reza is not part of this Pazo release. Drive the musician's own drum instrument with Trado (note maps)."
-)
-
-
-class _WithoutRezaTools:
-    """Registers the suite's tools without Reza: descriptions and enums drop it, calls asking for it fail."""
-
-    def __init__(self, mcp: Any) -> None:
-        self._mcp = mcp
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._mcp, name)
-
-    def tool(self, *args: Any, **kwargs: Any) -> Any:
-        register = self._mcp.tool(*args, **kwargs)
-
-        def decorate(function: Any) -> Any:
-            signature = inspect.signature(function, eval_str=True)
-
-            @functools.wraps(function)
-            def guarded(*call_args: Any, **call_kwargs: Any) -> Any:
-                bound = signature.bind(*call_args, **call_kwargs)
-                if _reza_request(bound.arguments):
-                    error = {"ok": False, "error": _REZA_UNAVAILABLE}
-                    return _compact_json(error) if signature.return_annotation is str else error
-                return _drop_reza_keys(function(*call_args, **call_kwargs))
-
-            guarded.__doc__ = _without_reza_text(function.__doc__)
-            guarded.__signature__ = signature.replace(  # type: ignore[attr-defined]
-                parameters=[
-                    p.replace(annotation=_without_reza_annotation(p.annotation)) for p in signature.parameters.values()
-                ]
-            )
-            return register(guarded)
-
-        return decorate
+# `full` (default): every product, using whatever is installed. `trado`: Trado alone.
+PROFILES: tuple[str, ...] = ("full", "trado")
 
 
 def create_mcp_server(profile: str = "full") -> Any:
@@ -1689,23 +1567,19 @@ def create_mcp_server(profile: str = "full") -> Any:
                 "Install it with: pip install 'pazo[mcp]' or run via: uv run --with mcp pazo-mcp"
             ) from exc
 
-    instructions = {
-        "trado": _TRADO_INSTRUCTIONS,
-        "full": _RELEASED_INSTRUCTIONS,
-    }.get(profile, _SUITE_INSTRUCTIONS)
+    instructions = _TRADO_INSTRUCTIONS if profile == "trado" else _SUITE_INSTRUCTIONS
     server = server_cls("pazo", instructions=instructions)
     text_result = _text_result_options(server)
     if profile == "trado":
         _register_trado_maps(server, trado=True)
         _register_trado_profile(server, text_result)
         return server
-    include_reza = profile == "suite"
-    mcp = server if include_reza else _WithoutRezaTools(server)
+    mcp = server
 
     @mcp.tool()
     def doctor() -> dict[str, Any]:
         """Inspect installed products (Trado, Casal, Reza, Vital, Surge XT), AI schema compatibility, audio validation status, and live bridge."""
-        return tool_doctor(include_reza=include_reza)
+        return tool_doctor()
 
     @mcp.tool()
     def list_catalog(
@@ -1713,9 +1587,15 @@ def create_mcp_server(profile: str = "full") -> Any:
         query: str = "",
         limit: int = 15,
         summary: bool | None = None,
+        id: str = "",
     ) -> dict[str, Any]:
-        """Discover installed Trado songs/styles, Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, and Surge XT user patches & wavetables (compact summary by default). category="pazo_sessions" lists earlier Pazo sessions (title, synth and architecture per track, kit engines, grooves, progressions) plus a `history` digest of what to avoid repeating."""
-        return tool_list_catalog(category=category, query=query, limit=limit, summary=summary)
+        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, and Surge XT user patches & wavetables (compact summary by default). category="pazo_sessions" lists earlier Pazo sessions (title, synth and architecture per track, kit engines, grooves, progressions) plus a `history` digest of what to avoid repeating."""
+        return tool_list_catalog(category=category, query=query, limit=limit, summary=summary, id=id)
+
+    @mcp.tool()
+    def save_style(product: Literal["trado", "casal"], genre: str, style: dict[str, Any]) -> dict[str, Any]:
+        """Keep a Trado Drummer style or a Casal style for good in the user's own styles (<product>/Styles/<genre>/<id>.style). Only when the user asks or accepts your offer. Never overwrites, and the id must be new (not a factory or user one)."""
+        return tool_save_style(product, genre, style)
 
     @mcp.tool()
     def format_guide(kind: FormatGuideKind) -> dict[str, Any]:
@@ -1973,7 +1853,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         sync_vstpresets: bool = False,
         manifest: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Compile a session.pazo.json (by path or inline dict) into a validated REAPER .rpp project with same-track VST3 FX chains (Trado alone, Casal->Vital/Surge XT), cue markers and one MIDI item per `midi_clips` clip. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
+        """Compile a session.pazo.json (by path or inline dict) into a validated REAPER .rpp project with same-track VST3 FX chains (Trado in front of the drum instrument, Casal->Vital/Surge XT), cue markers and one MIDI item per `midi_clips` clip. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
         return tool_build_reaper_project(
             manifest_path=manifest_path,
             output_path=output_path,
@@ -2000,7 +1880,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         manifest: dict[str, Any] | None = None,
         layout: str = "linear",
     ) -> dict[str, Any]:
-        """Compile a session.pazo.json (by path or inline dict) into a validated MorningDAW .mdproject (v4 JSON) with same-track VST3 RDV3 chains (Trado alone, Casal->Vital/Surge XT) and section markers. layout="scenes" (only when the user asks for scenes) adds one scene per section with the Trado/Casal MIDI and bypasses them; it needs pazo-midi. Linear writes `midi_clips` on the timeline. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
+        """Compile a session.pazo.json (by path or inline dict) into a validated MorningDAW .mdproject (v4 JSON) with same-track VST3 RDV3 chains (Trado in front of the drum instrument, Casal->Vital/Surge XT) and section markers. layout="scenes" (only when the user asks for scenes) adds one scene per section with the Trado/Casal MIDI and bypasses them; it needs pazo-midi. Linear writes `midi_clips` on the timeline. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
         return tool_build_morningdaw_project(
             manifest_path=manifest_path,
             output_path=output_path,
@@ -2065,9 +1945,7 @@ def create_mcp_server(profile: str = "full") -> Any:
             "If this client has no local filesystem/shell tools (e.g. Claude Desktop chat), "
             "use write_workspace_file / read_workspace_file to save and edit assets under ~/Music/Pazo/<slug>/, "
             "call format_guide('<kind>') for schemas ("
-            + ("'manifest', 'template', 'trado', 'casal', 'reza', 'vital', 'surge', 'mix'" if include_reza
-               else "'manifest', 'template', 'trado', 'casal', 'vital', 'surge', 'mix'; Reza is not part of this profile")
-            + "), "
+            "'manifest', 'template', 'trado', 'casal', 'reza', 'vital', 'surge', 'mix'), "
             "validate assets with validate_asset and validate_audio, and deliver via Path 1 (Bitwig .dawproject via build_dawproject) "
             "or Path 2 (6-track Universal Live Template via init_live_session). "
             "To edit an already-open DAW session in vivo over Link, use read_live_session (compact views), read_live_part only when needed, apply_live_edit with ops on the views' paths, and revert_live_edit (follow format_guide('live')).\n"

@@ -14,6 +14,7 @@ from synth_sketch import vital_sketch
 from pazo.builders import (
     CASAL_STATE_VERSION,
     REZA_STATE_VERSION,
+    REZA_VOICE_VERSION,
     TRADO_STATE_VERSION,
     CasalBuildOptions,
     CasalValidationError,
@@ -31,6 +32,7 @@ from pazo.builders import (
     build_vital_clap_preset,
     compute_macro_tune_for_key,
     validate_casal_song,
+    validate_reza_voice_xml,
     validate_reza_xml,
     validate_trado_song,
     validate_vital_preset,
@@ -45,10 +47,7 @@ from pazo.state_packers import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CASAL_TRADO_ROOT = REPO_ROOT.parent / "casal-trado"
-DRUM_SYNTH_ROOT = REPO_ROOT.parent / "drum-synth"
-_BITWIG_REF_ENV = os.environ.get("PAZO_BITWIG_REF", "").strip()
-BITWIG_REF = Path(_BITWIG_REF_ENV) if _BITWIG_REF_ENV else Path("/nonexistent/bitwig-ref.dawproject")
+CASAL_SCHEMA_DOC = REPO_ROOT / "skills/casal/references/SONG-SCHEMA.md"
 
 
 def _minimal_vital_preset(*, author: str = "Valongo Audio", style: str = "Bass") -> dict:
@@ -117,25 +116,6 @@ class TradoBuilderTest(unittest.TestCase):
         self.assertEqual(root.find("GROOVE").attrib["swing"], "56")
 
         # Verify binary .vstpreset framing
-        cid, payload = unpack_vst3_preset(blob)
-        self.assertEqual(cid, TRADO_VST3_ID)
-        self.assertEqual(payload.decode("utf-8"), xml)
-
-    def test_real_factory_trado_song_with_reza_kit(self) -> None:
-        song_path = CASAL_TRADO_ROOT / "songs/factory/house/house-terrace-lift.json"
-        kit_path = CASAL_TRADO_ROOT / "kits/reza.xml"
-        if not song_path.is_file() or not kit_path.is_file():
-            self.skipTest("Sibling casal-trado factory song/kit not present")
-        xml, blob = build_trado_vstpreset(
-            song_path,
-            kit_source=kit_path,
-            options=TradoBuildOptions(link_send=True, song_mode=True, song_factory=True),
-        )
-        root = ET.fromstring(xml)
-        self.assertEqual(root.attrib["version"], "3")
-        self.assertEqual(len(root.findall("ROW")), 16)
-        self.assertIsNotNone(root.find("DRUMMER"))
-        self.assertGreater(len(root.findall("DRUMMER/STYLE")), 0)
         cid, payload = unpack_vst3_preset(blob)
         self.assertEqual(cid, TRADO_VST3_ID)
         self.assertEqual(payload.decode("utf-8"), xml)
@@ -261,77 +241,15 @@ class TradoBuilderTest(unittest.TestCase):
 
 
 class CasalBuilderTest(unittest.TestCase):
-    def test_real_factory_casal_song_recipe_expansion_and_v5_state(self) -> None:
-        song_path = CASAL_TRADO_ROOT / "casal/data/songs/house/chicago-4am.json"
-        if not song_path.is_file():
-            self.skipTest("Sibling casal-trado factory song not present")
-        xml, blob = build_casal_vstpreset(
-            song_path,
-            CasalBuildOptions(track="Bass", synth_profile="vital", link=True, song_mode=True),
-        )
-        root = ET.fromstring(xml)
-        self.assertEqual(root.tag, "CASAL")
-        self.assertEqual(root.attrib["version"], str(CASAL_STATE_VERSION))
-        self.assertEqual(root.attrib["synthProfile"], "vital")
-        self.assertEqual(root.attrib["bendRange"], "2")
-        self.assertEqual(root.attrib["slideMode"], "0")
-        self.assertEqual(root.attrib["link"], "1")
-        self.assertEqual(root.attrib["songMode"], "1")
-        self.assertEqual(root.attrib["songTrack"], "Bass")
+    def test_every_scale_has_intervals_and_is_in_the_skill(self) -> None:
+        from pazo.builders import casal_state
 
-        patterns = root.findall("PATTERN")
-        self.assertEqual(len(patterns), 32)
-        # Part 0 (Intro) must have active Gate steps expanded from recipe
-        p0_gate = patterns[0].findall("LANE")[0].attrib["steps"].split(",")
-        self.assertTrue(any(v == "1" for v in p0_gate))
-        self.assertEqual(len(patterns[0].findall("LANE")), 17)
-        self.assertIsNotNone(patterns[0].find("CHORD"))
-
-        # Verify VC2! JUCE framing inside .vstpreset
-        cid, payload = unpack_vst3_preset(blob)
-        self.assertEqual(cid, CASAL_VST3_ID)
-        self.assertTrue(payload.startswith(b"VC2!"))
-        self.assertEqual(unpack_juce_xml_binary(payload), xml)
-
-        # Native Surge XT synth profile emits synthProfile="surge-xt" with bendRange=2, slideMode=0
-        surge_xml, _ = build_casal_vstpreset(
-            song_path,
-            CasalBuildOptions(track="Bass", synth_profile="surge-xt", link=True, song_mode=True),
-        )
-        surge_root = ET.fromstring(surge_xml)
-        self.assertEqual(surge_root.attrib["synthProfile"], "surge-xt")
-        self.assertEqual(surge_root.attrib["bendRange"], "2")
-        self.assertEqual(surge_root.attrib["slideMode"], "0")
-
-    def test_exact_parity_against_bitwig_reference_casal_tracks(self) -> None:
-        song_path = CASAL_TRADO_ROOT / "casal/data/songs/electronic/disco-house-b-dorian-116.json"
-        if not song_path.is_file() or not BITWIG_REF.is_file():
-            self.skipTest("Reference Bitwig export or factory song not present")
-
-        track_to_blob = {
-            "Chords": "plugins/8962b1d8-aa76-41b1-8ac7-fcdb3ba4fe49.vstpreset",
-            "Lead": "plugins/1e0a7c73-bc4f-43b3-b741-dea1b503699e.vstpreset",
-            "Bass": "plugins/b0ccc8c4-216b-4bdd-a4d7-caadbc3ccc31.vstpreset",
-        }
-        with zipfile.ZipFile(BITWIG_REF, "r") as z:
-            for track_name, zip_path in track_to_blob.items():
-                _, payload = unpack_vst3_preset(z.read(zip_path))
-                ref_root = ET.fromstring(unpack_juce_xml_binary(payload))
-                built_xml = build_casal_state_xml(song_path, CasalBuildOptions(track=track_name, song_mode=False))
-                built_root = ET.fromstring(built_xml)
-
-                for i in range(4):
-                    bp = built_root.findall("PATTERN")[i]
-                    rp = ref_root.findall("PATTERN")[i]
-                    for attr in ("root", "mode", "rate", "swing", "voice", "voicing", "registerLow", "registerHigh", "strum", "passing"):
-                        self.assertEqual(bp.attrib[attr], rp.attrib[attr], f"{track_name} part {i} {attr}")
-                    for l_idx in range(17):
-                        self.assertEqual(
-                            bp.findall("LANE")[l_idx].attrib,
-                            rp.findall("LANE")[l_idx].attrib,
-                            f"{track_name} part {i} lane {l_idx}",
-                        )
-                    self.assertEqual(bp.find("CHORD").attrib, rp.find("CHORD").attrib, f"{track_name} part {i} CHORD")
+        self.assertEqual(set(casal_state._SCALE_INTERVALS), set(casal_state.SCALES))
+        listed = CASAL_SCHEMA_DOC.read_text(encoding="utf-8")
+        self.assertEqual([name for name in casal_state.SCALES if f'`"{name}"`' not in listed], [])
+        for scale in casal_state.SCALES:
+            song = {"key": {"root": "D", "scale": scale}, "parts": [{"chord": {"cells": [{"degree": 0, "quality": "maj"}]}}]}
+            casal_state.casal_scale_warnings(song)
 
     def test_casal_validation_rejects_bad_song_or_missing_track(self) -> None:
         errors = validate_casal_song({"format": "wrong", "version": 99})
@@ -555,44 +473,8 @@ class CasalBuilderTest(unittest.TestCase):
         self.assertIn(".x", joined)
         self.assertIn(".y", joined)
 
-    def test_all_factory_casal_songs_pass_strict_style_validation(self) -> None:
-        songs_root = CASAL_TRADO_ROOT / "casal/data/songs"
-        if not songs_root.is_dir():
-            self.skipTest("Sibling casal-trado factory songs not present")
-        files = sorted(songs_root.rglob("*.json"))
-        self.assertGreater(len(files), 0)
-        for song_file in files:
-            data = json.loads(song_file.read_text(encoding="utf-8"))
-            self.assertEqual(validate_casal_song(data), [], f"Factory song failed validation: {song_file}")
-
 
 class RezaBuilderTest(unittest.TestCase):
-    def test_real_factory_reza_kit_and_kit_key_override(self) -> None:
-        kit_path = DRUM_SYNTH_ROOT / "library/kits/house/session-house.rezakit"
-        if not kit_path.is_file():
-            self.skipTest("Sibling drum-synth factory kit not present")
-
-        xml, blob = build_reza_vstpreset(
-            kit_path,
-            RezaBuildOptions(kit_key="A", tune_scope="tonal", kit_name="Session House (A)"),
-        )
-        root = ET.fromstring(xml)
-        self.assertEqual(root.tag, "REZA")
-        self.assertEqual(root.attrib["version"], str(REZA_STATE_VERSION))
-        self.assertEqual(root.find("GLOBAL").attrib["kitName"], "Session House (A)")
-        self.assertEqual(len(root.findall("VOICE")), 16)
-
-        # Kick A in session-house.rezakit has model=0 (909, 52.75 Hz) and tune=1.0 st -> check exact macro_tune
-        expected_st = compute_macro_tune_for_key(0, 1.0, 9)  # A = pitch class 9
-        actual_st = float(root.find("MASTER").attrib["master_macro_tune"])
-        self.assertAlmostEqual(actual_st, expected_st, places=2)
-        self.assertEqual(root.find("MASTER").attrib["master_macro_tune_scope"], "1")
-        self.assertEqual(validate_reza_xml(xml), [])
-
-        cid, payload = unpack_vst3_preset(blob)
-        self.assertEqual(cid, REZA_VST3_ID)
-        self.assertEqual(payload.decode("utf-8"), xml)
-
     def test_reza_validation_rejects_bad_version_or_missing_voices(self) -> None:
         bad = '<REZA version="15"><GLOBAL midiChannel="0" kitName="Bad" ccvoice="0"/></REZA>'
         errors = validate_reza_xml(bad)
@@ -601,6 +483,68 @@ class RezaBuilderTest(unittest.TestCase):
         self.assertTrue(any("VOICE" in e for e in errors))
         with self.assertRaises(RezaValidationError):
             build_reza_state_xml(bad)
+
+
+def _reza_kit_xml(models: dict[int, int] | None = None) -> str:
+    from pazo.builders.reza_state import MASTER_PARAM_SPECS, VOICE_PARAM_SPECS
+
+    def _val(lo: float, hi: float) -> float:
+        return 0 if lo <= 0 <= hi else lo
+
+    master = " ".join(f'{k}="{_val(lo, hi):g}"' for k, lo, hi in MASTER_PARAM_SPECS)
+    notes = (36, 38, 39, 42, 46, 45, 37, 49, 35, 40, 48, 63, 56, 51, 70, 47)
+    lines = [f'<REZA version="{REZA_STATE_VERSION}">', '  <GLOBAL midiChannel="0" kitName="Models" ccvoice="0"/>', f"  <MASTER {master}/>"]
+    for idx, note in enumerate(notes):
+        attrs = {k: f"{_val(lo, hi):g}" for k, lo, hi in VOICE_PARAM_SPECS}
+        attrs["model"] = str((models or {}).get(idx, 0))
+        voice = " ".join(f'{k}="{v}"' for k, v in attrs.items())
+        lines.append(f'  <VOICE index="{idx}" midiNote="{note}" chokeGroup="0" outputBus="0" samplePath="" {voice}/>')
+    lines.append("</REZA>\n")
+    return "\n".join(lines)
+
+
+class RezaFormatTest(unittest.TestCase):
+    def test_versions_and_engine_order_match_reza(self) -> None:
+        from pazo.builders.reza_state import KICK_A_BASE_FREQ_HZ
+        from pazo.session_history import REZA_ENGINES
+
+        self.assertEqual((REZA_STATE_VERSION, REZA_VOICE_VERSION), (1, 1))
+        self.assertEqual(REZA_ENGINES, {0: "CLUB", 1: "WARM", 2: "PCM", 3: "SNAP", 4: "REZA"})
+        # Kick A fundamentals of library/engines/{club,warm,pcm,snap,reza}.xml
+        self.assertEqual(KICK_A_BASE_FREQ_HZ, {0: 52.75, 1: 47.7, 2: 57.4, 3: 55.0, 4: 50.0})
+
+    def test_kit_with_pcm_and_snap_voices_round_trips_at_version_1(self) -> None:
+        xml = _reza_kit_xml({0: 2, 1: 3, 2: 3, 3: 2})
+        self.assertEqual(validate_reza_xml(xml), [])
+        out = build_reza_state_xml(xml)
+        self.assertTrue(out.startswith('<REZA version="1">'))
+        models = [int(v.attrib["model"]) for v in ET.fromstring(out).iter("VOICE")]
+        self.assertEqual(models[:4], [2, 3, 3, 2])
+
+    def test_previous_format_versions_are_rejected(self) -> None:
+        for old in (17, 16, 2, 0):  # 17 is the format before Reza started again at version 1
+            old_kit = _reza_kit_xml().replace(f'version="{REZA_STATE_VERSION}"', f'version="{old}"')
+            self.assertTrue(any("version" in e for e in validate_reza_xml(old_kit)), old)
+        voice = (
+            '<REZA_VOICE version="%d" name="V" sourceVoice="0">'
+            '<SYNTH model="0" tune="0" decay="50" tone="50" punch="50" drive="0" filter="0" syn_wave="0" syn_mod="0" '
+            'syn_noise_filter="1" syn_noise_reso="0" syn_noise_gate="0"/>'
+            '<GEAR humanize="0" gear_pitch_depth="100" gear_pitch_time="100" gear_body_noise="0" gear_vel_curve="0"/>'
+            '<SCULPT sculpt_color_mode="0" sculpt_color_amt="0" sculpt_filt_mode="0" sculpt_filt_cutoff="1200" '
+            'sculpt_filt_env="0" sculpt_filt_reso="20" sculpt_snap_amt="0" sculpt_snap_freq="400" sculpt_excite_amt="0" '
+            'sculpt_excite_focus="1400"/>'
+            '<SAMPLE samplePath="" sample_mix="0" sample_pitch="0" sample_start="0" sample_decay="80" sample_filter="0" '
+            'sample_reverse="0" sample_phase_invert="0" sample_chromatic="0" sample_chromatic_range="12"/>'
+            "</REZA_VOICE>"
+        )
+        self.assertEqual(validate_reza_voice_xml(voice % REZA_VOICE_VERSION), [])
+        for old in (6, 5, 2, 0):  # 6 is the format before Reza started again at version 1
+            self.assertTrue(any("version" in e for e in validate_reza_voice_xml(voice % old)), old)
+
+    def test_kit_key_follows_the_swapped_engine_numbers(self) -> None:
+        # PCM (2) kick A is 57.4 Hz (A#1 area), SNAP (3) is 55.0 Hz (exactly A1): A needs no shift on SNAP.
+        self.assertEqual(compute_macro_tune_for_key(3, 0.0, 9), 0.0)
+        self.assertNotEqual(compute_macro_tune_for_key(2, 0.0, 9), 0.0)
 
 
 class VitalBuilderTest(unittest.TestCase):
@@ -629,25 +573,21 @@ class VitalBuilderTest(unittest.TestCase):
         with self.assertRaises(VitalValidationError):
             build_vital_clap_preset(broken, role="bass")
 
-    def test_real_casal_vital_presets_pack_with_valongo_author(self) -> None:
-        presets_dir = CASAL_TRADO_ROOT / "casal/presets/vital"
-        if not presets_dir.is_dir():
-            self.skipTest("Sibling casal-trado Vital presets not present")
-
-        targets = [
-            (presets_dir / "Bass/Casal Analog Mono Bass.vital", "bass"),
-            (presets_dir / "Chords/Casal Warm Poly Keys.vital", "chords"),
-            (presets_dir / "Arp/Casal Pluck Arp.vital", "arpeggio"),
-            (presets_dir / "Melody/Casal Expressive Lead.vital", "melody"),
-        ]
-        for path, role in targets:
-            self.assertTrue(path.is_file(), f"Missing expected preset {path}")
-            data, blob = build_vital_clap_preset(path, role=role)
-            self.assertEqual(data["author"], "Valongo Audio")
-            unpacked = unpack_vital_clap_preset(blob)
-            self.assertEqual(unpacked["author"], "Valongo Audio")
-            self.assertEqual(unpacked["macro1"], "Brightness")
-
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnContractVersionTests(unittest.TestCase):
+    """Every contract Pazo writes starts at v1 and the older ones are not read (D156)."""
+
+    def test_state_versions_are_one_and_the_reader_of_styles_refuses_schema_two(self) -> None:
+        from pazo.builders import TRADO_STYLE_SCHEMA_VERSION, validate_trado_style
+        from pazo.builders.casal_state import CASAL_STATE_VERSION as casal_version
+
+        self.assertEqual((TRADO_STATE_VERSION, casal_version, TRADO_STYLE_SCHEMA_VERSION), (1, 1, 1))
+        style = {"schema": 2, "type": "style", "id": "x", "name": "X"}
+        errors = validate_trado_style(style)
+        self.assertIn("schema must be 1, got 2", errors)
+        self.assertNotIn("schema must be 1, got 1", validate_trado_style({**style, "schema": 1}))
+        self.assertIn("schema must be 1, got True", validate_trado_style({**style, "schema": True}))

@@ -1,6 +1,6 @@
 # Pazo User Guide
 
-Pazo is the local AI copilot for the Valongo Audio suite. It runs on your computer as an MCP server (`pazo-mcp`) and a command-line tool (`pazo`), so the AI assistant you already use — cloud or 100% local — can write music and sounds for your instruments: drum songs and Drummer styles for **Trado**, chords, basslines, arpeggios and melodies for **Casal**, original presets for **Vital** and **Surge XT**, and complete multi-track sessions that open in your DAW.
+Pazo is the local AI copilot for the Valongo Audio suite. It runs on your computer as an MCP server (`pazo-mcp`) and a command-line tool (`pazo`), so the AI assistant you already use — cloud or 100% local — can write music and sounds for your instruments: drum songs and Drummer styles for **Trado**, drum kits and voices for **Reza**, chords, basslines, arpeggios and melodies for **Casal**, original presets for **Vital** and **Surge XT**, and complete multi-track sessions that open in your DAW.
 
 Pazo never generates audio and never hands you a flat MIDI dump. Everything it writes is a native, editable file — `.tradosong`, `.casalsong`, `.style`, `.vital`, `.fxp`, a DAW project — validated before you open it, and it can edit the session that is already open in your DAW. You stay in control of every step, note and knob.
 
@@ -13,6 +13,7 @@ Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User
 - [How a Pazo session works](#how-a-pazo-session-works)
 - [Full sessions in your DAW](#full-sessions-in-your-daw)
 - [Drums with Trado](#drums-with-trado)
+- [Drum sounds with Reza](#drum-sounds-with-reza)
 - [Harmony and lines with Casal](#harmony-and-lines-with-casal)
 - [Vital and Surge XT presets](#vital-and-surge-xt-presets)
 - [Mix pass](#mix-pass)
@@ -31,6 +32,7 @@ Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User
 | A complete track or sketch | A session with drums, bass, chords, arp, lead and pad, plus a DAW project or a live push into your template | Bitwig Studio, REAPER, MorningDAW, or any DAW with the 6-track template |
 | A drum song or groove | `.tradosong` with Song Mode parts and embedded Drummer styles | Trado |
 | A reusable drum feel | `.style` for Trado's Drummer | Trado → Drummer |
+| A drum kit or a single voice | `.rezakit` or `.rezavoice` on any of Reza's five engines, validated and level-checked | Reza → kit browser or voice menu |
 | A kit mapping | XML note map from a screenshot or pad table | Trado → Settings → Note map |
 | Chords, bass, arps, melodies | `.casalsong` with shared progression, voicings, strums and styles | Casal |
 | A synth sound | Original `.vital` or `.fxp` preset, level-checked | Vital or Surge XT |
@@ -45,6 +47,7 @@ Pazo builds only with what you have installed. It checks your instruments first 
 Pazo runs locally on **macOS, Linux and Windows** (Python 3.12+). To hear sessions and edit them live you need, on macOS:
 
 - **Trado and Casal**, installed with the signed macOS installer (see [Trado User Guide — macOS and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). The installer also places the local `pazo-link` and `pazo-midi` helpers in `/Library/Application Support/Valongo Audio/bin/`.
+- **Reza** (Experimental, optional), in the same installer, to hear and use the kits and voices Pazo writes. Reza's Audio Unit also lets Pazo check them offline.
 - **Vital** and/or **Surge XT** (both free) for synth tracks and presets.
 - **A drum instrument** of your choice for Trado (Logic Drum Kit Designer, BFD, Groove Agent, a Drum Rack or any kit with a note map).
 
@@ -88,7 +91,7 @@ brew install uv
 #### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.7/pazo-1.0.0b7-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.8/pazo-1.0.0b8-py3-none-any.whl"
 pazo setup --profile full
 ```
 
@@ -99,12 +102,12 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 | Profile | What it gives your assistant | Use it when |
 | --- | --- | --- |
 | `full` | The whole suite: sessions and DAW projects, Trado, Casal, Vital, Surge XT, mixing, live editing, MIDI export. | You want everything (recommended). |
-| `trado` | Drums only: Trado songs, styles, note maps and live editing (14 tools). | You only use Trado and want a smaller toolset for a small local model. |
+| `trado` | Drums only: Trado songs, styles, note maps and live editing (15 tools). | You only use Trado and want a smaller toolset for a small local model. |
 
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.7 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.8 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh --profile full
 ```
@@ -327,6 +330,17 @@ If you use Ableton Drum Rack, Native Instruments Battery, Kontakt, or any custom
 
 See [Trado User Guide — Note maps](https://valongoaudio.com/docs/trado/#note-maps) for manual editing and role assignment inside Trado. For a detailed step-by-step walkthrough of mapping a custom kit and checking every pad, see [TRADO-MACOS-WALKTHROUGH.md](https://github.com/valongo-audio/pazo/blob/main/docs/TRADO-MACOS-WALKTHROUGH.md).
 
+## Drum sounds with Reza
+
+**Reza** (Experimental) is the suite's drum synthesizer: 16 voices on five engines (`CLUB`, `WARM`, `PCM`, `SNAP` and `REZA`). Pazo can design a whole kit (`.rezakit`) or a single voice (`.rezavoice`), check it against Reza's format and, when Reza's Audio Unit is installed, render it offline to measure peak, level per voice and headroom. It reports numbers only: whether it sounds right is your call.
+
+- **A kit for a session.** When you ask for synthesized drums in a full track, Pazo can put Reza on the Drums track after Trado, write or pick the kit and tune it to the song's key, so the kick lands on the tonic and the rest stays put.
+- **A kit or a voice on its own.** Pazo saves the file in `~/Library/Application Support/Valongo Audio/Reza/Kits/` or `…/Reza/Voices/`. Load a kit from Reza's kit browser (the **USER** filter, or **Open Kits Folder…**) and a voice from the voice-preset button of any voice. Both reach you validated: Reza rejects a file with anything wrong whole, without touching your kit.
+- **Live.** With Link on, Pazo reads the kit open in a Reza instance and sends changes to it without cutting the audio. Every change is one undo step labelled `Pazo`, and Reza refuses a patch if you touched something while Pazo was preparing it.
+- **Reuse before creating.** Pazo browses the factory and user kits first (`list_catalog`) and only writes a new one when nothing fits what you asked for.
+
+Reza is Experimental: the sound, parameters and kit format may change between versions, without migration. Install Reza and Pazo from the same release. See the [Reza User Guide](https://valongoaudio.com/docs/reza/) for the kit browser, voices and engines.
+
 ## Harmony and lines with Casal
 
 Ask for a progression, a bassline, chords, an arpeggio, a melody or a pad — or all of them together. Pazo writes one `.casalsong` with up to 16 tracks sharing a single chord progression, so every line follows the same harmony.
@@ -337,7 +351,11 @@ Ask for a progression, a bassline, chords, an arpeggio, a melody or a pad — or
 - **Movement built in.** Velocity arcs, varied note lengths, slow CC sweeps and polymetric lanes, in proportion to the genre — or kept minimal and hypnotic if you ask.
 - **Ready for your synth.** Tracks named `Bass`, `Chords`, `Arp`, `Melody` or `Pad` drive Vital or Surge XT on MIDI channel 1: velocity, `CC 1` (intensity), `CC 74` (character) and ±2-semitone slides on mono lines.
 
-To open a song on its own, ask Pazo to save it to Casal's songs folder (`~/Library/Application Support/Valongo Audio/Casal/songs/`) and pick it in Casal's **Presets** browser, or import the file. Custom styles go to `Casal/styles/`.
+To open a song on its own, ask Pazo to save it to Casal's songs folder (`~/Library/Application Support/Valongo Audio/Casal/Songs/`) and pick it in Casal's **Presets** browser, or import the file.
+
+### Reusing and keeping styles
+
+Pazo sees the factory styles of Trado and Casal, which their installer copies to `/Library/Application Support/Valongo Audio/{Trado,Casal}/Styles/`, and your own, and it reuses one that fits before writing a new one. Ask it to keep a style for good ("save that bass style") and it adds it to `~/Library/Application Support/Valongo Audio/{Trado,Casal}/Styles/<genre>/`. It never overwrites a style. In Trado press **Reload** in the style browser to see it; Casal lists it in a new instance.
 
 ## Vital and Surge XT presets
 
@@ -410,6 +428,9 @@ Adapt these freely; Pazo asks only for what is missing.
 9. **Mix it.** *"Do a corrective mix pass on this session: fix the low-end overlap between kick and bass and add a gentle master limiter at −1 dB."*
 10. **Live tweak.** *"In the open session, make the second chorus bigger: Casal chords an octave up with a wider spread, Trado's crash on every downbeat, and a 1-bar tom fill before it."*
 11. **MIDI export.** *"Export this session as MIDI files, one per track and part."*
+12. **A drum kit.** *"Design a Reza kit for dusty 90s boom bap: a warm kick tuned to D, a short crisp snare with a little room, loose hats. Mix the WARM and PCM engines, validate it and tell me the peak of every voice."*
+13. **A single voice.** *"Make a Reza kick voice on the WARM engine with a long sub tail, tuned to F, and save it so I can load it on any kit."*
+14. **Reza on your drums.** *"For my house sketch, use Reza for the drums: pick a factory kit that fits, tune it to the song's key and leave Trado in front of it."*
 
 Drum-only prompts (Song Mode arrangements, odd meters, custom kits from a screenshot) are collected in [Five practical drum workflows with Trado and Pazo](https://valongoaudio.com/blog/five-drum-workflows-with-trado-and-pazo/).
 
@@ -431,6 +452,7 @@ Drum-only prompts (Song Mode arrangements, odd meters, custom kits from a screen
 | Group | Tools | Purpose |
 | --- | --- | --- |
 | Discovery & guides | `doctor`, `list_catalog`, `format_guide` | Check what is installed, browse installed songs, styles, kits, presets and earlier sessions, and load format guides. |
+| Keeping styles | `save_style` | Add a Trado or Casal style to your own styles, when you ask. Never overwrites. |
 | Workspace files | `write_workspace_file`, `read_workspace_file` | Read and write session files inside `~/Music/Pazo/`. |
 | Validation | `validate_asset`, `validate_audio`, `compare_preset_audio` | Validate any song, style, kit, preset or project; render presets and kits offline to check level and response; compare a preset with a reference WAV. |
 | Trado note maps | `create_trado_note_map`, `validate_trado_note_map`, `load_trado_note_map` | Build, check and stage a custom kit map. |
@@ -441,7 +463,7 @@ Drum-only prompts (Song Mode arrangements, odd meters, custom kits from a screen
 
 ### MCP tools (`--profile trado`)
 
-The `trado` profile exposes 14 tools: `doctor`, `list_catalog`, `format_guide`, `write_workspace_file`, `read_workspace_file`, `generate_trado_song`, `validate_asset`, the three note-map tools, and `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit`, all limited to Trado.
+The `trado` profile exposes 15 tools: `doctor`, `list_catalog`, `save_style`, `format_guide`, `write_workspace_file`, `read_workspace_file`, `generate_trado_song`, `validate_asset`, the three note-map tools, and `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit`, all limited to Trado.
 
 ### Command-line interface (`pazo`)
 

@@ -134,14 +134,14 @@ def cmd_au_render(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_doctor(*, trado: bool = False, include_reza: bool = True) -> int:
+def cmd_doctor(*, trado: bool = False) -> int:
     """Check installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
     if trado:
         report = run_trado_doctor()
         print(json.dumps(report, indent=2))
         return 0 if report["missing_plugins"] == 0 else 1
 
-    report = run_doctor(include_reza=include_reza)
+    report = run_doctor()
     print(f"pazo {report['version']} — environment check")
     print(f"  Available synths: {', '.join(report['available_synths']) or '(none)'}")
     print("\nPrerequisites:")
@@ -775,10 +775,8 @@ def main(argv: list[str] | None = None) -> int:
     trado = args.profile == "trado"
     if trado and args.command not in (None, "doctor", "validate", "trado", "diagnostics"):
         parser.error(f"{args.command!r} is unavailable in the Trado profile. Choose doctor, validate, diagnostics or trado.")
-    if args.profile != "suite" and args.command == "au-render" and args.kind == "reza":
-        parser.error("Reza is not part of this Pazo release.")
     if args.command == "doctor":
-        return cmd_doctor(trado=True) if trado else cmd_doctor(include_reza=args.profile == "suite")
+        return cmd_doctor(trado=True) if trado else cmd_doctor()
     if args.command == "diagnostics":
         diag_profile = args.diag_profile or args.profile
         return cmd_diagnostics(out_path=args.out, profile=diag_profile)

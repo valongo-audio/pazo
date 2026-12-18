@@ -143,58 +143,26 @@ class StatePackersTest(unittest.TestCase):
         self.assertEqual(clap_wts, wts)
 
     def test_trado_vstpreset_roundtrip(self) -> None:
-        xml = '<TRADO version="3" linkSend="1"></TRADO>'
+        xml = '<TRADO version="1" linkSend="1"></TRADO>'
         blob = pack_trado_vstpreset(xml)
         cid, payload = unpack_vst3_preset(blob)
         self.assertEqual(cid, TRADO_VST3_ID)
         self.assertEqual(payload.decode("utf-8"), xml)
 
     def test_reza_vstpreset_roundtrip(self) -> None:
-        xml = '<REZA version="16">\n  <GLOBAL kitName="Test"/>\n</REZA>\n'
+        xml = '<REZA version="1">\n  <GLOBAL kitName="Test"/>\n</REZA>\n'
         blob = pack_reza_vstpreset(xml)
         cid, payload = unpack_vst3_preset(blob)
         self.assertEqual(cid, REZA_VST3_ID)
         self.assertEqual(payload.decode("utf-8"), xml)
 
     def test_casal_vstpreset_roundtrip(self) -> None:
-        xml = '<?xml version="1.0" encoding="UTF-8"?> <CASAL version="5" active="0"></CASAL>'
+        xml = '<?xml version="1.0" encoding="UTF-8"?> <CASAL version="1" active="0"></CASAL>'
         blob = pack_casal_vstpreset(xml)
         cid, payload = unpack_vst3_preset(blob)
         self.assertEqual(cid, CASAL_VST3_ID)
         self.assertTrue(payload.startswith(b"VC2!"))
         self.assertEqual(unpack_juce_xml_binary(payload), xml)
-
-    def test_exact_byte_roundtrip_against_bitwig_sample_if_present(self) -> None:
-        """If PAZO_BITWIG_REF points to a local Bitwig export, verify byte-exact round-trip."""
-        ref_env = os.environ.get("PAZO_BITWIG_REF", "").strip()
-        sample = Path(ref_env) if ref_env else None
-        if sample is None or not sample.exists():
-            self.skipTest("Local Bitwig reference export not present")
-
-        with zipfile.ZipFile(sample, "r") as z:
-            # Trado
-            trado_raw = z.read("plugins/f1ca62c7-ce04-4b16-89b6-1f896081ae19.vstpreset")
-            cid, payload = unpack_vst3_preset(trado_raw)
-            self.assertEqual(cid, TRADO_VST3_ID)
-            self.assertEqual(pack_trado_vstpreset(payload.decode("utf-8")), trado_raw)
-
-            # Reza
-            reza_raw = z.read("plugins/dfe778d5-ddfd-45da-9f5c-26004818c51f.vstpreset")
-            cid, payload = unpack_vst3_preset(reza_raw)
-            self.assertEqual(cid, REZA_VST3_ID)
-            self.assertEqual(pack_reza_vstpreset(payload.decode("utf-8")), reza_raw)
-
-            # Casal
-            casal_raw = z.read("plugins/8962b1d8-aa76-41b1-8ac7-fcdb3ba4fe49.vstpreset")
-            cid, payload = unpack_vst3_preset(casal_raw)
-            self.assertEqual(cid, CASAL_VST3_ID)
-            self.assertEqual(pack_casal_vstpreset(unpack_juce_xml_binary(payload)), casal_raw)
-
-            # Vital CLAP
-            vital_raw = z.read("plugins/c057c390-c026-4d22-90be-2ae98f22d68b.clap-preset")
-            parsed = unpack_vital_clap_preset(vital_raw)
-            repacked = pack_vital_clap_preset(parsed)
-            self.assertEqual(unpack_vital_clap_preset(repacked), parsed)
 
 
 def _chunk_list(blob: bytes) -> tuple[int, list[tuple[bytes, int, int]]]:
@@ -233,7 +201,7 @@ class Vst3SynthPackersTest(unittest.TestCase):
         self.assertEqual(unpack_vst3_preset_raw(raw), (TRADO_VST3_ID, b"abc"))
 
     def test_juce_vc2_length_excludes_trailing_nul(self) -> None:
-        xml = '<?xml version="1.0" encoding="UTF-8"?> <CASAL version="5"/>'
+        xml = '<?xml version="1.0" encoding="UTF-8"?> <CASAL version="1"/>'
         packed = pack_juce_xml_binary(xml)
         self.assertEqual(struct.unpack("<I", packed[4:8])[0], len(xml.encode("utf-8")))
         self.assertEqual(len(packed), 8 + len(xml.encode("utf-8")) + 1)

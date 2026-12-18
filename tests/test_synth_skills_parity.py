@@ -172,7 +172,7 @@ class QuickModeTests(unittest.TestCase):
             for i, note in enumerate(REZA_NOTE_MAP)
         ]
         kit = "\n".join(
-            ['<REZA version="16">', '<GLOBAL midiChannel="0" kitName="Quick" ccvoice="0"/>', master, *voices, "</REZA>"]
+            ['<REZA version="1">', '<GLOBAL midiChannel="0" kitName="Quick" ccvoice="0"/>', master, *voices, "</REZA>"]
         )
         self.assertEqual(validate_reza_xml(kit), [])
         self.assertEqual(validate_reza_voice_xml(voice_block), [])

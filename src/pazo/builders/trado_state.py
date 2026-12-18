@@ -12,7 +12,7 @@ from typing import Any
 from ..state_packers import pack_trado_vstpreset
 from .trado_drummer import GeneratedCell, decode_pattern, generate_recipe_plan
 
-TRADO_STATE_VERSION = 3
+TRADO_STATE_VERSION = 1
 TRADO_SONG_SCHEMA_VERSION = 1
 TRADO_STYLE_SCHEMA_VERSION = 1
 TRADO_STYLE_MAX_BARS = 2
@@ -266,8 +266,8 @@ def validate_trado_style(data: dict[str, Any]) -> list[str]:
     if not isinstance(data, dict):
         return ["Trado style root must be a JSON object"]
     schema = data.get("schema")
-    if schema not in (1, 2):
-        errors.append(f"schema must be 1 or 2, got {schema!r}")
+    if schema != TRADO_STYLE_SCHEMA_VERSION or isinstance(schema, bool):
+        errors.append(f"schema must be {TRADO_STYLE_SCHEMA_VERSION}, got {schema!r}")
     if data.get("type") != "style":
         errors.append(f"type must be 'style', got {data.get('type')!r}")
     sid = data.get("id")
@@ -557,7 +557,7 @@ def build_trado_state_xml(
     kit_source: str | Path | None = None,
     options: TradoBuildOptions | None = None,
 ) -> str:
-    """Convert a Trado .tradosong + <TRADOKIT> XML into a valid single-line <TRADO version="3"> XML string."""
+    """Convert a Trado .tradosong + <TRADOKIT> XML into a valid single-line <TRADO version="1"> XML string."""
     opts = options or TradoBuildOptions()
 
     if isinstance(song_source, dict):

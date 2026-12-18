@@ -1078,8 +1078,8 @@ def _infer_chain(track_raw: dict[str, Any]) -> str | None:
     has_vital = "vital" in track_raw and track_raw["vital"] is not None
     has_surge = "surge" in track_raw and track_raw["surge"] is not None
 
-    if has_trado and not (has_reza or has_casal or has_vital or has_surge):
-        return "trado"
+    if has_trado and not (has_casal or has_vital or has_surge):
+        return "trado"  # in front of the drum instrument: Reza, another plug-in (`instrument`) or the musician's
     if has_casal and not (has_trado or has_reza or has_vital or has_surge):
         return "casal"
     if has_casal and has_vital and not (has_trado or has_reza or has_surge):
@@ -1364,6 +1364,9 @@ def validate_manifest(
         }
         present_plugins = {k for k in ("trado", "reza", "casal", "vital", "surge") if t.get(k) is not None}
         needed = expected_plugins[chain]
+        # Trado drives whatever drum instrument is on its track: Reza is one option, never a requirement.
+        optional_plugins = {"trado": {"reza"}}.get(chain, set())
+        needed = needed | (optional_plugins & present_plugins)
         missing_p = needed - present_plugins
         extra_p = present_plugins - needed
         if missing_p:
@@ -1569,6 +1572,8 @@ def validate_manifest(
         insert_fx = _parse_stock_fx_list(t.get("insert_fx"), f"{where}.insert_fx", errors)
         midi_clips = _parse_midi_clips(t.get("midi_clips"), where, errors)
         instrument_name, instrument_state = _parse_external_instrument(t.get("instrument"), chain, where, errors)
+        if instrument_name and reza_in is not None:
+            errors.append(f"{where}: one drum instrument per track: 'reza' or 'instrument', not both")
 
         tracks.append(
             TrackSpec(

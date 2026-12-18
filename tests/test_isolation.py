@@ -42,7 +42,7 @@ from pazo.paths import (
     reza_kits_dir,
     reza_voices_dir,
     surge_pazo_bank_dir,
-    trado_drummer_dir,
+    trado_styles_dir,
     trado_songs_dir,
     vital_casal_bank_dir,
 )
@@ -141,7 +141,7 @@ def _sample_reza_kit_xml() -> str:
     master_attrs = " ".join(f'{k}="{0 if lo <= 0 <= hi else lo}"' for k, lo, hi in MASTER_PARAM_SPECS)
     voice_attrs = " ".join(f'{k}="{0 if lo <= 0 <= hi else lo}"' for k, lo, hi in VOICE_PARAM_SPECS)
     notes = (36, 35, 38, 40, 37, 39, 42, 46, 70, 45, 47, 48, 63, 56, 49, 51)
-    lines = ['<REZA version="16">', '  <GLOBAL midiChannel="0" kitName="Isolated Kit" ccvoice="0"/>', f"  <MASTER {master_attrs}/>"]
+    lines = ['<REZA version="1">', '  <GLOBAL midiChannel="0" kitName="Isolated Kit" ccvoice="0"/>', f"  <MASTER {master_attrs}/>"]
     for idx, note in enumerate(notes):
         choke = 1 if idx in (3, 4) else 0
         lines.append(
@@ -153,7 +153,7 @@ def _sample_reza_kit_xml() -> str:
 
 def _sample_reza_voice_xml() -> str:
     return (
-        '<REZA_VOICE version="5" name="Isolated Kick" sourceVoice="0">\n'
+        '<REZA_VOICE version="1" name="Isolated Kick" sourceVoice="0">\n'
         '  <SYNTH model="0" tune="0" decay="56" tone="58" punch="80" drive="20" filter="0" '
         'syn_wave="0" syn_mod="0" syn_noise_filter="1" syn_noise_reso="0" syn_noise_gate="0"/>\n'
         '  <GEAR humanize="10" gear_pitch_depth="120" gear_pitch_time="90" gear_body_noise="-15" gear_vel_curve="10"/>\n'
@@ -187,7 +187,7 @@ class IsolationAndAssetDetectionTests(unittest.TestCase):
             fake_home = Path(tmp).resolve()
             # Populate ONLY simulated installed product folders under fake_home
             tsongs = trado_songs_dir(fake_home)
-            tdrum = trado_drummer_dir(fake_home)
+            tdrum = trado_styles_dir(fake_home)
             csongs = casal_songs_dir(fake_home)
             rkits = reza_kits_dir(fake_home)
             rvoices = reza_voices_dir(fake_home)
@@ -312,9 +312,9 @@ class IsolationAndAssetDetectionTests(unittest.TestCase):
     def test_installed_product_paths_cross_platform(self) -> None:
         fake_home = Path("/tmp/pazo-fake-home")
         mac = installed_product_paths(fake_home, platform_name="darwin")
-        self.assertEqual(mac["trado_drummer"], fake_home / "Library/Application Support/Valongo Audio/Trado/Drummer")
+        self.assertEqual(mac["trado_styles"], fake_home / "Library/Application Support/Valongo Audio/Trado/Styles")
         self.assertEqual(mac["trado_songs"], fake_home / "Library/Application Support/Valongo Audio/Trado/Songs")
-        self.assertEqual(mac["casal_songs"], fake_home / "Library/Application Support/Valongo Audio/Casal/songs")
+        self.assertEqual(mac["casal_songs"], fake_home / "Library/Application Support/Valongo Audio/Casal/Songs")
         self.assertEqual(mac["reza_kits"], fake_home / "Library/Application Support/Valongo Audio/Reza/Kits")
         self.assertEqual(mac["reza_voices"], fake_home / "Library/Application Support/Valongo Audio/Reza/Voices")
         self.assertEqual(mac["valongo_bin"], fake_home / "Library/Application Support/Valongo Audio/bin")
@@ -328,7 +328,7 @@ class IsolationAndAssetDetectionTests(unittest.TestCase):
             platform_name="win32",
             env={"APPDATA": "/tmp/pazo-fake-home/AppData/Roaming"},
         )
-        self.assertEqual(win["casal_songs"], Path("/tmp/pazo-fake-home/AppData/Roaming/Valongo Audio/Casal/songs"))
+        self.assertEqual(win["casal_songs"], Path("/tmp/pazo-fake-home/AppData/Roaming/Valongo Audio/Casal/Songs"))
         self.assertEqual(win["reza_kits"], Path("/tmp/pazo-fake-home/AppData/Roaming/Valongo Audio/Reza/Kits"))
         self.assertEqual(get_au_component_checks(fake_home, platform_name="win32"), [])
 

@@ -11,9 +11,7 @@
         "mcp>=1.0.0",
         "--with-editable",
         ".",
-        "pazo-mcp",
-        "--profile",
-        "trado"
+        "pazo-mcp"
       ]
     }
   }

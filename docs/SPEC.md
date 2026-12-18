@@ -42,9 +42,11 @@ All paths are resolved cross-platform in `src/pazo/paths.py` without consulting 
 | **CLAP plugins** (`Vital.clap`, `Surge XT.clap`) | `~/Library/Audio/Plug-Ins/CLAP` & `/Library/Audio/Plug-Ins/CLAP` | `%COMMONPROGRAMFILES%\CLAP` & `%LOCALAPPDATA%\Programs\Common\CLAP` | `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap` | Bitwig CLAP synth chains (`casal_vital`, `vital`, `casal_surge`, `surge`) |
 | **AU components** (`Trado MIDI.component`, `Reza.component`, `Vital.component`, `Surge XT.component`) | `~/Library/Audio/Plug-Ins/Components` & `/Library/Audio/Plug-Ins/Components` | *(macOS only)* | *(macOS only)* | Trado MIDI FX in Logic Pro and optional offline audio validation for Reza, Vital, and Surge XT |
 | **Product app-support root** (`<valongo_app_support_dir>`) | `~/Library/Application Support/Valongo Audio` | `%APPDATA%\Valongo Audio` | `$XDG_DATA_HOME/Valongo Audio` (`~/.local/share/Valongo Audio`) | Product libraries, user songs and kits, and `bin/pazo-link` |
-| `Trado/Drummer` | `<root>/Trado/Drummer` (`.json` / `.style`) | `<root>\Trado\Drummer` | `<root>/Trado/Drummer` | Reusable Trado Drummer styles in `list_catalog(category="trado_styles")` |
+| `Trado/Styles` | `<root>/Trado/Styles` (`.style` / `.json`, any sub-folder) | `<root>\Trado\Styles` | `<root>/Trado/Styles` | The user's Drummer styles in `list_catalog(category="trado_styles")`; `save_style` adds here |
+| `Casal/Styles` | `<root>/Casal/Styles` (`.style` / `.json`, any sub-folder) | `<root>\Casal\Styles` | `<root>/Casal/Styles` | The user's Casal styles in `list_catalog(category="casal_styles")`; `save_style` adds here |
+| **Factory styles** | `/Library/Application Support/Valongo Audio/{Trado,Casal}/Styles` | *(no installer)* | *(no installer)* | The same categories, `origin: "factory"` (`PAZO_FACTORY_DIR` overrides the root) |
 | `Trado/Songs` | `<root>/Trado/Songs` (`.tradosong` / `.song`) | `<root>\Trado\Songs` | `<root>/Trado/Songs` | Reusable Trado drum songs in `list_catalog(category="trado_songs")` |
-| `Casal/songs` *(lowercase `songs`)* | `<root>/Casal/songs` (`.casalsong`) | `<root>\Casal\songs` | `<root>/Casal/songs` | Reusable Casal songs in `list_catalog(category="casal_songs")` |
+| `Casal/Songs` | `<root>/Casal/Songs` (`.casalsong`) | `<root>\Casal\Songs` | `<root>/Casal/Songs` | Reusable Casal songs in `list_catalog(category="casal_songs")` |
 | `Reza/Kits` | `<root>/Reza/Kits` (`.rezakit`) | `<root>\Reza\Kits` | `<root>/Reza/Kits` | Reusable Reza drum kits in `list_catalog(category="reza_kits")` |
 | `Reza/Voices` | `<root>/Reza/Voices` (`.rezavoice`) | `<root>\Reza\Voices` | `<root>/Reza/Voices` | Reusable Reza single-voice presets in `list_catalog(category="reza_voices")` |
 | **Vital user presets** (incl. `Casal/` factory bank & `Pazo/`) | `~/Music/Vital/User/Presets` | `~/Documents/Vital/User/Presets` | `$XDG_DATA_HOME/vital/User/Presets` | Reusable Vital presets in `list_catalog(category="vital_presets")` (never reads third-party `Vital/Presets/`) |
@@ -55,7 +57,9 @@ All paths are resolved cross-platform in `src/pazo/paths.py` without consulting 
 
 `pazo-link` and `pazo-midi` honor `PAZO_LINK_BIN` and `PAZO_MIDI_BIN` first. On macOS, each helper tries the user app-support `bin` directory before the system app-support `bin` directory.
 
-> **Note on embedded factory content:** Products that currently embed factory songs, styles, or kits inside the plugin binary rather than installing files into `<valongo_app_support_dir>` (for example, Trado factory songs, Casal factory styles, Reza factory kits/voices) are not copied into Pazo. When an installed folder is absent or empty, `list_catalog` reports that clearly and Pazo composes that part from scratch.
+> **Factory content:** Pazo ships no product content. Trado and Casal embed their factory styles, and their installer also writes them as read-only files under the system folder above, replacing the two folders on every install; the plug-ins never read them. Pazo lists them next to the user's styles. An entry has `id`, `name`, `genre` (the first sub-folder), `tags`, `origin` and `path` (Casal: also `kind` and `energy`); a user style with a factory `id` carries `overrides_factory` (it wins inside the plug-in). `id=` with one style category returns the style with its `content`, so a client without file access can embed it. Factory songs, kits and voices are still only inside the plug-ins: where an installed folder is absent or empty, `list_catalog` says so and Pazo composes that part from scratch.
+>
+> `save_style(product, genre, style)` adds `<product>/Styles/<genre>/<id>.style` to the user's styles after the product's own checks. It refuses an `id` already used by a factory or user style and never overwrites a file. Casal reads its folder when an instance is created; Trado on *Reload*.
 
 ## 2. Empirically Verified Formats
 
@@ -117,11 +121,11 @@ All three plugins use the standard 48-byte Steinberg VST3 preset header, a singl
 ```
 
 **Per-plugin `Payload` format inside `Comp`:**
-- **Reza (`ABCDEF019182FAEB566C6E6752657A61`):** Raw UTF-8 `<REZA version="16">...</REZA>\n` (no `VC2!` prefix).
-- **Trado (`ABCDEF019182FAEB566C6E675472646F`):** Raw UTF-8 `<TRADO version="3" ...>...</TRADO>` (no `VC2!` prefix). The builder embeds map rows and routing. When present, `<DRUMMER>` carries `<RECIPE>`, JSON in `<STYLE>` and any preserved `<UNMAPPED>` hits.
+- **Reza (`ABCDEF019182FAEB566C6E6752657A61`):** Raw UTF-8 `<REZA version="1">...</REZA>\n` (no `VC2!` prefix).
+- **Trado (`ABCDEF019182FAEB566C6E675472646F`):** Raw UTF-8 `<TRADO version="1" ...>...</TRADO>` (no `VC2!` prefix). The builder embeds map rows and routing. When present, `<DRUMMER>` carries `<RECIPE>`, JSON in `<STYLE>` and any preserved `<UNMAPPED>` hits.
 - **Casal (`ABCDEF019182FAEB566C6E674373616C`):** JUCE `copyXmlToBinary` framing:
   `b"VC2!" + uint32_le(len(xml_utf8)) + xml_utf8 + b"\x00"` (the length excludes the trailing NUL; verified on Casal states written by Cubase 16 and Studio Pro 8)
-  where `xml_utf8` is `<?xml version="1.0" encoding="UTF-8"?> <CASAL version="4|5" ...>...</CASAL>`.
+  where `xml_utf8` is `<?xml version="1.0" encoding="UTF-8"?> <CASAL version="1" ...>...</CASAL>`.
 
 ### 2.4 Vital & Surge XT VST3 `.vstpreset` Layouts (Cubase / Studio Pro profiles)
 
@@ -186,7 +190,7 @@ Each track has `name` (required), `role` (`drums`, `bass`, `chords`, `arpeggio`,
 
 | `chain` | Required plugin blocks | Topology |
 |---|---|---|
-| `trado` | `trado` | `Trado (VST3 audioFX)` alone: it emits MIDI for the drum instrument the musician loads on the track (+ optional `midi_clips`) |
+| `trado` | `trado` (+ optional `reza`) | `Trado (VST3 audioFX)` in front of the track's drum instrument: Reza (`reza` block), another plug-in (`instrument`) or the one the musician loads (+ optional `midi_clips`) |
 | `casal` | `casal` | `Casal (VST3 audioFX)` alone: it emits MIDI for any instrument the musician has |
 | `casal_vital` | `casal`, `vital` | `Casal (VST3 audioFX) -> Vital (CLAP instrument)` |
 | `casal_surge` | `casal`, `surge` | `Casal (VST3 audioFX) -> Surge XT (CLAP instrument)` |
@@ -210,9 +214,8 @@ Pazo's standalone Trado contract covers local MCP creation and validation for Tr
 
 | Profile | Products | Skills linked by `pazo setup` | Notes |
 |---|---|---|---|
-| `full` (default) | Trado, Casal, Vital, Surge XT | all but `reza` | Every published product. Same tools as `suite`, registered without Reza: descriptions and enums leave it out, a call that asks for it (`.rezakit`/`.rezavoice`, `reza*` catalog or guide, a manifest with a Reza track) returns `ok: false`, and results drop `reza*` keys. `doctor` neither requires nor reports Reza. `pazo setup` also copies Casal's factory Vital presets from the installer (`/Library/Application Support/Valongo Audio/Casal/Presets/Vital`, `PAZO_CASAL_PRESETS_DIR` overrides) into the Vital `Casal` bank, touching only files that ship with Casal. |
+| `full` (default) | Trado, Casal, Reza, Vital, Surge XT | all | Uses whatever is installed; a missing product is reported (`doctor`) and the rest continues. Reza and Surge XT are optional. `pazo setup` also copies Casal's factory Vital presets from the installer (`/Library/Application Support/Valongo Audio/Casal/Presets/Vital`, `PAZO_CASAL_PRESETS_DIR` overrides) into the Vital `Casal` bank, touching only files that ship with Casal. |
 | `trado` | Trado | `trado` | Below. |
-| `suite` | `full` plus Reza | all | Internal until Reza is released. |
 
 `pazo setup`, the CLI and `pazo-mcp` default to `full`; `pazo setup` registers `pazo-mcp` with `--profile <name>` for any other profile.
 
@@ -222,12 +225,12 @@ Append `--profile trado` after `pazo-mcp` in the existing client's stdio launch 
 
 - `doctor` reports Trado, its schema and catalog status, and optional Link and native validation helpers. Both profiles accept Trado VST3 or the macOS Trado MIDI AU for installation diagnostics. The compiled Trado `.dawproject` track requires VST3. `list_catalog` accepts `trado_songs`, `trado_styles` and `all` (the default). An empty category also selects both. `format_guide` accepts `list`, `trado` and `live`. The full profile registers the `pazo` prompt.
 - `pazo diagnostics [--profile trado|full] [--out <path.zip>]` creates a local ZIP. It contains the selected doctor's JSON report, OS and tool versions, and the available Trado and Pazo logs. The command replaces home paths with `~`, redacts credentials and environment assignments in the logs, and prints the archive path and entries for review. Pazo leaves sharing the archive to the user.
-- File tools are `create_trado_note_map`, `validate_trado_note_map`, `load_trado_note_map`, `generate_trado_song`, `validate_asset`, `read_workspace_file` and `write_workspace_file`. The MCP song generator is exclusive to this profile. MCP file arguments are workspace-relative (`PAZO_WORKSPACE_DIR` when set, otherwise `~/Music/Pazo`). Trado `validate_asset` also accepts absolute paths inside that workspace and supports batches via `paths`. The generic reader accepts recognized Trado assets and `.txt`/`.md` evidence. The Trado generic writer accepts validated styles and text evidence and defaults to `overwrite=true`. Dedicated map and song writers require fresh output paths. Trado-profile authoring protects the Trado installation and app-data directories.
+- File tools are `create_trado_note_map`, `validate_trado_note_map`, `load_trado_note_map`, `generate_trado_song`, `validate_asset`, `read_workspace_file`, `write_workspace_file` and `save_style` (no `product`: Trado only). The MCP song generator is exclusive to this profile. MCP file arguments are workspace-relative (`PAZO_WORKSPACE_DIR` when set, otherwise `~/Music/Pazo`). Trado `validate_asset` also accepts absolute paths inside that workspace and supports batches via `paths`. The generic reader accepts recognized Trado assets and `.txt`/`.md` evidence. The Trado generic writer accepts validated styles and text evidence and defaults to `overwrite=true`. Dedicated map and song writers require fresh output paths. Trado-profile authoring protects the Trado installation and app-data directories.
 - `read_live_session`, `read_live_part`, `apply_live_edit` and `revert_live_edit` expose Trado instances and edit records. Link uses a shared bus. Pazo discards indexed snapshots from other products without reading their payloads and refuses a scoped push when it detects unrelated patch files. The song payload has no note-map field. Before adding a route, the assistant confirms the instance, its active map, downstream kit and inherited channel with the musician. Pazo checks song payloads and revisions. Active-route verification and map application through Link remain open. Live changes are in memory. Use Trado to save them as a song file. Use `replace_all: true` only for deliberate live payload replacement after reviewing `would_clear`.
 
 ### Trado authoring and staging
 
-The Pazo manifest is schema 1 (default 1). The standalone map is `TRADOKIT` XML version 1. Songs and Trado Link payloads are schema-1 JSON with `type: "song"`. Save new songs as `.tradosong`. Pazo's Drummer style validator accepts schema 1 and 2 for standalone `.style` or recognized JSON and for entries in the song's top-level `styles` array. The bundled examples and `doctor`'s declared Pazo style baseline use schema 1. An installed declaration of style schema 2 triggers a baseline mismatch warning. Recipes in generated songs reference embedded styles by ID. Compiled plugin state uses the separate `TRADO` XML version 3 payload in §2.3.
+The Pazo manifest is schema 1 (default 1). The standalone map is `TRADOKIT` XML version 1. Songs and Trado Link payloads are schema-1 JSON with `type: "song"`. Save new songs as `.tradosong`. Pazo's Drummer style validator accepts only schema 1 for standalone `.style` or recognized JSON and for entries in the song's top-level `styles` array. The bundled examples and `doctor`'s declared Pazo style baseline use schema 1. Recipes in generated songs reference embedded styles by ID. Compiled plugin state uses the separate `TRADO` XML version 1 payload in §2.3.
 
 - `create_trado_note_map(relative_path, mapping, instance_channel=None)` takes the exact instrument, kit, MIDI mode and routing (with version when known), evidence for that same target and a numeric assignment with a reference for each row. Unofficial evidence requires user confirmation and an uncertainty description. Folded roles require a documented choice. Ask for the missing assignment when the kit or notes are ambiguous. A partial map needs at least one confirmed row, nonempty `omissions` and `accept_partial: true` after the musician agrees. The creation coverage contains the target, source, row references, choices, omissions and routes. The generated XML contains the map itself. Retain the mapping input or coverage report for provenance when sharing or regenerating it.
 - `validate_trado_note_map(relative_path, instance_channel=None)` checks the same XML and MIDI route rules, including duplicate effective channel/note pairs. If an inherited row shares a note with an explicit row and the root has no channel, the caller must supply the intended instance channel. The validator also reads Trado-saved maps with no root name.
@@ -250,8 +253,8 @@ The dedicated `trado` commands accept `--instance-channel`. Keep the song and ma
 
 - **In-memory source of truth (zero *Save song* friction).** The live plugin instances own the current state, not a linked song file on disk. Pazo never requires the user to save first, never overwrites user song files, and works identically on unsaved manual tweaks, factory songs, *Start empty* sketches, or freshly opened `.dawproject` sessions.
 - **The DAW belongs to the user.** Pazo never edits the DAW project. If the user wants a brand-new track, the user inserts the plugin instance in their DAW and Pazo pushes into it (or uses `.casalsong` / `C132`). Existing instances update in place.
-- **Transport:** the `Link` shared-memory bus (layout 2, `/valink2.<uid>`), reached through the `pazo-link` C++ binary that trado-casal's `make build` installs in `<userApplicationDataDirectory>/Valongo Audio/bin/pazo-link` (macOS: `~/Library/Application Support/Valongo Audio/bin`). The seqlock lives only in C++ (`common/LinkBus.h`); Python never touches shared memory.
-  - **Layout 2 additions (forward-looking so suite integration fits without `/valink3.`):**
+- **Transport:** the `Link` shared-memory bus (layout 1, `/valink1.<uid>`), reached through the `pazo-link` C++ binary that trado-casal's `make build` installs in `<userApplicationDataDirectory>/Valongo Audio/bin/pazo-link` (macOS: `~/Library/Application Support/Valongo Audio/bin`). The seqlock lives only in C++ (`common/LinkBus.h`); Python never touches shared memory.
+  - **Layout 1 contents (`Kind::trado` and `Kind::reza` included, so suite integration needs no new segment name):**
     - `Kind::trado` and `Kind::reza` in `Kind`.
     - `activePart` (`uint8_t`), `songMode` (`uint8_t`), and `playing` (`uint8_t`) in `Presence`'s existing reserved bytes (no `unsaved` gate needed).
     - `editRev` (`uint32_t`) as a new `Presence` field, bumped on **every state change** (user edit, Pazo patch, or undo), so Pazo can check it with `list` without a pull. Acks return the resulting `new_edit_rev`.
@@ -278,7 +281,7 @@ The dedicated `trado` commands accept `--instance-channel`. Keep the song and ma
 - **When the change sounds & Undo:** parts that are not playing are replaced at once; the playing part at its next boundary (Casal `Advance` / Song Mode section change; Trado's part-change mode; Reza's next hit/bar); immediately with the transport stopped. Each push is **one undo step** ("Pazo") in each plugin instance it touched (multi-instance undo goes through `revert_live_edit`), with a simple read-only "Pazo · <parts>" notice.
 - **Vital (zero-config MIDI only):** no live API and no `Vital.config` patching (`pazo` never mutates Vital's global MIDI Learn). Casal drives Vital strictly via zero-config MIDI (`Velocity`, `CC 1` intensity, `CC 74` character, `Pitch Bend ±2`; each preset decides what those lanes modulate); Vital's 4 Macros stay for the user in Vital or DAW automation. To change a Vital patch, Pazo rewrites the `.vital` preset and tells the user to re-select it (or users in Bitwig / Studio Pro / Cubase can use optional `edit_dawproject` round-trip when editing Vital + mixer together).
 - **Reza:** joins in a second phase using the exact same Pull/Push hook (`Kind::reza`, `<REZA>` XML dump/patch + 1 undo step — no linked `.rezakit` file required).
-- **Windows & Logic AU:** on Windows, only segment open/map changes (`CreateFileMapping` + `MapViewOfFile`, `Local\valink2.<user>`); the `pazo-link` CLI, JSON, `live/` folder, and install path (`%APPDATA%\Valongo Audio\bin`) stay identical. On Logic Pro Apple Silicon, if `E62.5` finds that out-of-process AU sandboxing blocks `shm_open`, the same `live/` snapshot/patch files can fall back to a signal file or manual Sync button without changing the payload format.
+- **Windows & Logic AU:** on Windows, only segment open/map changes (`CreateFileMapping` + `MapViewOfFile`, `Local\valink1.<user>`); the `pazo-link` CLI, JSON, `live/` folder, and install path (`%APPDATA%\Valongo Audio\bin`) stay identical. On Logic Pro Apple Silicon, if `E62.5` finds that out-of-process AU sandboxing blocks `shm_open`, the same `live/` snapshot/patch files can fall back to a signal file or manual Sync button without changing the payload format.
 
 ### 5.1 Compact Live Read and Edits by Path
 
@@ -510,7 +513,7 @@ Bootstraps an open Path 2 template (or any open DAW session containing live Trad
   4. **Build & validate all live payloads (`validate_live_payload`):**
      - **Arrangement labels.** Before building patches, check each `arrangement[i].name` against the plugin kinds that will receive it, including unused slots when silencing is enabled. Trado part names allow 24 UTF-8 bytes and Casal part and pattern names allow 32. Names within the applicable limits are sent verbatim. Invalid names return `validation_failed` with the manifest field and plugin limit before any patch is written. Offline manifest validation continues to allow 64 characters.
      - **Trado (`<id>.patch.json`):** schema-1 Trado song JSON (`type: "song"`, with the arrangement applied and embedded styles retained when present). The patch carries song data. The template's Trado note map is selected separately.
-     - **Reza (`<id>.patch.xml`, when on bus):** `<REZA version="16">` XML from `build_reza_state_xml` (Kit Key + `tune_scope` applied; wrapped by `write_patch_file` into `<PAZO_PATCH id="..." kind="reza" edit_rev="...">`; passes `validate_reza_xml`).
+     - **Reza (`<id>.patch.xml`, when on bus):** `<REZA version="1">` XML from `build_reza_state_xml` (Kit Key + `tune_scope` applied; wrapped by `write_patch_file` into `<PAZO_PATCH id="..." kind="reza" edit_rev="...">`; passes `validate_reza_xml`).
      - **Used Casal tracks (`<id>.patch.json`):** single-track `.casalsong` JSON dict (`format: "casal-song"`, `version: 1`, `tracks: [<selected_track>]` or normalized single-track root `patterns` when source uses shorthand, with `arrangement` applied and `track.casal.active` mapped 1-based; passes `validate_casal_song`). Projecting a single track guarantees each Casal instance loads the exact paired track (`styles`, `patterns`, `active`, `ownHarmony`, `settings`, `voiceLock`) without ambiguity.
      - **Unused Casal template slots (`<id>.patch.json`, when `silence_unused=True`):** valid empty/silent `.casalsong` payload (§10.5).
   5. **One atomic `pazo-link push`:** write all `live/<id>.patch.{json,xml}` files atomically (`LiveBridgeClient.write_patch_file`, each tagged with `expected_edit_rev = inst.edit_rev` from step 2) and invoke **one** `LiveBridgeClient.push(touched_ids)` so Trado, Reza (if on bus), used Casal slots, and silenced unused slots update together in one `pushGeneration`. Delete all `.patch.*` and `.ack.json` files immediately (`_safe_unlink` in `link.py`).
@@ -542,7 +545,7 @@ All name comparisons normalize whitespace (`strip()`) and case (`lower()`). Cano
    - If 1 live `trado` instance exists, pair it directly (emitting a warning only if its non-empty `inst.track` resolves to a non-`drums` canonical role).
    - If `>1` live `trado` instances exist, match exact case-insensitive `inst.track == track.name`, then canonical role `drums`, breaking remaining ties deterministically by ascending `id` (with a duplicate-slot warning).
 2. **Pairing `Reza` (`kind == "reza"` — Optional on Bus):**
-   - When a manifest track defines `track.reza`: if `>=1` live `reza` instance exists on the bus, pair by exact `inst.track == track.name`, then canonical role `drums`, else sole live `reza` instance, and push `<REZA version="16">` XML in the atomic batch.
+   - When a manifest track defines `track.reza`: if `>=1` live `reza` instance exists on the bus, pair by exact `inst.track == track.name`, then canonical role `drums`, else sole live `reza` instance, and push `<REZA version="1">` XML in the atomic batch.
    - If **zero** live `reza` instances are on the bus, **do not fail**: emit a `reza_not_on_bus` warning, export the Kit-Key-tuned `.rezakit` into `Reza/Kits/Pazo/`, and include its exact path in `checklist`.
 3. **Pairing `Casal` (`kind == "casal"`):**
    - Iterate over manifest tracks with `track.casal` in manifest order. Each live `casal` instance may be claimed at most once, using strict 4-tier priority:
@@ -774,7 +777,7 @@ Implemented in `src/pazo/build_report.py`; `BuildResult.as_tool_result()` is the
 
 | Track | `instrument` | `played_by` | `mode` |
 |---|---|---|---|
-| `trado` | `none` (the musician loads one) | `Trado` (`scene clips` in MorningDAW scenes) | `plugin` (`clip` in scenes) |
+| `trado` | `Reza`, the `instrument`, or `none` (the musician loads one) | `Trado` (`scene clips` in MorningDAW scenes) | `plugin` (`clip` in scenes) |
 | `casal_vital` / `casal_surge` | `Vital` / `Surge XT` | `Casal` (`scene clips` in scenes) | `plugin` (`clip` in scenes) |
 | `trado` / `casal_*` with `midi_clips` | as above | `Trado + MIDI clips` / `Casal + MIDI clips` | `plugin` |
 | `reza` / `vital` / `surge` with `midi_clips` | that plugin | `MIDI clips` | `clip` |
@@ -864,6 +867,8 @@ In the MIDI report and MCP response, `tracks[].pitch_classes` lists the distinct
 | Linux / Windows | ✓ if `pazo-midi` exists | ✓ if `pazo-reza` exists | skipped | partial, or none without stems |
 | No `pazo-midi` | only tracks with `midi_clips` | from those | from those | partial, or exit `3` if nothing renders |
 
+`pazo doctor` follows this table. On macOS, with `pazo-reza` absent and the Reza Audio Unit ready, the `reza_render` entry reads `ok` ("Not needed on macOS") and carries no fix; it reads `missing` only when neither is available.
+
 - A partial preview is still written, with `"partial": true` and the missing tracks listed. Today both helpers are macOS-only builds. Their C++ is portable, so the table already covers other platforms.
 - **`bundle.json`:** `{"schema": 1, "mode", "window": {"start_bar", "bars", "start_s", "end_s"}, "tracks": [{"index", "name", "chain", "midi", "stem", "renderer": "pazo-midi|pazo-reza|au|clips|none", "skipped_reason"}], "preview": {"path", "partial", "duration_s", "peak_dbfs", "peak_pre_limiter_dbfs", "lufs", "rms_dbfs", "limiter_max_gr_db"}, "not_applied": ["insert_fx", "sends"], "warnings": [...], "timings_s": {...}}`.
 - **`pazo bundle` exit codes:** `0` done (possibly partial; read `warnings`), `1` manifest invalid, `2` usage, `3` nothing could be rendered (capability missing), `4` a helper failed. When `pazo-midi` refuses a track's state, Pazo asks it to load that track's source song (`info --song --plugin`); if the plugin refuses the song, the error is `invalid_song` with the plugin's reason.
@@ -907,6 +912,5 @@ Four test modules run against the real helpers of a casal-trado build, with noth
 | Module | What it proves |
 |---|---|
 | `tests/test_style_differential.py` | Every factory style of Trado (`pazo validate` and `pazo-midi info --style`) and Casal (`pazo-midi` only: Pazo has no standalone Casal style validator) passes. ~170 seeded mutations (`hat`/`hat_open` choke clashes over the XY pad, holes in the `anchor` coverage, unknown pieces and roles, invalid ASCII patterns, inconsistent bars, missing fields, size limits) give **no style that `pazo validate` accepts and `pazo-midi` rejects**. The Python validator alone is more permissive than the plugin's parser; that is why the plugin check is chained and why, without `pazo-midi`, a style the plugin would reject never gets a silent OK (it carries the "not checked" warning). |
-| `tests/test_link_e2e.py` | `pazo-mcp --profile trado` over real stdio -> `pazo.link` -> `pazo-link` -> the Link bus -> a real `TradoProcessor` and `CasalProcessor` (casal-trado `pazo_batch_tests pazo_e2e_serve`, which only runs when `PAZO_E2E_SERVE_DIR` is set). A `.style` is written, validated by the plugin's loader and found by Trado's style library and Casal's user data (`pazo_e2e_library`); `styles/<id>` and `recipe.x`/`recipe.y` change the steps the plugin generates, and those equal the steps Pazo's own generator makes; a locked row keeps its manual step while the rest regenerates; `revert_live_edit` restores steps and recipe exactly; a patch on an old `edit_rev` is refused by the pre-check and, written directly, by the plugin (`conflict`). It skips when another plugin instance is on the Link bus. |
 | `tests/test_midi_invariants.py` | `pazo-midi render` of recipe songs at (0.2, 0.3) and (0.85, 0.85) of the XY pad: non-empty file, a different pattern at each point, every `note_on` closed by a `note_off` of a length above zero, only notes of Trado's default map for the roles the style uses. Files go to `/tmp/valongo-e2e-midi/` and are removed. |
 | `tests/test_trado_profile_contract.py` | `initialize` carries the "never operate the DAW or plug-in UI" rule; every tool `skills/trado/SKILL.md`, `PROFILE.md` and `LIVE-EDITING.md` name exists in `tools/list` of `--profile trado`; `format_guide("trado")` and `format_guide("live")` return the rule and the `styles/<id>` + `recipe` flow. Needs no helper. |

@@ -107,24 +107,24 @@ Reza uses **strict XML validation**: every required tag and attribute must be pr
 | `sculpt_excite_amt` | `0..100` | `0` | Harmonic exciter amount |
 | `sculpt_excite_focus` | `500..6000` | `1400` | Exciter band Hz |
 
-### SYN Engine & Model Selection (6 params)
-`syn_wave` (`0`=Sine, `1`=Tri, `2`=Saw), `syn_mod` (`0`=Drop, `1`=Rise, `2`=Sine, `3`=Random), `syn_noise_filter` (`0`=LP, `1`=BP, `2`=HP), `syn_noise_reso` (`0..100`, `0`), `syn_noise_gate` (`0`=Off, `1`=On gated noise), `model` (`0`=909, `1`=808, `2`=606, `3`=707, `4`=SYN).
+### REZA Engine & Model Selection (6 params)
+`syn_wave` (`0`=Sine, `1`=Tri, `2`=Saw), `syn_mod` (`0`=Drop, `1`=Rise, `2`=Sine, `3`=Random), `syn_noise_filter` (`0`=LP, `1`=BP, `2`=HP), `syn_noise_reso` (`0..100`, `0`), `syn_noise_gate` (`0`=Off, `1`=On gated noise), `model` (`0`=CLUB, `1`=WARM, `2`=PCM, `3`=SNAP, `4`=REZA).
 
 ## 5. Voice Synthesis Recipes (Starting Points)
 
-- **Tight Club / Trance Kick (Slot 0):** `model="0"` (909), `decay="52..62"`, `tone="54..62"`, `punch="76..86"`, `drive="18..28"`, `gear_pitch_depth="120..135"`, `gear_pitch_time="80..95"`, `gear_body_noise="-15"`, `sculpt_snap_amt="15..25"`, `room_send="0"`.
-- **Deep 808 Sub Kick (Slot 0 or 8):** `model="1"` (808), `decay="70..85"`, `tone="35..46"`, `punch="50..60"`, `drive="10..20"`, `gear_body_noise="-25"`, `room_send="0"`.
-- **Warm Organic Pop / Ballad Kick (Slot 0):** `model="4"` (SYN) or `model="0"` with low `drive="6..12"`, `decay="44..54"`, `tone="42..50"`, `punch="52..62"`, `filter="-12..-6"`, `gear_pitch_depth="85..95"`, `eq_low="2"`, `eq_mid="-2"`, `eq_mid_freq="420"`, `room_send="6"`.
-- **Crisp Club Snare / Clap (Slots 1, 2):** `model="0"` (909) or `model="3"` (707), `decay="42..52"`, `tone="60..70"`, `punch="66..76"`, `gear_body_noise="15..28"`, `sculpt_excite_amt="15..25"`, `sculpt_excite_focus="2400"`, `room_send="22..34"`.
-- **Warm Studio Ballad Snare (Slot 1):** `model="0"` or `model="4"` (`syn_wave="0"`, `syn_noise_filter="1"`), `tune="-0.5..0.5"`, `decay="50..58"`, `tone="48..56"`, `punch="54..62"`, `drive="6"`, `gear_body_noise="8..16"`, `humanize="30"`, `room_send="26..36"` + `<MASTER master_snare_buzz="22" .../>`.
-- **Crisp Hats & Shaker (Slots 3, 4, 14):** `model="0"` or `model="2"` (606), `filter="16..28"`, `decay="26..34"` (Closed) / `52..64` (Open), `vol="-2..-1"`, `pan="12..22"`, `chokeGroup="1"` on slots 3 & 4.
+- **Tight Club / Trance Kick (Slot 0):** `model="0"` (CLUB), `decay="52..62"`, `tone="54..62"`, `punch="76..86"`, `drive="18..28"`, `gear_pitch_depth="120..135"`, `gear_pitch_time="80..95"`, `gear_body_noise="-15"`, `sculpt_snap_amt="15..25"`, `room_send="0"`.
+- **Deep Warm Sub Kick (Slot 0 or 8):** `model="1"` (WARM), `decay="70..85"`, `tone="35..46"`, `punch="50..60"`, `drive="10..20"`, `gear_body_noise="-25"`, `room_send="0"`.
+- **Warm Organic Pop / Ballad Kick (Slot 0):** `model="4"` (REZA) or `model="0"` with low `drive="6..12"`, `decay="44..54"`, `tone="42..50"`, `punch="52..62"`, `filter="-12..-6"`, `gear_pitch_depth="85..95"`, `eq_low="2"`, `eq_mid="-2"`, `eq_mid_freq="420"`, `room_send="6"`.
+- **Crisp Club Snare / Clap (Slots 1, 2):** `model="0"` (CLUB) or `model="2"` (PCM), `decay="42..52"`, `tone="60..70"`, `punch="66..76"`, `gear_body_noise="15..28"`, `sculpt_excite_amt="15..25"`, `sculpt_excite_focus="2400"`, `room_send="22..34"`.
+- **Warm Studio Ballad Snare (Slot 1):** `model="0"` or `model="4"` (REZA, `syn_wave="0"`, `syn_noise_filter="1"`), `tune="-0.5..0.5"`, `decay="50..58"`, `tone="48..56"`, `punch="54..62"`, `drive="6"`, `gear_body_noise="8..16"`, `humanize="30"`, `room_send="26..36"` + `<MASTER master_snare_buzz="22" .../>`.
+- **Crisp Hats & Shaker (Slots 3, 4, 14):** `model="0"` or `model="3"` (SNAP), `filter="16..28"`, `decay="26..34"` (Closed) / `52..64` (Open), `vol="-2..-1"`, `pan="12..22"`, `chokeGroup="1"` on slots 3 & 4.
 
-## 6. Single-Voice Preset Schema (`<REZA_VOICE version="5">`)
+## 6. Single-Voice Preset Schema (`<REZA_VOICE version="1">`)
 
 For standalone `.rezavoice` files (NO `midiNote`, `chokeGroup`, `outputBus`, `vol`, `pan`, `mute`, `solo`, `room_send`, or `eq_*`/`comp_*`):
 
 ```xml
-<REZA_VOICE version="5" name="Punchy 909 Kick" sourceVoice="0">
+<REZA_VOICE version="1" name="Punchy Club Kick" sourceVoice="0">
   <SYNTH model="0" tune="0" decay="56" tone="58" punch="80" drive="22" filter="0"
          syn_wave="0" syn_mod="0" syn_noise_filter="1" syn_noise_reso="0" syn_noise_gate="0"/>
   <GEAR humanize="12" gear_pitch_depth="125" gear_pitch_time="88" gear_body_noise="-15" gear_vel_curve="10"/>
@@ -137,10 +137,10 @@ For standalone `.rezavoice` files (NO `midiNote`, `chokeGroup`, `outputBus`, `vo
 </REZA_VOICE>
 ```
 
-## 7. Full `<REZA version="16">` Skeleton (Copy & Customize All 16 Voices)
+## 7. Full `<REZA version="1">` Skeleton (Copy & Customize All 16 Voices)
 
 ```xml
-<REZA version="16">
+<REZA version="1">
   <GLOBAL midiChannel="0" kitName="Custom Kit" ccvoice="0"/>
   <MASTER master_glue="28" master_drive="20" master_drive_mode="0" master_transients="12" master_boom="12" master_tilt="0" master_mix="100" master_clip="1" master_vol="0" master_humanize="22" master_room_size="40" master_room_damp="48" master_room_hpf="200" master_room_return="30" master_room_duck="25" master_snare_buzz="0" master_macro_decay="0" master_macro_tone="0" master_macro_punch="0" master_macro_tune="0" master_macro_tune_scope="1"/>
   <VOICE index="0" midiNote="36" chokeGroup="0" outputBus="0" samplePath="" tune="0" decay="56" tone="56" punch="76" drive="20" filter="0" vol="0.5" pan="0" mute="0" solo="0" sample_mix="0" sample_pitch="0" sample_start="0" sample_decay="80" humanize="12" gear_pitch_depth="120" gear_pitch_time="90" gear_body_noise="-15" gear_vel_curve="10" room_send="0" sample_filter="0" sample_reverse="0" sample_phase_invert="0" sample_chromatic="0" sample_chromatic_range="12" eq_hpf="20" eq_low="0" eq_mid="0" eq_mid_freq="1000" eq_high="0" comp_thresh="0" comp_ratio="4" comp_makeup="0" comp_mode="0" sculpt_color_mode="0" sculpt_color_amt="0" sculpt_filt_mode="0" sculpt_filt_cutoff="1200" sculpt_filt_env="0" sculpt_filt_reso="20" sculpt_snap_amt="0" sculpt_snap_freq="400" sculpt_excite_amt="0" sculpt_excite_focus="1400" syn_wave="0" syn_mod="0" syn_noise_filter="1" syn_noise_reso="0" syn_noise_gate="0" model="0"/>

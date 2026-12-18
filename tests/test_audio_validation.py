@@ -119,7 +119,7 @@ def _minimal_reza_kit_xml() -> str:
     notes = (36, 35, 38, 40, 37, 39, 42, 46, 70, 45, 47, 48, 63, 56, 49, 51)
     master_str = " ".join(f'{k}="{m_vals[k]}"' for k, _, _ in MASTER_PARAM_SPECS)
     voice_str = " ".join(f'{k}="{v_vals[k]}"' for k, _, _ in VOICE_PARAM_SPECS)
-    lines = ['<REZA version="16">', '  <GLOBAL midiChannel="0" kitName="Test Synth Kit" ccvoice="0"/>', f"  <MASTER {master_str}/>"]
+    lines = ['<REZA version="1">', '  <GLOBAL midiChannel="0" kitName="Test Synth Kit" ccvoice="0"/>', f"  <MASTER {master_str}/>"]
     for idx, note in enumerate(notes):
         choke = 1 if idx in (3, 4) else 0
         lines.append(
@@ -131,7 +131,7 @@ def _minimal_reza_kit_xml() -> str:
 
 def _minimal_reza_voice_xml() -> str:
     return (
-        '<REZA_VOICE version="5" name="Test 909 Kick" sourceVoice="0">\n'
+        '<REZA_VOICE version="1" name="Test Club Kick" sourceVoice="0">\n'
         '  <SYNTH model="0" tune="0" decay="56" tone="58" punch="80" drive="18" filter="0" '
         'syn_wave="0" syn_mod="0" syn_noise_filter="1" syn_noise_reso="0" syn_noise_gate="0"/>\n'
         '  <GEAR humanize="0" gear_pitch_depth="120" gear_pitch_time="90" gear_body_noise="-15" gear_vel_curve="10"/>\n'
@@ -184,7 +184,7 @@ class _FakeAu:
 
 
 class LevelFixAndCacheTests(unittest.TestCase):
-    """S04 / S08 / S09: preset level fixed by the tool, passed files never rendered twice."""
+    """Preset level fixed by the tool; validated files are cached and never rendered twice."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

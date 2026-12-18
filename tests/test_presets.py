@@ -113,7 +113,7 @@ def _sample_reza_kit_xml() -> str:
     voice_attrs = " ".join(f'{k}="{0 if lo <= 0 <= hi else lo}"' for k, lo, hi in VOICE_PARAM_SPECS)
     notes = (36, 35, 38, 40, 37, 39, 42, 46, 70, 45, 47, 48, 63, 56, 49, 51)
     lines = [
-        '<REZA version="16">',
+        '<REZA version="1">',
         '  <GLOBAL midiChannel="0" kitName="Prep Kit" ccvoice="0"/>',
         f"  <MASTER {master_attrs}/>",
     ]
@@ -337,7 +337,7 @@ def test_prepare_presets_built_state_and_overwrite(tmp_path: Path) -> None:
 
     # Native Trado & Casal songs written with arrangement applied (Main first, Intro second)
     trado_native = fake_home / "Library/Application Support/Valongo Audio/Trado/Songs/Pazo/Salt Marsh 1 · Drums.tradosong"
-    casal_native = fake_home / "Library/Application Support/Valongo Audio/Casal/songs/Pazo/Salt Marsh 1 · Bass.casalsong"
+    casal_native = fake_home / "Library/Application Support/Valongo Audio/Casal/Songs/Pazo/Salt Marsh 1 · Bass.casalsong"
     assert [p["name"] for p in json.loads(trado_native.read_text(encoding="utf-8"))["parts"]] == ["Main", "Intro"]
     assert [p["name"] for p in json.loads(casal_native.read_text(encoding="utf-8"))["parts"]] == ["Main", "Intro"]
 

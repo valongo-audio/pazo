@@ -26,6 +26,8 @@ from .link import (
 )
 from .paths import (
     casal_songs_dir,
+    casal_styles_dir,
+    factory_styles_dir,
     get_au_component_checks,
     get_plugin_checks,
     normalize_platform,
@@ -35,7 +37,7 @@ from .paths import (
     surge_pazo_bank_dir,
     surge_pazo_skin_dir,
     surge_user_presets_root,
-    trado_drummer_dir,
+    trado_styles_dir,
     trado_songs_dir,
     vital_casal_bank_dir,
     vital_pazo_bank_dir,
@@ -107,8 +109,11 @@ def run_trado_doctor(
     ]
     for key, label, directory, suffixes in (
         ("trado_songs", "Trado Songs", trado_songs_dir(home, **kw), (".tradosong", ".song", ".json")),
-        ("trado_styles", "Trado Drummer Styles", trado_drummer_dir(home, **kw), (".style", ".json")),
+        ("trado_styles", "Trado Drummer Styles", trado_styles_dir(home, **kw), (".style", ".json")),
+        ("trado_factory_styles", "Trado Factory Styles", factory_styles_dir("trado", **kw), (".style", ".json")),
     ):
+        if directory is None:
+            continue
         count = _count_files(directory, suffixes)
         prerequisites.append({"id": key, "name": label, "path": str(directory),
                               "status": "ok" if count else "missing", "item_count": count, "optional": True})
@@ -249,6 +254,16 @@ def _check_bundle_capabilities(
     ):
         binary = resolve(home=home, platform_name=platform_name, env=env)
         available, reason = probe_native_helper(binary)
+        if capability == "reza_render" and not available:
+            # On macOS the Reza Audio Unit renders the drum stems when `pazo-reza`
+            # is absent (SPEC §11.1), so the missing helper is not a gap to fix.
+            au_ready, au_reason = check_au_availability(
+                "reza", home=home, platform_name=platform_name
+            )
+            if au_ready:
+                available = True
+                reason = f"Not needed on macOS: the Reza Audio Unit renders drum stems offline. {au_reason}"
+                how_to_fix = ""
         entries.append(
             {
                 "id": capability,
@@ -286,12 +301,8 @@ def run_doctor(
     home: Path | None = None,
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
-    include_reza: bool = True,
 ) -> dict[str, Any]:
     """Run full prerequisite, format-compatibility, synth, audio-validation, and live-bridge checks.
-
-    ``include_reza=False`` is the published `full` profile: Reza is not released yet, so it is neither
-    required nor reported. The internal `suite` profile passes True.
     """
     resolved_home = (home or Path.home()).expanduser()
     plat = normalize_platform(platform_name)
@@ -305,13 +316,11 @@ def run_doctor(
     installed_plugin_paths: dict[str, Path | None] = {}
     missing_core_plugins = 0
     for label, candidates in get_plugin_checks(resolved_home, **kw):
-        if not include_reza and label.startswith("Reza"):
-            continue
         found = next((p for p in candidates if p.exists()), None)
         installed_plugin_paths[label] = found
         if label == "Trado VST3" and found is None and (trado_au := installed_au.get("Trado AU")):
             label, found = "Trado AU", trado_au
-        is_optional = label.startswith("Surge XT")
+        is_optional = label.startswith(("Surge XT", "Reza"))
         if found is None and not is_optional:
             missing_core_plugins += 1
         plugins.append(
@@ -329,7 +338,8 @@ def run_doctor(
     if installed_plugin_paths.get("Surge XT CLAP") or installed_plugin_paths.get("Surge XT VST3"):
         available_synths.append("surge")
 
-    tdrum = trado_drummer_dir(resolved_home, **kw)
+    tstyles = trado_styles_dir(resolved_home, **kw)
+    cstyles = casal_styles_dir(resolved_home, **kw)
     tsongs = trado_songs_dir(resolved_home, **kw)
     csongs = casal_songs_dir(resolved_home, **kw)
     rkits = reza_kits_dir(resolved_home, **kw)
@@ -395,14 +405,24 @@ def run_doctor(
             "how_to_fix": "Install Surge XT (CLAP and VST3).",
         },
         {
-            "id": "trado_drummer",
+            "id": "trado_styles",
             "name": "Trado Drummer Styles",
-            "status": "ok" if _count_files(tdrum, (".json", ".style")) > 0 else "missing",
+            "status": "ok" if _count_files(tstyles, (".json", ".style")) > 0 else "missing",
             "optional": True,
-            "path": str(tdrum),
-            "item_count": _count_files(tdrum, (".json", ".style")),
-            "enables": "Browsing and reusing installed Trado Drummer styles in list_catalog",
-            "how_to_fix": "Install Trado (or save styles in Trado/Drummer).",
+            "path": str(tstyles),
+            "item_count": _count_files(tstyles, (".json", ".style")),
+            "enables": "Reusing the user's own Drummer styles in list_catalog",
+            "how_to_fix": "Nothing to fix: styles appear here when they are saved (save_style).",
+        },
+        {
+            "id": "casal_styles",
+            "name": "Casal Styles",
+            "status": "ok" if _count_files(cstyles, (".json", ".style")) > 0 else "missing",
+            "optional": True,
+            "path": str(cstyles),
+            "item_count": _count_files(cstyles, (".json", ".style")),
+            "enables": "Reusing the user's own Casal styles in list_catalog",
+            "how_to_fix": "Nothing to fix: styles appear here when they are saved (save_style, or Save part as style in Casal).",
         },
         {
             "id": "trado_songs",
@@ -422,7 +442,7 @@ def run_doctor(
             "path": str(csongs),
             "item_count": _count_files(csongs, (".casalsong", ".json")),
             "enables": "Reusing installed Casal songs in list_catalog",
-            "how_to_fix": "Install Casal so Casal/songs is populated (otherwise Pazo composes songs from scratch).",
+            "how_to_fix": "Install Casal so Casal/Songs is populated (otherwise Pazo composes songs from scratch).",
         },
         {
             "id": "reza_kits",
@@ -506,6 +526,21 @@ def run_doctor(
     ]
 
     prerequisites += _check_bundle_capabilities(resolved_home, platform_name=plat, env=env)
+    for product in ("trado", "casal"):
+        directory = factory_styles_dir(product, **kw)
+        if directory is None:
+            continue
+        count = _count_files(directory, (".json", ".style"))
+        prerequisites.append({
+            "id": f"{product}_factory_styles",
+            "name": f"{product.title()} Factory Styles",
+            "status": "ok" if count else "missing",
+            "optional": True,
+            "path": str(directory),
+            "item_count": count,
+            "enables": f"Reusing {product.title()}'s factory styles in list_catalog",
+            "how_to_fix": "Reinstall Trado & Casal with an installer that lays out the factory styles.",
+        })
     skew = _helpers_skew_entry(resolved_home, platform_name=plat, env=env)
     if skew:
         prerequisites.append(skew)
@@ -516,10 +551,9 @@ def run_doctor(
     )
     casal_installed = bool(installed_plugin_paths.get("Casal VST3"))
     trado_installed = bool(installed_plugin_paths.get("Trado VST3"))
-    reza_installed = bool(installed_plugin_paths.get("Reza VST3"))
     has_synth = len(available_synths) > 0
     path1_ready = casal_installed and has_synth
-    path1_full_suite = path1_ready and trado_installed and reza_installed
+    path1_full_suite = path1_ready and trado_installed
     path2_ready = link_bin.is_file() and casal_installed and has_synth
 
     prepared_preset_folders = {
@@ -609,20 +643,4 @@ def run_doctor(
             },
         },
     }
-    return report if include_reza else _without_reza(report)
-
-
-def _without_reza(report: dict[str, Any]) -> dict[str, Any]:
-    """Drop every Reza entry from a doctor report (the published `full` profile)."""
-    report["prerequisites"] = [item for item in report["prerequisites"] if not item["id"].startswith("reza")]
-    report["format_compatibility"]["checks"].pop("reza", None)
-    report["audio_validation"]["by_type"].pop("reza", None)
-    for folders in (
-        report["live_bridge"]["prepared_preset_folders"],
-        report["delivery_paths"]["path2_live_template"]["prepared_preset_folders"],
-    ):
-        folders.pop("reza_pazo", None)
-    path1 = report["delivery_paths"]["path1_bitwig"]
-    trado_installed = any(p["name"].startswith("Trado") and p["installed"] for p in report["plugins"])
-    path1["full_suite_ready"] = path1["ready"] and trado_installed
     return report

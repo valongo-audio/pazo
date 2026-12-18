@@ -9,18 +9,18 @@ from pathlib import Path
 
 from ..state_packers import pack_reza_vstpreset
 
-REZA_STATE_VERSION = 16
-REZA_VOICE_VERSION = 5
+REZA_STATE_VERSION = 1
+REZA_VOICE_VERSION = 1
 REZA_NUM_VOICES = 16
 REZA_MAX_CHOKE_GROUP = 4
 
-# Exact Kick A base frequencies (Hz) per Reza Model index (0=909, 1=808, 2=606, 3=707, 4=REZA/SYN),
-# verified from drum-synth/library/engines/{909,808,606,707,syn}.xml.
+# Exact Kick A base frequencies (Hz) per Reza Model index (0=CLUB, 1=WARM, 2=PCM, 3=SNAP, 4=REZA),
+# verified from drum-synth/library/engines/{club,warm,pcm,snap,reza}.xml.
 KICK_A_BASE_FREQ_HZ: dict[int, float] = {
     0: 52.75,
     1: 47.7,
-    2: 55.0,
-    3: 57.4,
+    2: 57.4,
+    3: 55.0,
     4: 50.0,
 }
 
@@ -211,7 +211,7 @@ def _parse_float_attr(elem: ET.Element, name: str, lo: float, hi: float, where: 
 
 
 def validate_reza_xml(xml_text: str) -> list[str]:
-    """Validate a <REZA version="16"> XML document; returns a list of errors (empty = valid)."""
+    """Validate a <REZA version="1"> XML document; returns a list of errors (empty = valid)."""
     errors: list[str] = []
     try:
         root = ET.fromstring(xml_text)
@@ -357,7 +357,7 @@ _REZA_VOICE_FORBIDDEN_ATTRS: frozenset[str] = frozenset(
 
 
 def validate_reza_voice_xml(xml_text: str) -> list[str]:
-    """Validate a <REZA_VOICE version="5"> single-voice preset XML; returns a list of errors."""
+    """Validate a <REZA_VOICE version="1"> single-voice preset XML; returns a list of errors."""
     errors: list[str] = []
     try:
         root = ET.fromstring(xml_text)
@@ -404,7 +404,7 @@ def build_reza_state_xml(
     kit_source: str | Path,
     options: RezaBuildOptions | None = None,
 ) -> str:
-    """Load, validate, apply optional Kit Key / metadata overrides, and emit canonical <REZA version="16"> XML."""
+    """Load, validate, apply optional Kit Key / metadata overrides, and emit canonical <REZA version="1"> XML."""
     opts = options or RezaBuildOptions()
     if isinstance(kit_source, Path) or (isinstance(kit_source, str) and not kit_source.lstrip().startswith("<")):
         p = Path(kit_source).expanduser()

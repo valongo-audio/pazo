@@ -50,7 +50,6 @@ from pazo.native_check import check_song_natively
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_MANIFEST = REPO_ROOT / "examples/demo-session.pazo.json"
-SUITE_MANIFEST = os.environ.get("PAZO_SUITE_MANIFEST")
 
 
 def test_wheel_packaged_guides_and_setup(tmp_path):
@@ -324,14 +323,15 @@ def test_trado_note_map_accepted_by_native_reader(trado_map_workspace, trado_map
 
 @pytest.fixture
 def trado_profile_workspace(trado_map_workspace, monkeypatch):
-    from pazo import doctor, mcp_server, trado_author
+    from pazo import doctor, mcp_server, style_library, trado_author
 
     root = trado_map_workspace
     songs = root / "installed-songs"
     styles = root / "installed-styles"
     for module in (doctor, mcp_server):
         monkeypatch.setattr(module, "trado_songs_dir", lambda home=None, **kw: songs)
-        monkeypatch.setattr(module, "trado_drummer_dir", lambda home=None, **kw: styles)
+    for module in (doctor, style_library):
+        monkeypatch.setattr(module, "trado_styles_dir", lambda home=None, **kw: styles)
     monkeypatch.setattr(doctor, "get_au_component_checks", lambda home=None, **kw: [])
     checks = lambda home=None, **kw: [("Trado VST3", [root / "plug-ins/Trado.vst3"])]
     monkeypatch.setattr(doctor, "get_plugin_checks", checks)
@@ -383,7 +383,7 @@ def test_trado_profile_registry(trado_profile_workspace, monkeypatch):
     assert set(trado_tools) == {
         "doctor", "list_catalog", "format_guide", "read_workspace_file", "write_workspace_file",
         "create_trado_note_map", "validate_trado_note_map", "load_trado_note_map", "generate_trado_song",
-        "validate_asset",
+        "validate_asset", "save_style",
         "read_live_session", "read_live_part", "apply_live_edit", "revert_live_edit",
     }
     assert set(full_tools) == (set(trado_tools) - {"generate_trado_song"}) | {
@@ -1008,7 +1008,7 @@ class McpServerToolsTest(unittest.TestCase):
         self.assertFalse(bad["ok"])
 
     def test_tool_format_guide_serves_all_packaged_guides(self) -> None:
-        """One call per format (S09, S13b, S14 asked 6-17 times, in pairs)."""
+        """One call per format returns every packaged reference under client size caps."""
         listing = tool_format_guide("list")
         self.assertTrue(listing["ok"])
         kinds = ("pazo", "manifest", "template", "live", "trado", "casal", "reza", "vital", "surge", "mix")
@@ -1017,7 +1017,7 @@ class McpServerToolsTest(unittest.TestCase):
             res = tool_format_guide(kind)
             self.assertTrue(res["ok"], f"Guide {kind} failed: {res}")
             self.assertGreater(res["bytes"], 500)
-            # 34 KB (~9k tokens) leaves room for the palette references (D20) under client result caps.
+            # 34 KB (~9k tokens) leaves room for the palette references under client result caps.
             self.assertLess(res["bytes"], 34_000, f"Guide {kind} too large ({res['bytes']} bytes)")
 
         # Each format guide holds every reference an authoring run asked for separately.
@@ -1055,7 +1055,7 @@ class McpServerToolsTest(unittest.TestCase):
 
         self.assertEqual(set(typing.get_args(FormatGuideKind)), {"list", *_FORMAT_GUIDE_MAP})
         try:
-            server = create_mcp_server(profile="suite")
+            server = create_mcp_server(profile="full")
         except ImportError:
             self.skipTest("optional 'mcp' SDK not installed")
         schema = server._tool_manager._tools["format_guide"].parameters
@@ -1139,45 +1139,66 @@ class McpServerToolsTest(unittest.TestCase):
                     os.environ["PAZO_WORKSPACE_DIR"] = old_ws
 
     def test_tool_validate_asset_and_build_dawproject(self) -> None:
-        if not SUITE_MANIFEST:
-            self.skipTest("Set PAZO_SUITE_MANIFEST to a five-track full-suite fixture")
-
-        val = tool_validate_asset(str(SUITE_MANIFEST))
-        self.assertTrue(val["valid"], val["errors"])
-        self.assertEqual(val["kind"], "pazo-manifest")
-
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "mcp-built.dawproject"
-            res = tool_build_dawproject(
-                output_path=str(out),
-                manifest_path=str(SUITE_MANIFEST),
-                daw="bitwig",
+            root = Path(tmp)
+            bass_preset = root / "bass.vital"
+            self.assertTrue(tool_create_vital_preset(str(bass_preset), "MCP Bass", "bass", **vital_sketch("bass"))["ok"])
+            song_path = root / "bass.casalsong"
+            song_path.write_text(
+                json.dumps(
+                    {
+                        "format": "casal-song",
+                        "version": 1,
+                        "name": "MCP Song",
+                        "parts": [{"name": "Main", "bars": 4}],
+                        "tracks": [{"name": "Bass", "patterns": [{"lanes": {"gate": {"length": 4, "steps": [1, 0, 1, 0]}}}]}],
+                    }
+                ),
+                encoding="utf-8",
             )
+            manifest_path = root / "session.pazo.json"
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "title": "MCP Build Test",
+                        "tempo": 120,
+                        "tracks": [
+                            {
+                                "name": "Bass",
+                                "role": "bass",
+                                "casal": {"song": str(song_path), "track": "Bass"},
+                                "vital": {"preset": str(bass_preset)},
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            val = tool_validate_asset(str(manifest_path))
+            self.assertTrue(val["valid"], val["errors"])
+            self.assertEqual(val["kind"], "pazo-manifest")
+
+            out = root / "mcp-built.dawproject"
+            res = tool_build_dawproject(output_path=str(out), manifest_path=str(manifest_path), daw="bitwig")
             self.assertTrue(res["ok"], res)
-            self.assertEqual(res["track_count"], 5)
-            self.assertEqual(len(res["plugin_states"]), 10)
+            self.assertEqual(res["track_count"], 1)
+            self.assertEqual(len(res["plugin_states"]), 2)
             self.assertTrue(out.is_file())
 
             val_out = tool_validate_asset(str(out))
             self.assertTrue(val_out["valid"], val_out["errors"])
             self.assertEqual(val_out["kind"], "dawproject")
 
-            # VST3 host profiles: alias + manifest default, with MIDI Input hints relayed as warnings.
             for daw, expected in (("cubase", "cubase"), ("fender", "studiopro")):
-                out_v = Path(tmp) / f"mcp-{daw}.dawproject"
-                res_v = tool_build_dawproject(output_path=str(out_v), manifest_path=str(SUITE_MANIFEST), daw=daw)
+                out_v = root / f"mcp-{daw}.dawproject"
+                res_v = tool_build_dawproject(output_path=str(out_v), manifest_path=str(manifest_path), daw=daw)
                 self.assertTrue(res_v["ok"], res_v)
                 self.assertEqual(res_v["daw"], expected)
                 self.assertTrue(all(p.endswith(".vstpreset") for p in res_v["plugin_states"]))
                 self.assertTrue(any(w["code"] == "midi_input_manual" for w in res_v["warnings"]), res_v["warnings"])
-            res_default = tool_build_dawproject(
-                output_path=str(Path(tmp) / "mcp-default.dawproject"), manifest_path=str(SUITE_MANIFEST)
-            )
-            self.assertTrue(res_default["ok"], res_default)
-            self.assertEqual(res_default["daw"], "bitwig")
-            res_bad = tool_build_dawproject(
-                output_path=str(Path(tmp) / "bad.dawproject"), manifest_path=str(SUITE_MANIFEST), daw="protools"
-            )
+
+            res_bad = tool_build_dawproject(output_path=str(root / "bad.dawproject"), manifest_path=str(manifest_path), daw="protools")
             self.assertFalse(res_bad["ok"])
 
         # Providing neither manifest nor manifest_path returns clean error
@@ -1530,40 +1551,13 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_full_profile_is_the_suite_toolset_without_reza(tmp_path, monkeypatch):
+def test_full_profile_is_not_restricted():
     pytest.importorskip("mcp")
-    monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(tmp_path))
-    full = create_mcp_server(profile="suite")
-    released = create_mcp_server(profile="full")
 
     def listed(server):
         return {tool.name: tool.model_dump(by_alias=True) for tool in asyncio.run(server.list_tools())}
 
-    full_tools, tc_tools = listed(full), listed(released)
-    assert set(tc_tools) == set(full_tools)
-    assert "reza" in json.dumps(full_tools).lower()
-    assert "reza" not in json.dumps(tc_tools).lower()
-    assert [p.name for p in asyncio.run(released.list_prompts())] == ["pazo"]
-
-    def call(name, arguments):
-        result = asyncio.run(released.call_tool(name, arguments))
-        content = result[0] if isinstance(result, tuple) else getattr(result, "content", result)
-        return json.loads(content[0].text)
-
-    rejected = (
-        ("validate_asset", {"path": "kits/house.rezakit"}),
-        ("list_catalog", {"category": "reza_kits"}),
-        ("write_workspace_file", {"relative_path": "kits/v.rezavoice", "content": "<REZA_VOICE/>"}),
-        ("init_live_session", {"manifest": {"title": "t", "tracks": [{"name": "Drums", "trado": {}, "reza": {}}]}}),
-    )
-    for name, arguments in rejected:
-        answer = call(name, arguments)
-        assert answer["ok"] is False and "Reza is not part" in answer["error"], (name, answer)
-
-    manifest = tmp_path / "s.pazo.json"
-    manifest.write_text(json.dumps({"tracks": [{"name": "Drums", "chain": "reza"}]}), encoding="utf-8")
-    assert "Reza is not part" in call("build_dawproject", {"manifest_path": str(manifest), "output_path": str(tmp_path / "s.dawproject")})["error"]
-
-    catalog = call("list_catalog", {"category": "all", "limit": 1})
-    assert "reza" not in json.dumps(catalog).lower()
-    assert "reza" not in json.dumps(call("format_guide", {"kind": "list"})).lower()
+    full = create_mcp_server(profile="full")
+    # Reza is offered like any product; a machine without it learns that from doctor, not from a block.
+    assert "reza" in json.dumps(listed(full)).lower()
+    assert "say so and continue" in full.instructions

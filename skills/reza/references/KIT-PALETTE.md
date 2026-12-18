@@ -13,30 +13,30 @@ Reza is a 16-voice drum synthesizer with 5 engines that can be mixed per voice, 
 
 | Engine (`model`) | Reach for it when you want | Strong voices | Shape it with |
 |---|---|---|---|
-| `0` 909 | club punch, bright crack, metallic air | tight kick, clap, snare, hats, ride, crash | `punch` and `gear_pitch_depth` for the kick click; `sculpt_snap` for attack |
-| `1` 808 | deep boom, soft round body, electro snap | long tuned kick, snappy snare, 4-burst clap, cowbell, square-bank hats | long `decay` on Kick B as a tuned sub; `drive` + master `Crunch` for distorted trap kicks |
-| `2` 606 | lean, tight, high-tuned, minimal | lean kick, crisp hats and cymbals | short decays, high `tone`; pairs with Bits color for lo-fi |
-| `3` 707 | dry 8-bit PCM crack, 80s character | snare, clap, toms, cowbell, cymbals | `tune` shifts the sample clock; `decay` shapes the VCA |
-| `4` SYN | anything the classic engines cannot: tonal and designed drums | sine/tri/saw body kicks and toms, zaps, rising FX, noise snares, tuned noise percussion | `syn_wave`, `syn_mod` (`Drop`, `Rise`, `Sine`, `Random`), `syn_noise_filter` + `syn_noise_reso`, `syn_noise_gate` |
+| `0` CLUB | club punch, bright crack, metallic air | tight kick, clap, snare, hats, ride, crash | `punch` and `gear_pitch_depth` for the kick click; `sculpt_snap` for attack |
+| `1` WARM | deep boom, soft round body, electro snap | long tuned kick, snappy snare, 4-burst clap, cowbell, square-bank hats | long `decay` on Kick B as a tuned sub; `drive` + master `Crunch` for distorted trap kicks |
+| `2` PCM | dry 8-bit PCM crack, 80s character | snare, clap, toms, cowbell, cymbals | `tune` shifts the sample clock; `decay` shapes the VCA |
+| `3` SNAP | lean, tight, high-tuned, minimal (the WARM circuits, higher and shorter) | lean kick, crisp hats and cymbals | short decays, high `tone`; pairs with Bits color for lo-fi |
+| `4` REZA | anything the classic engines cannot: tonal and designed drums | sine/tri/saw body kicks and toms, zaps, rising FX, noise snares, tuned noise percussion | `syn_wave`, `syn_mod` (`Drop`, `Rise`, `Sine`, `Random`), `syn_noise_filter` + `syn_noise_reso`, `syn_noise_gate` |
 
-SYN ideas: a sine-body kick with long `Drop` for a clean sub; a `Rise` zap on `rim` for electro and trap FX; `Random` mod with gated BP noise for glitch percussion; a saw-body tom with high resonance noise for tribal drums; BP noise with high `syn_noise_reso` tuned to the key as a pitched shaker or wood block.
+REZA ideas: a sine-body kick with long `Drop` for a clean sub; a `Rise` zap on `rim` for electro and trap FX; `Random` mod with gated BP noise for glitch percussion; a saw-body tom with high resonance noise for tribal drums; BP noise with high `syn_noise_reso` tuned to the key as a pitched shaker or wood block.
 
-Mix engines inside one kit: a 909 kick A with an 808 kick B layered under drops, a 707 snare with a 909 clap, 606 hats over SYN percussion.
+Mix engines inside one kit: a CLUB kick A with a WARM kick B layered under drops, a PCM snare with a CLUB clap, SNAP hats over REZA percussion.
 
 ## 3. Character Recipes
 
 | Character | Engines | SCULPT and gear | Master |
 |---|---|---|---|
-| Clean club | 909 kick/clap/hats, 808 kick B | `snap` 15–30 on kick | `glue` 20–35, `room_duck` 20–50 |
-| Distorted trap / drill | 808 long kick B tuned to key, 909 hats with rolls | kick `drive` 40–70, `Sub` color | `Crunch`, `boom` 10–25 |
-| Industrial / EBM | 909 + SYN | `Metal` or `Bits` color, high `drive`, `excite` 30–60 | `Hard` drive mode, short room |
-| Lo-fi / dusty | 606 + 707 | `Bits` color 20–40, LP `filter` on hats, `snap` low | `tilt` negative, `humanize` 40–60 |
-| Organic / acoustic-ish | SYN body kick and toms, 909 snare | `gear_body_noise` up on snare, LP sculpt on toms | `snare_buzz` 15–30, `room_size` 40–55, `humanize` 35–55 |
-| Dub / roomy | 808 kick, SYN toms tuned to chord tones | long tom decays | `room_size` 60–85, `room_return` 40–60, `damp` high |
-| Minimal / micro | 606 + SYN clicks | short decays, `snap` 40–70 for clicky transients | `transients` positive, dry |
-| Electro / zap | 808 + SYN `Rise` | `snap` 55–90 (electro zap range) | `Crunch`, tight room |
-| Cinematic | SYN low toms, 909 crash | `Fold` color on toms, long decays | `boom` 20–40, big room |
-| Afro / latin | 808 conga and cowbell, 707 rim, SYN shaker | tune `perc` and `cowbell` to chord tones | warm room, `humanize` 30–50 |
+| Clean club | CLUB kick/clap/hats, WARM kick B | `snap` 15–30 on kick | `glue` 20–35, `room_duck` 20–50 |
+| Distorted trap / drill | WARM long kick B tuned to key, CLUB hats with rolls | kick `drive` 40–70, `Sub` color | `Crunch`, `boom` 10–25 |
+| Industrial / EBM | CLUB + REZA | `Metal` or `Bits` color, high `drive`, `excite` 30–60 | `Hard` drive mode, short room |
+| Lo-fi / dusty | SNAP + PCM | `Bits` color 20–40, LP `filter` on hats, `snap` low | `tilt` negative, `humanize` 40–60 |
+| Organic / acoustic-ish | REZA body kick and toms, CLUB snare | `gear_body_noise` up on snare, LP sculpt on toms | `snare_buzz` 15–30, `room_size` 40–55, `humanize` 35–55 |
+| Dub / roomy | WARM kick, REZA toms tuned to chord tones | long tom decays | `room_size` 60–85, `room_return` 40–60, `damp` high |
+| Minimal / micro | SNAP + REZA clicks | short decays, `snap` 40–70 for clicky transients | `transients` positive, dry |
+| Electro / zap | WARM + REZA `Rise` | `snap` 55–90 (electro zap range) | `Crunch`, tight room |
+| Cinematic | REZA low toms, CLUB crash | `Fold` color on toms, long decays | `boom` 20–40, big room |
+| Afro / latin | WARM conga and cowbell, PCM rim, REZA shaker | tune `perc` and `cowbell` to chord tones | warm room, `humanize` 30–50 |
 
 ## 4. Use the Whole Kit
 

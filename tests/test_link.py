@@ -101,7 +101,7 @@ def _valid_trado_song(name: str = "Basalt Live", kick_steps: str = "100010001000
 
 
 def _valid_reza_xml(kit_name: str = "Basalt Kit", master_vol: float = 0.0) -> str:
-    root = ET.Element("REZA", {"version": "16"})
+    root = ET.Element("REZA", {"version": "1"})
     ET.SubElement(root, "GLOBAL", {"midiChannel": "0", "kitName": kit_name, "ccvoice": "0"})
     master_attrs: dict[str, str] = {}
     for pname, lo, hi in MASTER_PARAM_SPECS:

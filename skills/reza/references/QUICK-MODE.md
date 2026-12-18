@@ -37,7 +37,7 @@ These caps replace the render. Never go past them in Quick Mode. Reza has no uni
 
 About **3 tool calls**: `doctor` (if needed), one file write, one `validate_asset`; at most one edit (then re-run `validate_asset`) if it fails. Start from these neutral templates; `model`, `tune`, `decay`, `tone`, `punch`, `filter`, `pan` and `room_send` are yours.
 
-Kit: `<REZA version="16">` holding `<GLOBAL midiChannel="0" kitName="..." ccvoice="0"/>`, then `<MASTER>`, then 16 `<VOICE>` with `index` `0..15`, `midiNote` in order `36 38 39 42 46 45 37 49 35 40 48 63 56 51 70 47`, and `chokeGroup="1"` only on `3` and `4`:
+Kit: `<REZA version="1">` holding `<GLOBAL midiChannel="0" kitName="..." ccvoice="0"/>`, then `<MASTER>`, then 16 `<VOICE>` with `index` `0..15`, `midiNote` in order `36 38 39 42 46 45 37 49 35 40 48 63 56 51 70 47`, and `chokeGroup="1"` only on `3` and `4`:
 
 ```xml
 <MASTER master_glue="28" master_drive="20" master_drive_mode="0" master_transients="12" master_boom="12" master_tilt="0" master_mix="100" master_clip="1" master_vol="0" master_humanize="22" master_room_size="40" master_room_damp="48" master_room_hpf="200" master_room_return="30" master_room_duck="0" master_snare_buzz="0" master_macro_decay="0" master_macro_tone="0" master_macro_punch="0" master_macro_tune="0" master_macro_tune_scope="1"/>
@@ -47,7 +47,7 @@ Kit: `<REZA version="16">` holding `<GLOBAL midiChannel="0" kitName="..." ccvoic
 Single voice:
 
 ```xml
-<REZA_VOICE version="5" name="Voice Name" sourceVoice="0">
+<REZA_VOICE version="1" name="Voice Name" sourceVoice="0">
 <SYNTH model="0" tune="0" decay="50" tone="50" punch="50" drive="0" filter="0" syn_wave="0" syn_mod="0" syn_noise_filter="1" syn_noise_reso="0" syn_noise_gate="0"/>
 <GEAR humanize="20" gear_pitch_depth="100" gear_pitch_time="100" gear_body_noise="0" gear_vel_curve="0"/>
 <SCULPT sculpt_color_mode="0" sculpt_color_amt="0" sculpt_filt_mode="0" sculpt_filt_cutoff="1200" sculpt_filt_env="0" sculpt_filt_reso="20" sculpt_snap_amt="0" sculpt_snap_freq="400" sculpt_excite_amt="0" sculpt_excite_focus="1400"/>

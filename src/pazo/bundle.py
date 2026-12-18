@@ -442,7 +442,8 @@ def render_session_midi(
     bars = sum(s.bars for s in manifest.arrangement) or math.ceil(
         max((t.end_tick for t in merged), default=0) / ticks_per_bar(manifest, DEFAULT_PPQ)
     )
-    seconds_per_bar = ticks_per_bar(manifest, 1) * 60.0 / manifest.tempo
+    # Whole PPQ first: ticks_per_bar(manifest, 1) floors 7/8 to 3 beats.
+    seconds_per_bar = ticks_per_bar(manifest, DEFAULT_PPQ) / DEFAULT_PPQ * 60.0 / manifest.tempo
     report: dict[str, Any] = {
         "schema": 1,
         "mode": "midi",

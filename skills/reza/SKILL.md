@@ -1,6 +1,6 @@
 ---
 name: reza
-description: Author, sculpt, tune and validate Reza drum kits (.rezakit / <REZA version="16">) and single-voice presets (.rezavoice / <REZA_VOICE version="5">) on all 5 engines (909, 808, 606, 707, SYN), with Kit Key tuning and Trado note-map compatibility. Use to create or customize drum voices or full kits for Reza or Pazo sessions.
+description: Author, sculpt, tune and validate Reza drum kits (.rezakit / <REZA version="1">) and single-voice presets (.rezavoice / <REZA_VOICE version="1">) on all 5 engines (CLUB, WARM, PCM, SNAP, REZA), with Kit Key tuning and Trado note-map compatibility. Use to create or customize drum voices or full kits for Reza or Pazo sessions.
 ---
 
 # Reza — Drum Kit & Single-Voice Synthesis Authoring
@@ -16,7 +16,7 @@ Call `doctor` first unless the environment was already checked in this conversat
 
 ## Brief & Questions
 
-Before writing XML, get the brief: full kit (`.rezakit`) or single voice (`.rezavoice`), genre/aesthetic, engine character (909, 808, 606, 707, SYN or hybrid), room/bus vibe (dry and punchy or spacious and glued), and the song key (`kit_key`) if tonal alignment matters.
+Before writing XML, get the brief: full kit (`.rezakit`) or single voice (`.rezavoice`), genre/aesthetic, engine character (CLUB, WARM, PCM, SNAP, REZA or hybrid), room/bus vibe (dry and punchy or spacious and glued), and the song key (`kit_key`) if tonal alignment matters.
 
 - Called by another agent (such as `pazo`): ask that agent for any missing field that changes the result. Inside `/pazo`, Pazo's intake rule governs user questions.
 - Called by a person: if kit vs. voice, genre/engine character or dry vs. roomy is missing, ask 1–3 closed questions in one round, each with a recommended option, before writing files.
@@ -29,15 +29,15 @@ Decide reuse, customize or create, and pick engines, SCULPT and master per voice
 
 | `model` | Engine | Kick A Base Pitch | Character & Best Use |
 | :---: | :--- | :---: | :--- |
-| `0` | **909** | `52.75 Hz` | Punchy club machine: fast kick sweep, bright snare/clap, sharp metallic hats & cymbals. |
-| `1` | **808** | `47.70 Hz` | Warm analog sub: deep bridged-T kick, snappy electro snare, even 4-burst clap, square-bank hats/cowbell. |
-| `2` | **606** | `55.00 Hz` | Tight high-tuned analog: lean kick, crisp bright hats & cymbals. |
-| `3` | **707** | `57.40 Hz` | Crisp 8-bit dry PCM: 80s synthwave/pop/electro crack (`tune` shifts clock, `decay` shapes VCA). |
-| `4` | **SYN ("Reza")** | `50.00 Hz` | Flexible custom synth: body waveform (`syn_wave`), pitch mod (`syn_mod`), filtered/gated noise (`syn_noise_*`). |
+| `0` | **CLUB** | `52.75 Hz` | Hybrid club machine: fast kick sweep, bright snare/clap, sharp metallic hats & cymbals. |
+| `1` | **WARM** | `47.70 Hz` | Warm analog sub: deep bridged-T kick, snappy electro snare, even 4-burst clap, square-bank hats/cowbell. |
+| `2` | **PCM** | `57.40 Hz` | Crisp 8-bit dry PCM: 80s synthwave/pop/electro crack (`tune` shifts clock, `decay` shapes VCA). |
+| `3` | **SNAP** | `55.00 Hz` | The WARM circuits with their own values: higher, shorter and tighter; lean kick, crisp hats & cymbals. |
+| `4` | **REZA** | `50.00 Hz` | Free synth: body waveform (`syn_wave`), pitch mod (`syn_mod`), filtered/gated noise (`syn_noise_*`). |
 
 ## Core Sound-Design Rules
 
-1. Complete XML: every `<REZA version="16">` has `<GLOBAL>`, `<MASTER>` (all 21 attributes) and all 16 `<VOICE index="0..15">` elements (all 50 parameter attributes plus routing attributes), as plain finite decimals with no units (`%`, `dB`, `st`, `Hz`). One missing, duplicate or out-of-range value rejects the whole file.
+1. Complete XML: every `<REZA version="1">` has `<GLOBAL>`, `<MASTER>` (all 21 attributes) and all 16 `<VOICE index="0..15">` elements (all 50 parameter attributes plus routing attributes), as plain finite decimals with no units (`%`, `dB`, `st`, `Hz`). One missing, duplicate or out-of-range value rejects the whole file.
 2. Pure DSP by default: leave `samplePath=""` and `sample_mix="0"` unless the user asks for a hybrid kit with portable `factory://<Category>/<File>.wav` URIs.
 3. Kit Key:
    - Saved `.rezakit` files keep `master_macro_tune="0"` and `master_macro_tune_scope="1"` (`Tonal`), so the kit is key-neutral on disk.
@@ -47,13 +47,13 @@ Decide reuse, customize or create, and pick engines, SCULPT and master per voice
    - `vol` around `-4..+1.5 dB` and `pan="0"` on Kick A/B and Snare A; subtle pan on hats, toms and percussion.
    - Kicks dry (`room_send="0"`); `12..35` send on snares, claps and toms into Space/Room; on `<MASTER>`, `master_room_duck` (`20..50` in club genres) plus `master_glue` / `master_drive` / `master_clip="1"` for cohesion.
    - Acoustic/pop kits (e.g. ballads): subtle `master_humanize` (`30..50`), `master_snare_buzz` (`15..30`), warm `master_room_size` (`35..50`), `master_drive_mode="0"` (Soft).
-5. Format: `.rezavoice` (`<REZA_VOICE version="5">`, no routing, mixer, room, EQ or comp attributes) for one standalone voice; `.rezakit` (`<REZA version="16">`) for a full 16-voice kit.
+5. Format: `.rezavoice` (`<REZA_VOICE version="1">`, no routing, mixer, room, EQ or comp attributes) for one standalone voice; `.rezakit` (`<REZA version="1">`) for a full 16-voice kit.
 
 ## Deep References
 
 Read before writing XML (also `format_guide("reza")`):
 
-- `references/KIT-AND-VOICE-SCHEMA.md`: the 21 `<MASTER>` attributes, the 16-voice slot/MIDI map, the 50 `<VOICE>` attributes, the `<REZA_VOICE version="5">` schema, per-instrument recipes and copy-ready XML skeletons.
+- `references/KIT-AND-VOICE-SCHEMA.md`: the 21 `<MASTER>` attributes, the 16-voice slot/MIDI map, the 50 `<VOICE>` attributes, the `<REZA_VOICE version="1">` schema, per-instrument recipes and copy-ready XML skeletons.
 - `references/KIT-PALETTE.md`: reuse vs create, engines by target sound, character recipes, tuned percussion.
 
 ## Output Destination
@@ -72,7 +72,7 @@ Read before writing XML (also `format_guide("reza")`):
 
 ## Live Editing
 
-To change an open Reza kit over Link: `read_live_session()` returns a view, not XML; call `read_live_part(id, "master" or voice index)` only if needed; `apply_live_edit` with `ops` (`voice/<index>/<attr>`, `master/<attr>`). Send a `payload` (whole `<REZA version="16">`) only for a whole new kit. Follow `format_guide("live")`.
+To change an open Reza kit over Link: `read_live_session()` returns a view, not XML; call `read_live_part(id, "master" or voice index)` only if needed; `apply_live_edit` with `ops` (`voice/<index>/<attr>`, `master/<attr>`). Send a `payload` (whole `<REZA version="1">`) only for a whole new kit. Follow `format_guide("live")`.
 
 ## Quick Mode
 

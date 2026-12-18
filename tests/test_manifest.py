@@ -81,16 +81,21 @@ class ManifestTest(unittest.TestCase):
         explicit = validate_manifest({"title": "T", "tempo": 120, "tracks": [dict(track, chain="trado")]}, validate_paths=False)
         self.assertEqual(explicit.tracks[0].chain, "trado")
 
-    def test_trado_and_reza_do_not_share_a_chain(self) -> None:
-        both = {"name": "Drums", "trado": {"song": "d.song"}, "reza": {"kit": "k.rezakit"}}
-        with self.assertRaises(ManifestValidationError):
-            validate_manifest({"title": "T", "tempo": 120, "tracks": [both]}, validate_paths=False)
+    def test_trado_goes_in_front_of_any_drum_instrument(self) -> None:
+        def track(**extra):
+            return {"name": "Drums", "role": "drums", "trado": {"song": "d.song"}, **extra}
+
+        def chain_of(t):
+            return validate_manifest({"title": "T", "tempo": 120, "tracks": [t]}, validate_paths=False).tracks[0]
+
+        with_reza = chain_of(track(reza={"kit": "k.rezakit"}))
+        self.assertEqual((with_reza.chain, with_reza.reza is not None), ("trado", True))
+        self.assertEqual(chain_of(track(chain="trado", reza={"kit": "k.rezakit"})).chain, "trado")
+        other = chain_of(track(instrument="Battery 4"))
+        self.assertEqual((other.chain, other.instrument), ("trado", "Battery 4"))
         with self.assertRaises(ManifestValidationError) as ctx:
-            validate_manifest({"title": "T", "tempo": 120, "tracks": [dict(both, chain="trado")]}, validate_paths=False)
-        self.assertIn("unexpected plugin block(s) ['reza']", str(ctx.exception))
-        with self.assertRaises(ManifestValidationError) as ctx:
-            validate_manifest({"title": "T", "tempo": 120, "tracks": [dict(both, chain="trado_reza")]}, validate_paths=False)
-        self.assertIn("chain must be one of", str(ctx.exception))
+            chain_of(track(reza={"kit": "k.rezakit"}, instrument="Battery 4"))
+        self.assertIn("one drum instrument per track", str(ctx.exception))
 
     def test_reza_is_its_own_chain_independent_of_trado(self) -> None:
         track = {"name": "Kit", "role": "drums", "reza": {"kit": "house.rezakit", "kit_key": "A"}}

@@ -244,10 +244,10 @@ def test_cli_diagnostics_both_profile_positions_and_full_profile(tmp_path: Path,
     assert f"pazo {__version__} — environment check" in capsys.readouterr().out
 
 
-def test_full_diagnostics_bundle_has_no_reza(tmp_path: Path) -> None:
+def test_full_diagnostics_bundle_reports_reza(tmp_path: Path) -> None:
     result = build_diagnostics_bundle(
         out_path=tmp_path / "bundle.zip", profile="full", home=tmp_path, platform_name="darwin", env={}
     )
     assert result.profile == "full"
     with zipfile.ZipFile(result.out_path) as zf:
-        assert "reza" not in zf.read("doctor.json").decode("utf-8").lower()
+        assert "reza" in zf.read("doctor.json").decode("utf-8").lower()

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -83,7 +84,7 @@ def test_trado_contract_docs_match_doctor_baseline(tmp_path):
         assert trado["pazo_writes"]["style_schema"] == 1
         assert formats["warnings"] == []
     assert "pazo_writes.style_schema = 1" in contract
-    assert 'accepts `schema: 1` and `schema: 2`' in contract
+    assert 'accepts only `schema: 1`' in contract
     assert "style baseline use schema 1" in spec
 
 
@@ -100,7 +101,7 @@ class DoctorDiagnosticsTests(unittest.TestCase):
                 "reza_plugin",
                 "vital_plugin",
                 "surge_plugin",
-                "trado_drummer",
+                "trado_styles",
                 "trado_songs",
                 "casal_songs",
                 "reza_kits",
@@ -225,6 +226,24 @@ class DoctorDiagnosticsTests(unittest.TestCase):
             self.assertEqual(folders_after["surge_pazo"]["item_count"], 1)
             self.assertEqual(folders_after["reza_pazo"]["item_count"], 1)
 
+    def test_doctor_treats_missing_pazo_reza_as_fine_when_the_reza_au_renders(self) -> None:
+        def reza_render(au_ready: bool, plat: str) -> dict:
+            with tempfile.TemporaryDirectory() as tmp, mock.patch(
+                "pazo.doctor.check_au_availability",
+                return_value=(au_ready, "Ready (/Library/Audio/Plug-Ins/Components/Reza.component)." if au_ready else "Reza component not installed."),
+            ):
+                report = run_doctor(home=Path(tmp), platform_name=plat, env={})
+            return {p["id"]: p for p in report["prerequisites"]}["reza_render"]
+
+        ready = reza_render(True, "darwin")
+        self.assertEqual(ready["status"], "ok")
+        self.assertIn("Not needed on macOS", ready["reason"])
+        self.assertEqual(ready["how_to_fix"], "")
+
+        absent = reza_render(False, "darwin")
+        self.assertEqual(absent["status"], "missing")
+        self.assertTrue(absent["how_to_fix"])
+
     @unittest.skipIf(sys.platform == "win32", "fake helpers are shebang scripts")
     def test_doctor_probes_bundle_helpers_by_executable_and_contract(self) -> None:
         from pazo.link import pazo_midi_binary, pazo_reza_binary
@@ -239,7 +258,9 @@ class DoctorDiagnosticsTests(unittest.TestCase):
             report = run_doctor(home=home, platform_name=plat, env=env)
             return {p["id"]: p for p in report["prerequisites"]}
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(
+            "pazo.doctor.check_au_availability", return_value=(False, "Reza component not installed.")
+        ):
             for plat in ("darwin", "linux", "win32"):
                 with self.subTest(plat):
                     home = Path(tmp) / plat
@@ -306,14 +327,9 @@ def test_doctor_warns_when_the_two_helpers_come_from_different_builds(tmp_path: 
     assert "build-a" in skew[0]["reason"] and "build-b" in skew[0]["reason"]
 
 
-def test_released_doctor_neither_requires_nor_reports_reza(tmp_path: Path) -> None:
-    full = run_doctor(home=tmp_path, platform_name="darwin", env={})
-    released = run_doctor(home=tmp_path, platform_name="darwin", env={}, include_reza=False)
-
-    assert any(p["name"].startswith("Reza") for p in full["plugins"])
-    assert "reza" not in json.dumps(released).lower()
-    # Reza is a core plugin in the internal suite only: missing it never fails the published doctor.
-    assert released["missing_plugins"] == full["missing_plugins"] - 1
-    assert {p["id"] for p in full["prerequisites"]} - {p["id"] for p in released["prerequisites"]} == {
-        "reza_plugin", "reza_kits", "reza_voices", "reza_render",
-    }
+def test_doctor_reports_reza_as_optional(tmp_path: Path) -> None:
+    report = run_doctor(home=tmp_path, platform_name="linux", env={"HOME": str(tmp_path)})
+    reza = [p for p in report["plugins"] if p["name"].startswith("Reza")]
+    assert reza and all(p["optional"] for p in reza)
+    required = [p for p in report["plugins"] if not p["installed"] and not p["optional"]]
+    assert report["missing_plugins"] == len(required)

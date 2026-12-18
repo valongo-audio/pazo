@@ -68,7 +68,7 @@ def test_tools_list_is_the_trado_profile_and_apply_live_edit_repeats_the_rule(cl
     assert trado_tools == {
         "apply_live_edit", "create_trado_note_map", "doctor", "format_guide", "generate_trado_song", "list_catalog",
         "load_trado_note_map", "read_live_part", "read_live_session", "read_workspace_file", "revert_live_edit",
-        "validate_asset", "validate_trado_note_map", "write_workspace_file",
+        "validate_asset", "validate_trado_note_map", "write_workspace_file", "save_style",
     }
     described = {t.name: t.description or "" for t in client.tools()}
     assert "NEVER automate" in described["apply_live_edit"]

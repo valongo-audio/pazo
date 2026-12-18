@@ -1,7 +1,7 @@
-"""Pure-Python state builder and validator for Casal (.casalsong -> <CASAL version="5"> XML -> .vstpreset).
+"""Pure-Python state builder and validator for Casal (.casalsong -> <CASAL version="1"> XML -> .vstpreset).
 
 Faithfully implements Casal's deterministic recipe generator (CasalGenerator.h, CasalTies.h,
-CasalLaneIndex.h, CasalHarmony.h hash64) and v5 state XML serialization (CasalState.h)
+CasalLaneIndex.h, CasalHarmony.h hash64) and v1 state XML serialization (CasalState.h)
 so both explicit-lane and recipe-driven factory/custom .casalsong files open cleanly in Casal.
 """
 
@@ -16,7 +16,7 @@ from typing import Any
 
 from ..state_packers import pack_casal_vstpreset
 
-CASAL_STATE_VERSION = 5
+CASAL_STATE_VERSION = 1
 CASAL_NUM_PATTERNS = 32
 CASAL_NUM_LANES = 17
 CASAL_MAX_STEPS = 32
@@ -1439,7 +1439,7 @@ def build_casal_state_xml(
     song_source: dict[str, Any] | str | Path,
     options: CasalBuildOptions | None = None,
 ) -> str:
-    """Convert a .casalsong into a valid <CASAL version="5"> XML string ready for JUCE VC2! packing."""
+    """Convert a .casalsong into a valid <CASAL version="1"> XML string ready for JUCE VC2! packing."""
     opts = options or CasalBuildOptions()
 
     if isinstance(song_source, dict):

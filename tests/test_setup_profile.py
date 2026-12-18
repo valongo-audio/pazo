@@ -24,8 +24,6 @@ from pazo.setup_env import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NON_TRADO_SKILLS = ("pazo", "casal", "reza", "vital-preset", "surge-preset", "mix")
-# The published `full` profile leaves Reza out; only the internal `suite` links it.
-RELEASED_NON_TRADO_SKILLS = tuple(name for name in NON_TRADO_SKILLS if name != "reza")
 
 
 def _make_fake_wheel_root(tmp_path: Path) -> Path:
@@ -272,7 +270,7 @@ def test_trado_profile_switching_from_full_cleans_non_trado_links(tmp_path: Path
 
     assert run_setup(home=home, repo_root=REPO_ROOT, clients="antigravity", profile="full", platform_name="darwin") == 0
     skill_dir = home / ".gemini/config/skills"
-    assert {p.name for p in skill_dir.iterdir()} == {"trado", *RELEASED_NON_TRADO_SKILLS}
+    assert {p.name for p in skill_dir.iterdir()} == {"trado", *NON_TRADO_SKILLS}
     assert (vital_user_presets_root(home, platform_name="darwin") / "Pazo").is_dir()
     assert surge_pazo_skin_dir(home, platform_name="darwin").is_dir()
 
@@ -359,7 +357,7 @@ def test_default_full_profile_unchanged(tmp_path: Path) -> None:
     rc = run_setup(home=home, repo_root=REPO_ROOT, clients="antigravity,codex", platform_name="darwin", env={})
     assert rc == 0
 
-    assert {p.name for p in (home / ".gemini/config/skills").iterdir()} == {"trado", *RELEASED_NON_TRADO_SKILLS}
+    assert {p.name for p in (home / ".gemini/config/skills").iterdir()} == {"trado", *NON_TRADO_SKILLS}
     agy = json.loads((home / ".gemini/config/mcp_config.json").read_text(encoding="utf-8"))
     assert agy["mcpServers"]["pazo-mcp"]["args"][-1] == "pazo-mcp"
     assert "--profile" not in agy["mcpServers"]["pazo-mcp"]["args"]
@@ -414,7 +412,7 @@ def _fake_casal_presets(tmp_path: Path) -> Path:
     return src
 
 
-def test_full_profile_links_everything_but_reza_and_installs_casal_presets(tmp_path: Path) -> None:
+def test_full_profile_links_everything_and_installs_casal_presets(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     src = _fake_casal_presets(tmp_path)
@@ -427,7 +425,7 @@ def test_full_profile_links_everything_but_reza_and_installs_casal_presets(tmp_p
     assert rc == 0
 
     linked = {p.name for p in (home / ".gemini/config/skills").iterdir()}
-    assert linked == {"trado", *RELEASED_NON_TRADO_SKILLS}
+    assert linked == {"trado", *NON_TRADO_SKILLS}
     agy = json.loads((home / ".gemini/config/mcp_config.json").read_text(encoding="utf-8"))
     assert "--profile" not in agy["mcpServers"]["pazo-mcp"]["args"]
 
@@ -473,18 +471,11 @@ def test_casal_presets_without_the_installer_only_inform(tmp_path: Path, capsys:
     assert not (vital_user_presets_root(home, platform_name="linux", env={}) / "Casal").exists()
 
 
-def test_cli_default_profile_rejects_reza_rendering(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit) as exc:
-        cli_main(["au-render", "reza", "kit.rezakit", "out.wav"])
-    assert exc.value.code == 2
-    assert "Reza is not part of this Pazo release" in capsys.readouterr().err
+def test_cli_default_profile_renders_reza_like_any_preset(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # No profile block: the render runs and fails only on what is really missing (here, the kit file).
+    rc = cli_main(["au-render", "reza", str(tmp_path / "kit.rezakit"), str(tmp_path / "out.wav")])
+    assert rc != 0
+    out = capsys.readouterr()
+    assert "kit.rezakit" in out.out + out.err
+    assert "release" not in (out.out + out.err).lower()
 
-
-def test_suite_profile_also_links_reza(tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    rc = run_setup(home=home, repo_root=REPO_ROOT, clients="antigravity", profile="suite", platform_name="darwin", env={})
-    assert rc == 0
-    assert {p.name for p in (home / ".gemini/config/skills").iterdir()} == {"trado", *NON_TRADO_SKILLS}
-    agy = json.loads((home / ".gemini/config/mcp_config.json").read_text(encoding="utf-8"))
-    assert agy["mcpServers"]["pazo-mcp"]["args"][-2:] == ["--profile", "suite"]

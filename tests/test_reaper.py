@@ -102,7 +102,7 @@ def _sample_casal_song() -> dict[str, Any]:
 
 
 def _sample_reza_xml() -> str:
-    root = ET.Element("REZA", {"version": "16"})
+    root = ET.Element("REZA", {"version": "1"})
     ET.SubElement(root, "GLOBAL", {"midiChannel": "0", "kitName": "Reaper Kit", "ccvoice": "0"})
     master_attrs: dict[str, str] = {}
     for pname, lo, hi in MASTER_PARAM_SPECS:

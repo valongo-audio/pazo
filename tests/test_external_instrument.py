@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -153,6 +154,12 @@ class BuildersTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
+        # The builders look up bundle names in the system VST3 folders: use a fake one, not this machine's.
+        vst3 = self.root / "VST3"
+        (vst3 / "Battery 4.vst3").mkdir(parents=True)
+        dirs = mock.patch("pazo.external_plugins.default_vst3_dirs", return_value=[vst3])
+        dirs.start()
+        self.addCleanup(dirs.stop)
         (self.root / "d.tradosong").write_text(json.dumps(SONG), encoding="utf-8")
         self.ini = self.root / "reaper-vstplugins64.ini"
         self.ini.write_text(INI, encoding="utf-8")

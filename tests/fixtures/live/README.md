@@ -32,4 +32,4 @@ Anonymized Link snapshots for testing two Casal instances, one Trado instance an
 
 ## Reza
 
-`<PAZO_LIVE gen id kind edit_rev track song_name playing>` wrapping one `<REZA version="16">` with `<GLOBAL midiChannel kitName ccvoice/>`, `<MASTER>` (21 attributes) and 16 `<VOICE index="0".."15">` (55 attributes each). No `active_part` or `song_mode` in the wrapper.
+`<PAZO_LIVE gen id kind edit_rev track song_name playing>` wrapping one `<REZA version="1">` with `<GLOBAL midiChannel kitName ccvoice/>`, `<MASTER>` (21 attributes) and 16 `<VOICE index="0".."15">` (55 attributes each). No `active_part` or `song_mode` in the wrapper.

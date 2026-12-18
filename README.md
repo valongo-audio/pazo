@@ -1,6 +1,6 @@
 # Pazo by Valongo Audio
 
-**Open-source local MCP server, CLI, and DAW orchestrator for the Valongo Audio suite (`Trado`, `Casal`, `Vital`, and `Surge XT`).**
+**Open-source local MCP server, CLI, and DAW orchestrator for the Valongo Audio suite (`Trado`, `Reza`, `Casal`, `Vital`, and `Surge XT`).**
 
 Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode, or LM Studio) directly to **[Trado and Casal](https://github.com/valongo-audio/trado-casal)** and your synth instruments on your computer. Rather than generating rendered audio in the cloud, Pazo writes validated, native, editable musical files — drum songs, harmonic arrangements, synth presets, and complete multi-track DAW projects — and can apply live edits to your running DAW session.
 
@@ -15,6 +15,7 @@ Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, C
 
 - **Multi-track sessions & DAW projects:** plans song structure, tempo, key, and bar counts from a brief, and compiles ready-to-open projects for **Bitwig Studio** (`.dawproject`), **REAPER** (`.rpp`), and **MorningDAW** (`.mdproject`) — or populates a 6-track live template in **Logic Pro**, **Ableton Live**, **Cubase**, **Fender Studio Pro 8**, and **UA LUNA**.
 - **Drums for Trado:** authors and validates multi-part `.tradosong` arrangements (including odd meters, fills, and Song Mode sequences), reusable `.style` files for Trado's Drummer XY pad, and `<TRADOKIT>` XML note maps for any drum plug-in from a pad list or screenshot.
+- **Drum kits and voices for Reza (Experimental):** designs `.rezakit` kits and single `.rezavoice` voices on Reza's five engines, tuned to the song's key, validated against Reza's format and level-checked offline when Reza's Audio Unit is installed; it can also put Reza on a session's Drums track.
 - **Harmony, bass & melodies for Casal:** builds multi-track `.casalsong` files (chords, bass, arpeggios, leads, and pads) with shared progressions, register separation, voicings, strums, and XY-responsive styles aligned to your drum sections.
 - **Original synth presets (Vital & Surge XT):** creates and edits `.vital` and `.fxp` patches from text briefs, track roles, or a WAV reference — wired with named Macros and CC 1 / CC 74 expression for Casal and checked by macOS audio-level validation.
 - **Non-destructive mix pass:** optional gain staging, stereo placement, subtractive EQ, dynamics, and master limiting written directly into generated DAW projects.
@@ -28,16 +29,16 @@ Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, C
 
 ### Prerequisites
 
-1. Install **[Trado & Casal for macOS](https://github.com/valongo-audio/trado-casal/releases/download/v1.0.0-beta.6/Trado-Casal-macOS-beta6.pkg)** (one signed installer that also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory Vital presets). Match the Pazo release to your Trado & Casal installer. On macOS, leave **Pazo — AI assistant** selected in that installer and it installs and registers Pazo for you: skip the install command below.
+1. Install **[Trado & Casal for macOS](https://github.com/valongo-audio/trado-casal/releases/download/v1.0.0-beta.7/Trado-Casal-macOS-beta7.pkg)** (one signed installer that also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory Vital presets). Match the Pazo release to your Trado & Casal installer. On macOS, leave **Pazo — AI assistant** selected in that installer and it installs and registers Pazo for you: skip the install command below.
 2. Have Python 3.12+ (or [uv](https://docs.astral.sh/uv/getting-started/installation/)) and an MCP-compatible AI app (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode, or LM Studio).
 3. Optional instruments for full multi-track sessions: a drum plug-in of your choice for Trado, plus **Vital** and/or **Surge XT** for Casal synth tracks and preset design.
 
-### Install Pazo 1.0 Beta 7
+### Install Pazo 1.0 Beta 8
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.7/pazo-1.0.0b7-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.8/pazo-1.0.0b8-py3-none-any.whl"
 pazo setup
 ```
 
