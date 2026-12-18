@@ -2,7 +2,7 @@
 
 Pazo is the local AI copilot for the Valongo Audio suite. It runs on your computer as an MCP server (`pazo-mcp`) and a command-line tool (`pazo`), so the AI assistant you already use — cloud or 100% local — can write music and sounds for your instruments: drum songs and Drummer styles for **Trado**, drum kits and voices for **Reza**, chords, basslines, arpeggios and melodies for **Casal**, original presets for **Vital** and **Surge XT**, and complete multi-track sessions that open in your DAW.
 
-Pazo never generates audio and never hands you a flat MIDI dump. Everything it writes is a native, editable file — `.tradosong`, `.casalsong`, `.style`, `.vital`, `.fxp`, a DAW project — validated before you open it, and it can edit the session that is already open in your DAW. You stay in control of every step, note and knob.
+Pazo never generates audio. Everything it writes is a native, editable file — `.tradosong`, `.casalsong`, `.style`, `.vital`, `.fxp`, a DAW project — validated before you open it, and it can edit the session that is already open in your DAW. You stay in control of every step, note and knob. When you want plain MIDI files as well, Pazo exports them from the plug-ins' own engines.
 
 Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User Guide](https://valongoaudio.com/docs/trado/) and the [Casal User Guide](https://valongoaudio.com/docs/casal/).
 
@@ -44,10 +44,10 @@ Pazo builds only with what you have installed. It checks your instruments first 
 
 ## Requirements and install
 
-Pazo runs locally on **macOS, Linux and Windows** (Python 3.12+). To hear sessions and edit them live you need, on macOS:
+Pazo runs locally on your Mac (Python 3.12+), next to Trado, Casal and Reza. The Python package also installs on Linux and Windows to write and validate files, but hearing sessions and editing them live needs macOS and:
 
 - **Trado and Casal**, installed with the signed macOS installer (see [Trado User Guide — macOS and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). The installer also places the local `pazo-link` and `pazo-midi` helpers in `/Library/Application Support/Valongo Audio/bin/`.
-- **Reza** (Experimental, optional), in the same installer, to hear and use the kits and voices Pazo writes. Reza's Audio Unit also lets Pazo check them offline.
+- **Reza** (optional), in the same installer, to hear and use the kits and voices Pazo writes. Reza's Audio Unit also lets Pazo check them offline.
 - **Vital** and/or **Surge XT** (both free) for synth tracks and presets.
 - **A drum instrument** of your choice for Trado (Logic Drum Kit Designer, BFD, Groove Agent, a Drum Rack or any kit with a note map).
 
@@ -332,14 +332,14 @@ See [Trado User Guide — Note maps](https://valongoaudio.com/docs/trado/#note-m
 
 ## Drum sounds with Reza
 
-**Reza** (Experimental) is the suite's drum synthesizer: 16 voices on five engines (`CLUB`, `WARM`, `PCM`, `SNAP` and `REZA`). Pazo can design a whole kit (`.rezakit`) or a single voice (`.rezavoice`), check it against Reza's format and, when Reza's Audio Unit is installed, render it offline to measure peak, level per voice and headroom. It reports numbers only: whether it sounds right is your call.
+**Reza** is the suite's drum synthesizer: 16 voices on five engines (`CLUB`, `WARM`, `PCM`, `SNAP` and `REZA`). Pazo can design a whole kit (`.rezakit`) or a single voice (`.rezavoice`), check it against Reza's format and, when Reza's Audio Unit is installed, render it offline to measure peak, level per voice and headroom. It reports numbers only: whether it sounds right is your call.
 
 - **A kit for a session.** When you ask for synthesized drums in a full track, Pazo can put Reza on the Drums track after Trado, write or pick the kit and tune it to the song's key, so the kick lands on the tonic and the rest stays put.
 - **A kit or a voice on its own.** Pazo saves the file in `~/Library/Application Support/Valongo Audio/Reza/Kits/` or `…/Reza/Voices/`. Load a kit from Reza's kit browser (the **USER** filter, or **Open Kits Folder…**) and a voice from the voice-preset button of any voice. Both reach you validated: Reza rejects a file with anything wrong whole, without touching your kit.
 - **Live.** With Link on, Pazo reads the kit open in a Reza instance and sends changes to it without cutting the audio. Every change is one undo step labelled `Pazo`, and Reza refuses a patch if you touched something while Pazo was preparing it.
 - **Reuse before creating.** Pazo browses the factory and user kits first (`list_catalog`) and only writes a new one when nothing fits what you asked for.
 
-Reza is Experimental: the sound, parameters and kit format may change between versions, without migration. Install Reza and Pazo from the same release. See the [Reza User Guide](https://valongoaudio.com/docs/reza/) for the kit browser, voices and engines.
+Install Reza and Pazo from the same release. See the [Reza User Guide](https://valongoaudio.com/docs/reza/) for the kit browser, voices and engines.
 
 ## Harmony and lines with Casal
 
@@ -487,7 +487,7 @@ The `trado` profile exposes 15 tools: `doctor`, `list_catalog`, `save_style`, `f
 
 - **100% local execution, zero telemetry:** Pazo runs directly on your machine with no Valongo Audio account, no cloud relay, and no analytics. When you use a hosted language model, your AI client handles prompts, attachments, and tool results under its provider’s terms. For offline use, configure **LM Studio** with a local model.
 - **Ephemeral live snapshots:** `read_live_session` deletes temporary snapshot files from `~/Library/Application Support/Valongo Audio/live/` immediately after reading them into session memory.
-- **Bounded local logs:** Pazo writes a small, size-limited diagnostic log to `~/Library/Logs/Valongo Audio/Pazo/pazo.log`.
+- **Bounded local logs:** Pazo writes a small, size-limited diagnostic log to `~/Library/Application Support/Valongo Audio/Pazo/Logs/pazo.log`.
 - **Sanitized support bundles:** run `pazo diagnostics` to create a local ZIP. Your username, home path, and credential-like tokens are stripped automatically, and no audio, MIDI, prompts, or project paths are included. Nothing is uploaded — inspect the ZIP before attaching it to a bug report.
 
 ## Troubleshooting
