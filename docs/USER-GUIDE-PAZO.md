@@ -16,7 +16,6 @@ Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User
 - [Drum sounds with Reza](#drum-sounds-with-reza)
 - [Harmony and lines with Casal](#harmony-and-lines-with-casal)
 - [Vital and Surge XT presets](#vital-and-surge-xt-presets)
-- [Mix pass](#mix-pass)
 - [Live DAW editing with Pazo Link](#live-daw-editing-with-pazo-link)
 - [MIDI files](#midi-files)
 - [Example prompts](#example-prompts)
@@ -36,7 +35,6 @@ Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User
 | A kit mapping | XML note map from a screenshot or pad table | Trado → Settings → Note map |
 | Chords, bass, arps, melodies | `.casalsong` with shared progression, voicings, strums and styles | Casal |
 | A synth sound | Original `.vital` or `.fxp` preset, level-checked | Vital or Surge XT |
-| A mix | Levels, pan, EQ, dynamics and an optional master pass in the session | The DAW project |
 | A change to what's playing | A live edit of the open Trado or Casal instance | Your running DAW |
 | MIDI files | `song.mid` plus one file per track and part | Any DAW or tool |
 
@@ -101,7 +99,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 
 | Profile | What it gives your assistant | Use it when |
 | --- | --- | --- |
-| `full` | The whole suite: sessions and DAW projects, Trado, Casal, Vital, Surge XT, mixing, live editing, MIDI export. | You want everything (recommended). |
+| `full` | The whole suite: sessions and DAW projects, Trado, Casal, Vital, Surge XT, live editing, MIDI export. | You want everything (recommended). |
 | `trado` | Drums only: Trado songs, styles, note maps and live editing (15 tools). | You only use Trado and want a smaller toolset for a small local model. |
 
 Prefer installing from a local Git checkout?
@@ -226,16 +224,16 @@ Pazo delivers multi-track sessions in two ways, depending on your DAW: a **proje
 
 ### Choosing the right path for your DAW
 
-| DAW | Delivery | Plug-in state & routing | Mix pass |
-| --- | --- | --- | --- |
-| **Bitwig Studio** | Project file (`.dawproject`) | Same-track chains (`Trado`/`Casal` VST3 → `Vital`/`Surge XT` CLAP), section markers, zero manual routing. | Full (levels, pan, EQ, comp, gate, limiter) |
-| **REAPER** | Project file (`.rpp`) | Same-track VST3 FX chains (MIDI flows sequentially), cue markers, zero manual routing. | Levels & pan |
-| **MorningDAW** | Project file (`.mdproject`) | Same-track pre-instrument VST3 chains, section markers, linear by default (optional `scenes` layout). | Levels & pan |
-| **Logic Pro** | Live template (`init_live_session`) | One-time 6-track template with AU MIDI FX (`Trado MIDI`, `Casal MIDI`); Pazo fills every slot live. | In your DAW |
-| **Ableton Live** | Live template (`init_live_session`) | One-time 6-track template with paired MIDI routing; Pazo fills every slot live. | In your DAW |
-| **Cubase** | Live template (`.dawproject` on request) | Template avoids manual routing; `.dawproject` imports VST3 chains + mix FX, then you pick each MIDI input once. | Full in `.dawproject` |
-| **Fender Studio Pro** | Live template (`.dawproject` on request) | Template avoids manual routing; `.dawproject` imports VST3 chains + mix FX, then you pick each MIDI input once. | Full in `.dawproject` |
-| **UA LUNA & others** | Live template (`init_live_session`) | One-time 6-track template; Pazo fills every slot live. | In your DAW |
+| DAW | Delivery | Plug-in state & routing |
+| --- | --- | --- |
+| **Bitwig Studio** | Project file (`.dawproject`) | Same-track chains (`Trado`/`Casal` VST3 → `Vital`/`Surge XT` CLAP), section markers, zero manual routing. |
+| **REAPER** | Project file (`.rpp`) | Same-track VST3 FX chains (MIDI flows sequentially), cue markers, zero manual routing. |
+| **MorningDAW** | Project file (`.mdproject`) | Same-track pre-instrument VST3 chains, section markers, linear by default (optional `scenes` layout). |
+| **Logic Pro** | Live template (`init_live_session`) | One-time 6-track template with AU MIDI FX (`Trado MIDI`, `Casal MIDI`); Pazo fills every slot live. |
+| **Ableton Live** | Live template (`init_live_session`) | One-time 6-track template with paired MIDI routing; Pazo fills every slot live. |
+| **Cubase** | Live template (`.dawproject` on request) | Template avoids manual routing; `.dawproject` imports VST3 chains, then you pick each MIDI input once. |
+| **Fender Studio Pro** | Live template (`.dawproject` on request) | Template avoids manual routing; `.dawproject` imports VST3 chains, then you pick each MIDI input once. |
+| **UA LUNA & others** | Live template (`init_live_session`) | One-time 6-track template; Pazo fills every slot live. |
 
 ### Path 1 — a project file
 
@@ -243,25 +241,25 @@ Pazo compiles `session.pazo.json` into a validated project file inside `~/Music/
 
 #### Bitwig Studio (`.dawproject`)
 
-- **What gets written:** One track per role (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`), with `Trado` or `Casal` (VST3) chained directly before `Vital` or `Surge XT` (CLAP), full embedded plug-in states, tempo, time signature, section markers, track colors, mixer gain/pan, and any `.dawproject` mix-pass processors (EQ, compressor, gate, limiter).
+- **What gets written:** One track per role (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`), with `Trado` or `Casal` (VST3) chained directly before `Vital` or `Surge XT` (CLAP), full embedded plug-in states, tempo, time signature, section markers, track colors, and track levels and pan.
 - **Opening it:** Double-click the `.dawproject` (or **File → Open** in Bitwig) and press play. Everything is already routed and loaded — for `Drums`, load your preferred drum instrument after Trado if your session uses an external kit.
 - **Limits:** `.dawproject` v1.0 stores a single static tempo and time signature per project (no mid-song tempo or meter changes).
 
 #### REAPER (`.rpp`)
 
-- **What gets written:** A native REAPER project with same-track `<FXCHAIN>` VST3 chains — REAPER passes MIDI sequentially from `Trado` or `Casal` into the synth on the same track with zero manual bus wiring — plus cue markers for every section, track colors, mixer gain/pan, and embedded VST3 plug-in states.
+- **What gets written:** A native REAPER project with same-track `<FXCHAIN>` VST3 chains — REAPER passes MIDI sequentially from `Trado` or `Casal` into the synth on the same track with zero manual bus wiring — plus cue markers for every section, track colors, track levels and pan, and embedded VST3 plug-in states.
 - **Opening it:** Open the `.rpp` in REAPER and press play. REAPER must have scanned the VST3 versions of Trado, Casal, Vital, and/or Surge XT at least once so their plug-in IDs are known.
-- **Limits:** Like `.dawproject`, generated `.rpp` sessions keep one static tempo and meter. Mix-pass stock FX processors (EQ, compressor, gate, limiter) are `.dawproject`-only; REAPER projects receive track volume and pan.
+- **Limits:** Like `.dawproject`, generated `.rpp` sessions keep one static tempo and meter.
 
 #### MorningDAW (`.mdproject`)
 
-- **What gets written:** A native MorningDAW project (`version 4`) with `Trado` and `Casal` placed on the pre-instrument MIDI side of each track's VST3 chain, section markers, track colors, and mixer gain/pan.
+- **What gets written:** A native MorningDAW project (`version 4`) with `Trado` and `Casal` placed on the pre-instrument MIDI side of each track's VST3 chain, section markers, track colors, and track levels and pan.
 - **Linear vs. Scenes layout:** By default Pazo builds a **linear** timeline where Trado and Casal play live (so Pazo Link live editing works immediately). If you explicitly ask for **scenes** (`layout="scenes"` / `--layout scenes`, requires `pazo-midi`), Pazo renders one scene per song section with the notes of every track and bypasses Trado/Casal — note that MorningDAW scenes hold notes only (no CC or pitch bend), and later Pazo Link edits won't be heard until you rebuild or update the scene.
 - **Limits:** Pazo does not emit MorningDAW stock-effect devices or folder/group routing; add MorningDAW built-in effects in the DAW after opening.
 
 #### Cubase & Fender Studio Pro (`.dawproject` on request)
 
-- **When to use it:** By default, Pazo recommends the **6-track live template (Path 2)** for Cubase and Fender Studio Pro so you never touch MIDI routing per song. If you explicitly ask for a `.dawproject` (`--daw cubase` or `--daw studiopro`), Pazo exports every plug-in as VST3 (with embedded states and mix-pass processors).
+- **When to use it:** By default, Pazo recommends the **6-track live template (Path 2)** for Cubase and Fender Studio Pro so you never touch MIDI routing per song. If you explicitly ask for a `.dawproject` (`--daw cubase` or `--daw studiopro`), Pazo exports every plug-in as VST3 (with embedded states).
 - **One manual step on import:** Because the `.dawproject` v1.0 format has no MIDI-routing element, Cubase and Fender Studio Pro import the tracks and plug-ins without connecting `Trado`/`Casal` MIDI Out to the track's instrument. After importing, select each track's Trado/Casal MIDI output in the track Inspector's **Input Routing** once, and press play.
 
 ### Path 2 — the 6-track live template (any DAW)
@@ -296,7 +294,7 @@ For **Logic Pro**, **Ableton Live**, **Cubase**, **Fender Studio Pro**, **UA LUN
 ### Rebuilding vs. editing live
 
 - **For tweaks while listening** (busier hi-hats, octave up on the chorus, a new fill, a different chord voicing): use **Pazo Link** live editing — changes land on the next part boundary without closing your project.
-- **For major structural changes** (new mix pass, different DAW target, adding/removing tracks in a project file): ask Pazo to update `session.pazo.json` and rebuild the project file. Pazo will never silently overwrite an open project — save any manual DAW tweaks before reopening a rebuilt file.
+- **For major structural changes** (different DAW target, adding/removing tracks in a project file): ask Pazo to update `session.pazo.json` and rebuild the project file. Pazo will never silently overwrite an open project — save any manual DAW tweaks before reopening a rebuilt file.
 
 ## Drums with Trado
 
@@ -311,7 +309,7 @@ Ask the assistant to save the `.tradosong` in your Pazo workspace and validate i
 - Choose **File → Import song from file...** and select the `.tradosong` file, or
 - Copy the JSON and choose **File → Import song from clipboard**.
 
-Then enable **Song Mode** in Trado to play the arrangement in sequence or drag it into your DAW as `.mid`. See the [Trado manual for creating, importing, and saving songs](https://valongoaudio.com/docs/trado/#songs-and-parts). For prompts you can adapt, see [Five practical drum workflows with Trado and Pazo](https://valongoaudio.com/blog/five-drum-workflows-with-trado-and-pazo/).
+Then enable **Song Mode** in Trado to play the arrangement in sequence or drag it into your DAW as `.mid`. See the [Trado manual for creating, importing, and saving songs](https://valongoaudio.com/docs/trado/#songs-and-parts). For prompts you can adapt, see [Example prompts](#example-prompts).
 
 ### Custom Drummer styles
 
@@ -373,7 +371,7 @@ Pazo designs original presets from scratch — it never copies or edits third-pa
 - **CC 1** adds intensity and **CC 74** changes character or space, so Casal's lanes move the sound with no MIDI Learn.
 - Velocity does what the part needs (level, tone, attack, or deliberately nothing).
 - Four named Macros, each with an audible job, and a one-line comment explaining them.
-- Mix hygiene: mono low end on basses, high-pass on poly sounds, controlled FX tails, and a resting level inside Pazo's target window.
+- Basic clean-up: mono low end on basses, high-pass on poly sounds, controlled FX tails, and a resting level inside Pazo's target window.
 
 **Validation.** On macOS with the AU versions installed, Pazo renders every preset offline and checks level, peaks, low-end mono, velocity and CC response; a preset that is only too loud or too quiet can be corrected automatically. If rendering is not available (or on Linux and Windows), Pazo says that only the static checks ran.
 
@@ -382,16 +380,6 @@ Pazo designs original presets from scratch — it never copies or edits third-pa
 **Quick mode.** Say *quick*, *fast* or *no validation* for a single preset: Pazo asks nothing, states its assumptions, stays inside safe level limits and skips the render. Never used inside a full session.
 
 **Vital or Surge XT?** Pazo uses the synth you ask for. If you do not choose, it picks the one that suits each sound best among those installed (for example Surge XT's string model for a plucked sound) and tells you why.
-
-## Mix pass
-
-Inside a session, Pazo can mix in the project itself, at the depth you ask for:
-
-- **Levels and pan only**, when you will mix with your own plug-ins.
-- **Corrective**: fixes only real frequency overlaps or stray peaks.
-- **Full**: gain staging, stereo placement, EQ and dynamics for the genre, with about −6 dBFS of headroom into the master, plus an optional master pass.
-
-It uses only the four processors a `.dawproject` carries to every DAW (EQ, compressor, gate, limiter). Reverb, delay and saturation come from the instruments themselves (Vital and Surge XT FX, and Casal's `CC 74` space lane); if you want an extra send reverb, Pazo tells you where to add it.
 
 ## Live DAW editing with Pazo Link
 
@@ -425,14 +413,18 @@ Adapt these freely; Pazo asks only for what is missing.
 6. **A Vital preset.** *"Design a Vital bass for deep house at 122 BPM: round, rubbery, slightly detuned, short decay. CC 1 should open the filter and add drive; CC 74 adds a little room."*
 7. **Presets for a song.** *"Make one Surge XT preset per track of `night-drive.casalsong`, all from the same analog-synth family but clearly different from each other, and check their levels."*
 8. **From a reference.** *"Here's `pluck.wav`. Make a Vital pluck with the same brightness and decay, not a copy, and tell me how close it measures."*
-9. **Mix it.** *"Do a corrective mix pass on this session: fix the low-end overlap between kick and bass and add a gentle master limiter at −1 dB."*
+9. **Drums for a track you already recorded.** *"I have a 104 BPM guitar and bass track. Verse, bars 1–8: accents on beat 1 and the 'and' of 2. Full stop on bar 16. Chorus, bars 17–24: straight eighths. Write a Trado song lined up with those bars, with the kick on the accents and bar 16 left empty."*
 10. **Live tweak.** *"In the open session, make the second chorus bigger: Casal chords an octave up with a wider spread, Trado's crash on every downbeat, and a 1-bar tom fill before it."*
 11. **MIDI export.** *"Export this session as MIDI files, one per track and part."*
 12. **A drum kit.** *"Design a Reza kit for dusty 90s boom bap: a warm kick tuned to D, a short crisp snare with a little room, loose hats. Mix the WARM and PCM engines, validate it and tell me the peak of every voice."*
 13. **A single voice.** *"Make a Reza kick voice on the WARM engine with a long sub tail, tuned to F, and save it so I can load it on any kit."*
 14. **Reza on your drums.** *"For my house sketch, use Reza for the drums: pick a factory kit that fits, tune it to the song's key and leave Trado in front of it."*
 
-Drum-only prompts (Song Mode arrangements, odd meters, custom kits from a screenshot) are collected in [Five practical drum workflows with Trado and Pazo](https://valongoaudio.com/blog/five-drum-workflows-with-trado-and-pazo/).
+15. **A drum song.** *"Write a 118 BPM Trado song in Song Mode: 4-bar intro with closed hat and rimshot, 8-bar verse with light ghost notes, 4-bar pre-chorus that builds into a one-beat stop, 8-bar chorus with a crash on bar 1, and a 4-bar outro that strips back to kick and rimshot."*
+16. **A Drummer style of your own.** *"Create a Trado Drummer style with a dry snare 10 ms behind the beat, quiet sixteenth ghost notes, a minimal kick on the left of the XY pad and a busier one on the right, plus beat, half-bar and full-bar fills. Add a 4-part song to try it."*
+17. **Your kit, mapped.** *"Here is a screenshot of my Drum Rack (MIDI 36 = C1). Create and validate a Trado note map for these pads, ask me if any note or channel is unclear, and stage it so I can select it under Your note maps."*
+
+If your AI app accepts audio, you can attach a short bounce of your track to prompt 9 instead of describing it. Check the sections against the audio in your DAW afterwards.
 
 ## Tips
 

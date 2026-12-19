@@ -7,7 +7,7 @@ Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, C
 - **Website & overview:** [valongoaudio.com/pazo](https://valongoaudio.com/pazo/)
 - **Documentation:** [Pazo User Guide](https://valongoaudio.com/docs/pazo/) · [User Guide (repo)](docs/USER-GUIDE-PAZO.md) · [Trado & Pazo macOS Walkthrough](docs/TRADO-MACOS-WALKTHROUGH.md)
 - **Plug-in guides:** [Trado User Guide](https://valongoaudio.com/docs/trado/) · [Casal User Guide](https://valongoaudio.com/docs/casal/)
-- **Deep dives:** [Five drum workflows with Trado & Pazo](https://valongoaudio.com/blog/five-drum-workflows-with-trado-and-pazo/) · [Benchmarking Pazo & Trado](https://valongoaudio.com/blog/benchmarking-pazo-and-trado/)
+- **More:** [Example prompts](https://valongoaudio.com/docs/pazo/#example-prompts) · [Pazo and Trado test report](https://valongoaudio.com/docs/pazo-benchmark/)
 
 ---
 
@@ -18,7 +18,6 @@ Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, C
 - **Drum kits and voices for Reza:** designs `.rezakit` kits and single `.rezavoice` voices on Reza's five engines, tuned to the song's key, validated against Reza's format and level-checked offline when Reza's Audio Unit is installed; it can also put Reza on a session's Drums track.
 - **Harmony, bass & melodies for Casal:** builds multi-track `.casalsong` files (chords, bass, arpeggios, leads, and pads) with shared progressions, register separation, voicings, strums, and XY-responsive styles aligned to your drum sections.
 - **Original synth presets (Vital & Surge XT):** creates and edits `.vital` and `.fxp` patches from text briefs, track roles, or a WAV reference — wired with named Macros and CC 1 / CC 74 expression for Casal and checked by macOS audio-level validation.
-- **Non-destructive mix pass:** optional gain staging, stereo placement, subtractive EQ, dynamics, and master limiting written directly into generated DAW projects.
 - **Live DAW editing (`Pazo Link`):** reads open Trado and Casal instances and pushes part edits on the next part boundary while preserving manual step edits and supporting one-step undo.
 - **Standard MIDI export (`pazo-midi`):** renders the full arrangement plus per-track and per-part `.mid` files using Trado's and Casal's own playback engines.
 - **Local & self-contained:** pure Python 3.12+ running locally over standard MCP stdio with no hosted APIs, no accounts, and zero telemetry. Use a cloud AI client under its own privacy terms, or pair with **LM Studio** for a fully offline workflow.
