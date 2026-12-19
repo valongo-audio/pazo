@@ -300,6 +300,8 @@ For **Logic Pro**, **Ableton Live**, **Cubase**, **Fender Studio Pro**, **UA LUN
 
 Every file Pazo creates stays standard, editable Trado data. You can tweak any hit, velocity, offset or lock by hand in Trado at any time.
 
+In a DAW project the drum track holds Trado alone; load your own drum instrument on it and, if its pads differ from Trado's built-in map, select a note map.
+
 ### Full Song Mode arrangements
 
 Ask your connected assistant for a multi-part song with the tempo, meter, feel, bar count for each section, and where you want fills. To fit drums around a demo, include a bar-and-accent sheet or provide a MIDI or audio reference if your AI client supports it. Set the song’s tempo and meter in your DAW.
@@ -347,7 +349,7 @@ Ask for a progression, a bassline, chords, an arpeggio, a melody or a pad — or
 - **Registers that never collide.** The bass stays low, chord voicings sit above it, arps and melodies above those.
 - **Song Mode that lines up.** Every part has explicit bars, chord cycles fit the section, and part *n* in Casal matches part *n* in Trado.
 - **Movement built in.** Velocity arcs, varied note lengths, slow CC sweeps and polymetric lanes, in proportion to the genre — or kept minimal and hypnotic if you ask.
-- **Ready for your synth.** Tracks named `Bass`, `Chords`, `Arp`, `Melody` or `Pad` drive Vital or Surge XT on MIDI channel 1: velocity, `CC 1` (intensity), `CC 74` (character) and ±2-semitone slides on mono lines.
+- **Ready for your instrument.** Casal plays any instrument plug-in; Pazo's preset design and ready-made CC contract cover Vital and Surge XT. Tracks named `Bass`, `Chords`, `Arp`, `Melody` or `Pad` drive Vital or Surge XT on MIDI channel 1: velocity, `CC 1` (intensity), `CC 74` (character) and ±2-semitone slides on mono lines.
 
 To open a song on its own, ask Pazo to save it to Casal's songs folder (`~/Library/Application Support/Valongo Audio/Casal/Songs/`) and pick it in Casal's **Presets** browser, or import the file.
 

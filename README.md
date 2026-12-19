@@ -1,26 +1,30 @@
 # Pazo by Valongo Audio
 
-**Open-source local MCP server, CLI, and DAW orchestrator for the Valongo Audio suite (`Trado`, `Reza`, `Casal`, `Vital`, and `Surge XT`).**
+**Ask your AI for the song. Trado and Casal play it.**
 
-Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode, or LM Studio) directly to **[Trado and Casal](https://github.com/valongo-audio/trado-casal)** and your synth instruments on your computer. Rather than generating rendered audio in the cloud, Pazo writes validated, native, editable musical files — drum songs, harmonic arrangements, synth presets, and complete multi-track DAW projects — and can apply live edits to your running DAW session.
+Brief your own AI app the way you would brief a producer. Pazo turns it into a whole session: drums for your kit in Trado, or a kit made for the song in Reza; chords, bass, arps and melodies in Casal; original Vital and Surge XT presets made to be played by them; and a project ready to open in your DAW. Then keep changing it while you listen. No audio generator, no subscriptions, no credits — your plug-ins play every note.
 
 - **Website & overview:** [valongoaudio.com/pazo](https://valongoaudio.com/pazo/)
 - **Documentation:** [Pazo User Guide](https://valongoaudio.com/docs/pazo/) · [User Guide (repo)](docs/USER-GUIDE-PAZO.md) · [Trado & Pazo macOS Walkthrough](docs/TRADO-MACOS-WALKTHROUGH.md)
-- **Plug-in guides:** [Trado User Guide](https://valongoaudio.com/docs/trado/) · [Casal User Guide](https://valongoaudio.com/docs/casal/)
+- **Plug-in guides:** [Trado User Guide](https://valongoaudio.com/docs/trado/) · [Casal User Guide](https://valongoaudio.com/docs/casal/) · [Reza User Guide](https://valongoaudio.com/docs/reza/)
 - **More:** [Example prompts](https://valongoaudio.com/docs/pazo/#example-prompts) · [Pazo and Trado test report](https://valongoaudio.com/docs/pazo-benchmark/)
 
 ---
 
-## What Pazo does
+## Everything Pazo can do for you
 
-- **Multi-track sessions & DAW projects:** plans song structure, tempo, key, and bar counts from a brief, and compiles ready-to-open projects for **Bitwig Studio** (`.dawproject`), **REAPER** (`.rpp`), and **MorningDAW** (`.mdproject`) — or populates a 6-track live template in **Logic Pro**, **Ableton Live**, **Cubase**, **Fender Studio Pro 8**, and **UA LUNA**.
-- **Drums for Trado:** authors and validates multi-part `.tradosong` arrangements (including odd meters, fills, and Song Mode sequences), reusable `.style` files for Trado's Drummer XY pad, and `<TRADOKIT>` XML note maps for any drum plug-in from a pad list or screenshot.
-- **Drum kits and voices for Reza:** designs `.rezakit` kits and single `.rezavoice` voices on Reza's five engines, tuned to the song's key, validated against Reza's format and level-checked offline when Reza's Audio Unit is installed; it can also put Reza on a session's Drums track.
-- **Harmony, bass & melodies for Casal:** builds multi-track `.casalsong` files (chords, bass, arpeggios, leads, and pads) with shared progressions, register separation, voicings, strums, and XY-responsive styles aligned to your drum sections.
-- **Original synth presets (Vital & Surge XT):** creates and edits `.vital` and `.fxp` patches from text briefs, track roles, or a WAV reference — wired with named Macros and CC 1 / CC 74 expression for Casal and checked by macOS audio-level validation.
-- **Live DAW editing (`Pazo Link`):** reads open Trado and Casal instances and pushes part edits on the next part boundary while preserving manual step edits and supporting one-step undo.
-- **Standard MIDI export (`pazo-midi`):** renders the full arrangement plus per-track and per-part `.mid` files using Trado's and Casal's own playback engines.
-- **Local & self-contained:** pure Python 3.12+ running locally over standard MCP stdio with no hosted APIs, no accounts, and zero telemetry. Use a cloud AI client under its own privacy terms, or pair with **LM Studio** for a fully offline workflow.
+From one sound to a finished session — and every result is a file your plug-ins play, not a dead render.
+
+- **One brief, the whole session:** Drums, bass, chords, arp, lead and pad from a single prompt, with sections, bar counts and builds planned like a producer would. Every part stays in step between Trado and Casal, and every file is validated before you load it.
+- **A project you just open:** A ready-to-play project for Bitwig Studio, REAPER or MorningDAW — Trado and Casal routed into each instrument, section markers in place. Or fill your own 6-track template live in Logic Pro, Ableton Live and more.
+- **Songs and feels for your kit:** Full Song Mode arrangements, odd meters, fills, custom Drummer styles you keep shaping on the XY pad — and note maps for any non-GM kit, straight from a screenshot of its pads.
+- **A kit made for your song:** Describe the drums and get a whole Reza kit, or a single kick, snare or hat. Pazo picks an engine for each voice, tunes the kit to your key and writes files you can open, play and keep shaping.
+- **Chords, bass, arps and melodies:** Up to 16 tracks sharing one progression, each in its own register so nothing collides. A bassline that follows your drums. Styles you can still move on the XY pad and Reroll.
+- **Original presets, designed to be played:** From a description, from a WAV reference, or one preset per track of your song. Four named Macros, CC 1 for intensity and CC 74 for character, so Casal moves the sound with no MIDI Learn. On macOS each one is rendered and level-checked.
+- **Edit the open session:** Ask for ghost notes, a busier chorus arp or a new bridge while your DAW keeps playing. Changes land on the next part boundary, your hand edits are protected, and Cmd-Z undoes.
+- **Take every part anywhere:** The whole song, each track and each part as standard .mid files, written by Trado’s and Casal’s own engines. Open them in any DAW.
+
+Connects to your AI app through MCP (Model Context Protocol) and runs locally on your Mac. Trado and Casal send the MIDI; your drum instrument and your melodic instruments make the sound.
 
 ---
 
@@ -32,7 +36,7 @@ Pazo connects the MCP-compatible AI assistant you already use (Claude Desktop, C
 2. Have Python 3.12+ (or [uv](https://docs.astral.sh/uv/getting-started/installation/)) and an MCP-compatible AI app (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode, or LM Studio).
 3. Optional instruments for full multi-track sessions: a drum plug-in of your choice for Trado, plus **Vital** and/or **Surge XT** for Casal synth tracks and preset design.
 
-### Install Pazo 1.0 Beta 8
+### Install Pazo
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
