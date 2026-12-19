@@ -9,6 +9,8 @@ on:
 
 jobs:
   test:
+    # Hosted CI runs only in the public repository.
+    if: github.repository == 'valongo-audio/pazo'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
