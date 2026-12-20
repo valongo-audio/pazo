@@ -32,7 +32,7 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 
 ### Prerequisites
 
-1. Install **[Trado & Casal for macOS](https://github.com/valongo-audio/trado-casal/releases/download/v1.0.0-beta.9/Trado-Casal-macOS-beta9.pkg)** (one signed installer that also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory Vital presets). Match the Pazo release to your Trado & Casal installer. On macOS, leave **Pazo — AI assistant** selected in that installer and it installs and registers Pazo for you: skip the install command below.
+1. Install **[Trado & Casal for macOS](https://github.com/valongo-audio/trado-casal/releases/download/v1.0.0-beta.10/Trado-Casal-macOS-beta10.pkg)** (one signed installer that also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory Vital presets). Match the Pazo release to your Trado & Casal installer. On macOS, leave **Pazo — AI assistant** selected in that installer and it installs and registers Pazo for you: skip the install command below.
 2. Have Python 3.12+ (or [uv](https://docs.astral.sh/uv/getting-started/installation/)) and an MCP-compatible AI app (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode, or LM Studio).
 3. Optional instruments for full multi-track sessions: a drum plug-in of your choice for Trado, plus **Vital** and/or **Surge XT** for Casal synth tracks and preset design.
 
@@ -41,7 +41,7 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.10/pazo-1.0.0b10-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.11/pazo-1.0.0b11-py3-none-any.whl"
 pazo setup
 ```
 
