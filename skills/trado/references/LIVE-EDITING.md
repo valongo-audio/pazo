@@ -16,9 +16,10 @@
 3. Use `read_live_part(id, part)` for the full part. Follow the returned slash-separated paths (never dots). Send `apply_live_edit` a batch of `{id, ops}` entries: `set` with `path` and `value` (e.g. `2/snare/15` → `1` for one step, `2/snare` → `{"steps": "..."}` for a row, `2/groove/swing` → `60` for a part field, `note_map` → `"MY DRUM CORE"`, `song_mode` → `true`), `copy` with `from` and `path`, or `clear` with `path`. Use `add_part` with `from` and an optional `name` to append a copy, or `remove_part` with the part path.
 4. Read the resulting views. A playing-part edit can be `queued` for a musical boundary — do not chain a second `apply_live_edit` on the same instance while its edit is `queued`. On a revision conflict, pull again and review the current song before retrying. On `timeout`/`error`, inspect `results[id].message`.
 5. Call `revert_live_edit` with the returned `edit_id` to undo, newest first (also restores `note_map` and `song_mode`). For deliberate whole-song replacement, use `payload` instead of `ops` and review any `would_clear` result before setting `replace_all: true`.
-6. **Optional DAW MCPs (REAPER, Ableton Live, Bitwig Studio):**
-   - **Never bypass Trado with DAW MIDI clips** (`create_midi_item`, `add_midi_notes_batch`, etc.) unless the user explicitly asks for raw MIDI clips; if Link fails, stop and report.
-   - **Plugin order:** in REAPER, always insert `Trado` first (`position: 0`) and the drum instrument second (`position: 1`). In Ableton Live, use paired Driver (`Trado`) + Instrument tracks with `MIDI From` and `Monitor: In` (never stack them on one track). After inserting Trado via DAW MCP, re-pull `read_live_session()` before editing over Link.
+6. **Optional DAW MCPs:**
+   - Discover the connected MCP's available tools and read the open project before changing anything. Follow its own documentation for connection, insertion and routing; ask the user for help if a required capability is unavailable.
+   - Place Trado before the drum instrument in a MIDI-compatible chain or routing arrangement, then verify the result. After inserting Trado via DAW MCP, re-pull `read_live_session()` before editing over Link.
+   - **Never bypass Trado with DAW MIDI clips** unless the user explicitly asks for raw MIDI clips; if Link fails, stop and report.
    - **Never edit Trado's internal FX parameters via DAW MCP** — use Pazo Link only. Respect the DAW's open time signature: outside `4/4`, author manual `rows` (not Drummer `recipe`).
 
 The bridge views describe the song. Confirm the active map, downstream instrument and audible routing with the musician.

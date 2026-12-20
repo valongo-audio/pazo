@@ -81,12 +81,17 @@ def test_live_editing_documents_daw_mcp_guardrails_and_metering():
     for needle in (
         "synth_profile",
         "track/name",
-        "measure_tracks",
-        "set_fx_preset",
-        "MIDI From",
-        "Configure",
-        "WigAI",
+        "discover its available operations",
+        "Verify the resulting track, device order and routing",
+        "When metering is available",
     ):
         assert needle in live_text, f"skills/pazo/references/LIVE-EDITING.md missing {needle!r}"
     mix_text = (ROOT / "skills/mix/SKILL.md").read_text(encoding="utf-8")
-    assert "measure_tracks" in mix_text and "start_time" in mix_text
+    assert "documented mixing and metering capabilities" in mix_text
+
+
+def test_skills_do_not_depend_on_specific_daw_mcps():
+    for path in [*ROOT.glob("skills/**/*.md"), ROOT / "rules/AGENTS.md"]:
+        text = path.read_text(encoding="utf-8").lower()
+        for name in ("wigai", "reaper-mcp", "ableton-mcp", "set_fx_preset", "measure_tracks"):
+            assert name not in text, f"{path} depends on {name}"

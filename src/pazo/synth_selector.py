@@ -1304,7 +1304,7 @@ def _daw_delivery_info(synth: str, family: str, daw: str) -> dict[str, Any]:
     elif daw == "reaper":
         daw_note = (
             "REAPER (experimental): route Casal (synth_profile='arturia') to an Arturia VST3 instance; "
-            "tweak live or load preset state via an optional REAPER MCP if connected."
+            "tweak live or load preset state via an optional DAW MCP that supports preset state loading if connected."
         )
     elif daw == "bitwig":
         daw_note = (

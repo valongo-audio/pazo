@@ -104,7 +104,7 @@ Read before authoring or troubleshooting (also `format_guide("surge")`):
 
 ## Live Editing
 
-With an optional DAW MCP (`reaper-mcp`, `ableton-mcp`, `wigai`), prefer live VST3 parameter sculpting on an open Surge XT (read params first) over writing disk files. Live tweaks edit memory only; `create_surge_preset`/`edit_surge_preset` writes `.fxp` to disk without hot-reloading (never use REAPER `set_fx_preset` for Surge XT patches).
+With an optional DAW MCP, prefer live VST3 parameter sculpting on an open Surge XT (read params first) over writing disk files. Live tweaks edit memory only; `create_surge_preset`/`edit_surge_preset` writes `.fxp` to disk without hot-reloading.
 
 ## Quick Mode
 

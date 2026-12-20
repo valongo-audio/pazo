@@ -47,16 +47,10 @@ Pazo has no internal runtime dependency on third-party DAW MCP servers and does
 not bundle them. Users who optionally pair Pazo with an external DAW MCP server
 rely on independent open-source projects governed by their own licenses:
 
-- **TwelveTake Studios REAPER MCP** (`twelvetake-reaper-mcp`): Copyright
-  TwelveTake Studios LLC, licensed under the MIT License
-  (https://github.com/TwelveTake-Studios/reaper-mcp). Optional setup helper
-  available via `pazo setup --reaper-mcp`.
-- **AbletonMCP** (`ableton-mcp`): Copyright Siddharth Ahuja (`ahujasid`),
-  licensed under the MIT License (https://github.com/ahujasid/ableton-mcp).
-  Optional setup helper available via `pazo setup --ableton-mcp`.
-- **WigAI**: Copyright fabb, licensed under the MIT License
-  (https://github.com/fabb/WigAI). Optional setup helper available via
-  `pazo setup --bitwig-mcp`.
+- **REAPER:** [TwelveTake Studios REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) (TwelveTake Studios LLC).
+- **Ableton Live:** [AbletonMCP](https://github.com/ahujasid/ableton-mcp) (Siddharth Ahuja).
+- **Bitwig Studio:** [wigai-full](https://github.com/glassdimly/wigai-full) (glassdimly, fork of fabb's archived WigAI).
+
 
 ## Trademarks
 

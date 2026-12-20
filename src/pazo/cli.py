@@ -819,9 +819,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_setup.add_argument("--dry-run", "-n", action="store_true", help="Print planned actions without writing to disk")
     p_setup.add_argument("--uninstall", action="store_true", help="Remove Pazo skill symlinks, pazo-mcp entries, and Pazo.surge-skin")
-    p_setup.add_argument("--reaper-mcp", action="store_true", help="Opt in to TwelveTake REAPER MCP and its REAPER bridge")
-    p_setup.add_argument("--ableton-mcp", action="store_true", help="Opt in to AbletonMCP (ahujasid) and its Ableton Live Remote Script")
-    p_setup.add_argument("--bitwig-mcp", action="store_true", help="Opt in to WigAI (fabb) and its Bitwig Studio extension")
+    p_setup.add_argument("--reaper-mcp", action="store_true", help=argparse.SUPPRESS)
+    p_setup.add_argument("--ableton-mcp", action="store_true", help=argparse.SUPPRESS)
+    p_setup.add_argument("--bitwig-mcp", action="store_true", help=argparse.SUPPRESS)
     p_setup.add_argument("--skip-mcp", action="store_true", help="Skip editing client MCP configuration files")
     p_setup.add_argument(
         "--clients",
