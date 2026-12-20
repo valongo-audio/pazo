@@ -235,24 +235,32 @@ MOD_SOURCE_ALIASES: dict[str, int] = {
     "cc1": MOD_SOURCE_MODWHEEL,
     "macro1": MOD_SOURCE_MACRO_1,
     "macro_1": MOD_SOURCE_MACRO_1,
+    "macro_control_1": MOD_SOURCE_MACRO_1,
     "brightness": MOD_SOURCE_MACRO_1,
     "macro2": MOD_SOURCE_MACRO_2,
     "macro_2": MOD_SOURCE_MACRO_2,
+    "macro_control_2": MOD_SOURCE_MACRO_2,
     "movement": MOD_SOURCE_MACRO_2,
     "macro3": MOD_SOURCE_MACRO_3,
     "macro_3": MOD_SOURCE_MACRO_3,
+    "macro_control_3": MOD_SOURCE_MACRO_3,
     "space": MOD_SOURCE_MACRO_3,
     "macro4": MOD_SOURCE_MACRO_4,
     "macro_4": MOD_SOURCE_MACRO_4,
+    "macro_control_4": MOD_SOURCE_MACRO_4,
     "grit": MOD_SOURCE_MACRO_4,
     "macro5": MOD_SOURCE_MACRO_5,
     "macro_5": MOD_SOURCE_MACRO_5,
+    "macro_control_5": MOD_SOURCE_MACRO_5,
     "macro6": MOD_SOURCE_MACRO_6,
     "macro_6": MOD_SOURCE_MACRO_6,
+    "macro_control_6": MOD_SOURCE_MACRO_6,
     "macro7": MOD_SOURCE_MACRO_7,
     "macro_7": MOD_SOURCE_MACRO_7,
+    "macro_control_7": MOD_SOURCE_MACRO_7,
     "macro8": MOD_SOURCE_MACRO_8,
     "macro_8": MOD_SOURCE_MACRO_8,
+    "macro_control_8": MOD_SOURCE_MACRO_8,
     "amp_eg": MOD_SOURCE_AMP_EG,
     "ampeg": MOD_SOURCE_AMP_EG,
     "filter_eg": MOD_SOURCE_FILTER_EG,
@@ -873,10 +881,16 @@ def _apply_modulations(
 
     if modulations:
         for entry in modulations:
-            _require_mod_keys(entry, ("source", "destination", "depth"), "modulations")
+            _require_mod_keys(entry, ("source", "destination"), "modulations")
+            if "depth" in entry:
+                raw_depth = entry["depth"]
+            elif "amount" in entry:
+                raw_depth = entry["amount"]
+            else:
+                raise SurgeValidationError([f"modulations entry needs keys source, destination, depth (or amount); missing depth in {entry!r}"])
             src = _resolve_mod_source(entry["source"])
             dst = _resolve_param_destination(str(entry["destination"]))
-            depth = float(entry["depth"])
+            depth = float(raw_depth)
             muted = "1" if entry.get("muted") else "0"
             src_idx = str(int(entry.get("source_index", 0)))
             p_el = params.find(dst)

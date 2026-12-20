@@ -431,16 +431,14 @@ def evaluate_role_audio(
     role: str,
     res: dict[str, dict[str, Any]],
     dur_s: float,
+    *,
+    quick: bool = False,
 ) -> tuple[list[str], dict[str, Any]]:
     """Evaluate mix-health and MIDI-audibility thresholds on analysed job dicts."""
     violations: list[str] = []
     metrics: dict[str, Any] = {}
 
     base = res["base"]
-    vlo = res["vel_low"]
-    vhi = res["vel_high"]
-    cc1 = res["cc1_high"]
-    cc74 = res["cc74_high"]
 
     # 1. Base health (v=100, CC1=0, CC74=0)
     metrics["rms_db"] = round(base["active_rms_db"], 2)
@@ -468,6 +466,15 @@ def evaluate_role_audio(
             violations.append(
                 f"audio(bass-mono): <120 Hz stereo ratio S/(M+S)={low_st:.3f} >= {BASS_LOW_STEREO_MAX:.2f}"
             )
+
+    if quick:
+        metrics["quick"] = True
+        return violations, metrics
+
+    vlo = res["vel_low"]
+    vhi = res["vel_high"]
+    cc1 = res["cc1_high"]
+    cc74 = res["cc74_high"]
 
     # 2-4. Velocity, CC 1 and CC 74 must each change the sound audibly (how is the author's choice)
     metrics["vel_low_rms_db"] = round(vlo["active_rms_db"], 2)
@@ -659,7 +666,9 @@ def read_output_volume_db(path: str | Path) -> float:
     return float(node.attrib["value"]) if node is not None else 0.0
 
 
-def _write_output_volume_db(path: Path, kind: str, role: str, db: float) -> None:
+def _write_output_volume_db(
+    path: Path, kind: str, role: str, db: float, *, boost_scene: bool = False
+) -> None:
     """Set only the output `volume` through the authoring tools, so the contract stays checked."""
     if kind == "vital":
         from .vital_author import edit_vital_preset
@@ -668,7 +677,10 @@ def _write_output_volume_db(path: Path, kind: str, role: str, db: float) -> None
     else:
         from .surge_author import edit_surge_preset
 
-        edit_surge_preset(path, role=role, params={"volume_db": round(db, 3)})
+        surge_params: dict[str, Any] = {"volume_db": round(db, 3)}
+        if boost_scene:
+            surge_params["scene_volume"] = 1.0
+        edit_surge_preset(path, role=role, params=surge_params)
 
 
 def _plan_level_fix(result: dict[str, Any]) -> dict[str, Any] | None:
@@ -711,6 +723,7 @@ def _run_synth_au_group(
     *,
     sample_rate: int,
     platform_name: str | None,
+    quick: bool = False,
 ) -> dict[int, tuple[list[str], dict[str, Any]]]:
     """Render and evaluate all queued Vital or Surge XT items in one AU plugin process."""
     if not queue:
@@ -725,6 +738,8 @@ def _run_synth_au_group(
             else prepare_surge_au_state(preset_path, deterministic_render=True)
         )
         role_jobs, dur_s = build_role_render_jobs(role)
+        if quick:
+            role_jobs = role_jobs[:1]
         start_i = len(all_jobs)
         job_tags: list[tuple[str, float]] = []
         for name, notes, d_s, t_s, vel, cc1, cc74 in role_jobs:
@@ -754,7 +769,7 @@ def _run_synth_au_group(
                 compute_low_stereo=(name == "base" and role == "bass"),
                 spectral=(name != "chord"),
             )
-        out[res_idx] = evaluate_role_audio(role, analysed, dur_s)
+        out[res_idx] = evaluate_role_audio(role, analysed, dur_s, quick=quick)
     return out
 
 
@@ -850,6 +865,7 @@ def validate_audio_items(
     platform_name: str | None = None,
     fix_level: bool = False,
     use_cache: bool = True,
+    quick: bool = False,
 ) -> dict[str, Any]:
     """Validate a batch of `.vital`, `.fxp`, `.rezakit`, and/or `.rezavoice` items.
 
@@ -1173,11 +1189,11 @@ def validate_audio_items(
 
     _apply_group_results(
         [i for i, _, _ in vital_queue],
-        lambda: _run_synth_au_group("vital", vital_queue, sample_rate=sample_rate, platform_name=platform_name),
+        lambda: _run_synth_au_group("vital", vital_queue, sample_rate=sample_rate, platform_name=platform_name, quick=quick),
     )
     _apply_group_results(
         [i for i, _, _ in surge_queue],
-        lambda: _run_synth_au_group("surge", surge_queue, sample_rate=sample_rate, platform_name=platform_name),
+        lambda: _run_synth_au_group("surge", surge_queue, sample_rate=sample_rate, platform_name=platform_name, quick=quick),
     )
     _apply_group_results(
         [i for i, _, _ in reza_kit_queue] + [i for i, _, _ in reza_voice_queue],
@@ -1195,7 +1211,12 @@ def validate_audio_items(
             if "skip" in plan:
                 results[idx]["level_fix"] = {"param": "volume", "reached": False, "reason": plan["skip"]}
                 continue
-            _write_output_volume_db(path, results[idx]["kind"], role, plan["to_db"])
+            boost_scene = (
+                results[idx]["kind"] == "surge"
+                and plan["to_db"] >= SURGE_VOLUME_RANGE_DB[1] - 1e-6
+                and bool(plan["reason"])
+            )
+            _write_output_volume_db(path, results[idx]["kind"], role, plan["to_db"], boost_scene=boost_scene)
             to_db = read_output_volume_db(path)
             results[idx]["level_fix"] = {
                 "param": "volume",
@@ -1207,13 +1228,13 @@ def validate_audio_items(
             }
             results[idx]["violations"] = []
             refix[results[idx]["kind"]].append((idx, path, role))
-            if use_cache:
+            if use_cache and not quick:
                 cache_keys[idx] = _cache_key(path, results[idx]["kind"], role, None)
         for synth, queue in refix.items():
             _apply_group_results(
                 [i for i, _, _ in queue],
                 lambda synth=synth, queue=queue: _run_synth_au_group(
-                    synth, queue, sample_rate=sample_rate, platform_name=platform_name
+                    synth, queue, sample_rate=sample_rate, platform_name=platform_name, quick=quick
                 ),
             )
             for idx, _, _ in queue:
@@ -1234,10 +1255,11 @@ def validate_audio_items(
                     "output volume, instead of re-authoring the preset."
                 )
 
-    for idx, key in cache_keys.items():
-        res = results[idx]
-        if res["status"] == "passed" and res.get("audio_checked"):
-            _AUDIO_CACHE[key] = copy.deepcopy(res)
+    if not quick:
+        for idx, key in cache_keys.items():
+            res = results[idx]
+            if res["status"] == "passed" and res.get("audio_checked"):
+                _AUDIO_CACHE[key] = copy.deepcopy(res)
 
     n_total = len(results)
     n_failed = sum(1 for r in results if r["status"] == "failed")

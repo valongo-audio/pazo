@@ -40,9 +40,9 @@ from .audio_validate import (
     validate_audio_items as _validate_audio_items,
 )
 from .builders.casal_state import validate_casal_song
-from .builders.surge_state import SurgeValidationError
+from .builders.surge_state import SurgeValidationError, build_surge_vstpreset
 from .builders.trado_state import TradoValidationError
-from .builders.vital_state import VitalValidationError
+from .builders.vital_state import VitalValidationError, build_vital_vstpreset
 from .bundle import BundleError
 from .bundle import build_session_bundle as _build_session_bundle
 from .cli import detect_and_validate_asset_with_warnings
@@ -886,6 +886,7 @@ def tool_validate_audio(
     items: list[dict[str, Any]],
     render: bool = True,
     fix_level: bool = False,
+    quick: bool = False,
 ) -> dict[str, Any]:
     """Validate one or more `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` assets with real offline AU audio.
 
@@ -924,7 +925,7 @@ def tool_validate_audio(
         entry = dict(item)
         entry["path"] = str(resolved_p)
         resolved_items.append(entry)
-    return _validate_audio_items(resolved_items, render=render, fix_level=fix_level)
+    return _validate_audio_items(resolved_items, render=render, fix_level=fix_level, quick=quick)
 
 
 def tool_compare_preset_audio(
@@ -990,6 +991,68 @@ def _resolve_vital_tool_path(raw_path: str) -> Path:
     return target
 
 
+_VSTPRESET_BUILDERS = {
+    "vital": build_vital_vstpreset,
+    "surge": build_surge_vstpreset,
+}
+
+
+def _export_synth_vstpreset(
+    kind: str,
+    source_path: str,
+    output_path: str,
+    *,
+    role: str | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Pack a validated Vital or Surge XT preset into a Steinberg .vstpreset file."""
+    try:
+        dst = _resolve_vital_tool_path(output_path)
+        if dst.suffix.lower() != ".vstpreset":
+            return {"ok": False, "error": f"vstpreset_path must end with .vstpreset: {dst}"}
+        if dst.exists() and not overwrite:
+            return {"ok": False, "error": f"Refusing to overwrite existing .vstpreset: {dst}"}
+        builder = _VSTPRESET_BUILDERS[kind]
+        _, blob = builder(source_path, role=role)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(blob)
+        return {"ok": True, "path": str(dst), "bytes": len(blob)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+
+
+def _attach_optional_synth_exports(
+    res: dict[str, Any],
+    *,
+    kind: str,
+    preset_name: str,
+    role: str,
+    overwrite: bool,
+    aupreset_path: str | None,
+    vstpreset_path: str | None,
+) -> dict[str, Any]:
+    """Attach optional .aupreset and .vstpreset exports when preset creation succeeded."""
+    if not res.get("ok"):
+        return res
+    if aupreset_path:
+        res["aupreset"] = tool_export_aupreset(
+            kind=kind,
+            source_path=res["path"],
+            output_path=aupreset_path,
+            preset_name=preset_name,
+            overwrite=overwrite,
+        )
+    if vstpreset_path:
+        res["vstpreset"] = _export_synth_vstpreset(
+            kind=kind,
+            source_path=res["path"],
+            output_path=vstpreset_path,
+            role=role,
+            overwrite=overwrite,
+        )
+    return res
+
+
 def tool_create_vital_preset(
     output_path: str,
     preset_name: str,
@@ -1002,11 +1065,13 @@ def tool_create_vital_preset(
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
     overwrite: bool = True,
+    aupreset_path: str | None = None,
+    vstpreset_path: str | None = None,
 ) -> dict[str, Any]:
     """Design an original .vital preset from a silent base (author='Valongo Audio'); roles add mix hygiene only."""
     try:
         target = _resolve_vital_tool_path(output_path)
-        return _create_vital_preset(
+        res = _create_vital_preset(
             output_path=target,
             preset_name=preset_name,
             role=role,
@@ -1018,6 +1083,15 @@ def tool_create_vital_preset(
             remove_modulations=remove_modulations,
             macro_names=macro_names,
             overwrite=overwrite,
+        )
+        return _attach_optional_synth_exports(
+            res,
+            kind="vital",
+            preset_name=preset_name,
+            role=role,
+            overwrite=overwrite,
+            aupreset_path=aupreset_path,
+            vstpreset_path=vstpreset_path,
         )
     except VitalValidationError as exc:
         return {"ok": False, "error": str(exc), "errors": exc.errors}
@@ -1198,11 +1272,13 @@ def tool_create_surge_preset(
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
     overwrite: bool = True,
+    aupreset_path: str | None = None,
+    vstpreset_path: str | None = None,
 ) -> dict[str, Any]:
     """Design an original Surge XT .fxp preset (with optional synthesized .wt wavetables) from a neutral base."""
     try:
         target = _resolve_vital_tool_path(output_path)
-        return _create_surge_preset(
+        res = _create_surge_preset(
             output_path=target,
             preset_name=preset_name,
             role=role,
@@ -1215,6 +1291,15 @@ def tool_create_surge_preset(
             remove_modulations=remove_modulations,
             macro_names=macro_names,
             overwrite=overwrite,
+        )
+        return _attach_optional_synth_exports(
+            res,
+            kind="surge",
+            preset_name=preset_name,
+            role=role,
+            overwrite=overwrite,
+            aupreset_path=aupreset_path,
+            vstpreset_path=vstpreset_path,
         )
     except SurgeValidationError as exc:
         return {"ok": False, "error": str(exc), "errors": exc.errors}
@@ -1827,9 +1912,10 @@ def create_mcp_server(profile: str = "full") -> Any:
         items: list[dict[str, Any]],
         render: bool = True,
         fix_level: bool = False,
+        quick: bool = False,
     ) -> dict[str, Any]:
-        """Run unified contract + offline macOS AU audio validation on a batch of `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files (`items=[{path, role?, kit_key?}]`). Returns status 'unavailable' with reason if AU rendering is not available. An item that fails only on level carries `fix` naming fix_level=True. fix_level=True: for a Vital / Surge XT item that fails only on level (RMS window, peaks), sets its output volume in place, renders again and returns `level_fix` {param, from_db, to_db, delta_db, reached, reason}; reached=false means the peaks stop it first (reduce dynamics). A file that already passed in this session and is unchanged is not rendered again: its result comes back with `cached: true`, so re-run only failing items."""
-        return tool_validate_audio(items=items, render=render, fix_level=fix_level)
+        """Run unified contract + offline macOS AU audio validation on a batch of `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files (`items=[{path, role?, kit_key?}]`). Returns status 'unavailable' with reason if AU rendering is not available. An item that fails only on level carries `fix` naming fix_level=True. fix_level=True: for a Vital / Surge XT item that fails only on level (RMS window, peaks), sets its output volume in place, renders again and returns `level_fix` {param, from_db, to_db, delta_db, reached, reason}; reached=false means the peaks stop it first (reduce dynamics). quick=True renders only the base note (1 render instead of 5+) for fast prototyping. A file that already passed in this session and is unchanged is not rendered again: its result comes back with `cached: true`, so re-run only failing items."""
+        return tool_validate_audio(items=items, render=render, fix_level=fix_level, quick=quick)
 
     @mcp.tool()
     def compare_preset_audio(
@@ -1875,8 +1961,10 @@ def create_mcp_server(profile: str = "full") -> Any:
         remove_modulations: list[dict[str, str]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
         overwrite: bool = True,
+        aupreset_path: str | None = None,
+        vstpreset_path: str | None = None,
     ) -> dict[str, Any]:
-        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role (bass, chords, arpeggio, melody, pad) only adds mix hygiene. Enable at least one oscillator with a wavetable, route mod_wheel (CC 1, intensity) and slide (CC 74, character) anywhere, and give the 4 macros names (macro_names) and targets. Accepts _hz/_ms/_s/_pct/_db or raw Vital keys."""
+        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role (bass, chords, arpeggio, melody, pad) only adds mix hygiene. Enable at least one oscillator with a wavetable, route mod_wheel (CC 1, intensity) and slide (CC 74, character) anywhere, and give the 4 macros names (macro_names) and targets. Accepts _hz/_ms/_s/_pct/_db or raw Vital keys, and optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
         return tool_create_vital_preset(
             output_path=output_path,
             preset_name=preset_name,
@@ -1889,6 +1977,8 @@ def create_mcp_server(profile: str = "full") -> Any:
             remove_modulations=remove_modulations,
             macro_names=macro_names,
             overwrite=overwrite,
+            aupreset_path=aupreset_path,
+            vstpreset_path=vstpreset_path,
         )
 
     @mcp.tool()
@@ -1989,8 +2079,10 @@ def create_mcp_server(profile: str = "full") -> Any:
         remove_modulations: list[dict[str, Any]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
         overwrite: bool = True,
+        aupreset_path: str | None = None,
+        vstpreset_path: str | None = None,
     ) -> dict[str, Any]:
-        """Design an original Surge XT .fxp preset from a neutral Scene A (no filter): choose every oscillator algorithm (classic, modern, wavetable, window, fm2, fm3, string, twist, alias, sh_noise, sine), optional synthesized .wt wavetables (built-in names or custom frames embedded directly in the .fxp), FM routing, ring mod, noise, filters, waveshaper, envelopes, LFOs and FX. The role (bass, chords, arpeggio, melody, pad) only adds mix hygiene. Set oscN_type (or pass wavetables) for every unmuted oscillator, route mod_wheel (CC 1, intensity) and macro3 (CC 74, character) anywhere, and name Macros 1-4 (macro_names)."""
+        """Design an original Surge XT .fxp preset from a neutral Scene A (no filter): choose every oscillator algorithm (classic, modern, wavetable, window, fm2, fm3, string, twist, alias, sh_noise, sine), optional synthesized .wt wavetables (built-in names or custom frames embedded directly in the .fxp), FM routing, ring mod, noise, filters, waveshaper, envelopes, LFOs and FX. The role (bass, chords, arpeggio, melody, pad) only adds mix hygiene. Set oscN_type (or pass wavetables) for every unmuted oscillator, route mod_wheel (CC 1, intensity) and macro3 (CC 74, character) anywhere, and name Macros 1-4 (macro_names). Accepts optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
         return tool_create_surge_preset(
             output_path=output_path,
             preset_name=preset_name,
@@ -2004,6 +2096,8 @@ def create_mcp_server(profile: str = "full") -> Any:
             remove_modulations=remove_modulations,
             macro_names=macro_names,
             overwrite=overwrite,
+            aupreset_path=aupreset_path,
+            vstpreset_path=vstpreset_path,
         )
 
     @mcp.tool()
