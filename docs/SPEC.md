@@ -470,16 +470,16 @@ Pazo can install the optional Surge XT Additional Content packs:
 
 ## 10. 2-Path DAW Delivery Model
 
-A Pazo session needs three things to sound immediately when the user presses Spacebar: (1) tracks with plugins loaded, (2) plugin states populated, and (3) MIDI flowing from **Trado** / **Casal** into **Reza** / **Vital** / **Surge XT**. Because `.dawproject` v1.0 has no MIDI routing elements (`§2.5`) and third-party DAW MCPs cannot load plugin states, Pazo delivers through **two clear user-facing paths** that both converge on the exact same live iteration workflow (`§5`).
+A Pazo session needs three things to sound immediately when the user presses Spacebar: (1) tracks with plugins loaded, (2) plugin states populated, and (3) MIDI flowing from **Trado** / **Casal** into **Reza** / **Vital** / **Surge XT**. Because `.dawproject` v1.0 has no MIDI routing elements (`§2.5`) and generated project files carry host-specific limits, Pazo defaults to **Path 2 (Universal Live Template + `pazo-link`)** across all DAWs and keeps **Path 1 (direct project files)** as experimental / on request. Both converge on the exact same live iteration workflow (`§5`).
 
-### 10.1 The Two Paths & Experimental CLI Profiles
+### 10.1 The Two Paths & Experimental Project Writers
 
 | Path | Target DAWs | Initial Delivery | Track Topology | Live Iteration (`§5`) |
 |---|---|---|---|---|
-| **Path 1 · 1-Click Direct** | **Bitwig Studio** (`bitwig`, verified), **REAPER** (`reaper`, verified in REAPER 7.86) | Self-contained project file (`<Title>.dawproject` for Bitwig; plain-text `<Title>.rpp` for REAPER) | Dynamic tracks created per `session.pazo.json` with MIDI flowing directly (`Trado → Reza`, `Casal → Vital/Surge XT`) | `read_live_session` → `apply_live_edit` → `revert_live_edit` |
-| **Path 2 · Universal Live Template** | **All other DAWs** (Studio Pro 8, Cubase, Logic Pro, Ableton Live, MorningDAW, LUNA, FL Studio…) | One 6-track DAW template wired once + `init_live_session` / `pazo link init` + prepared `Pazo/` presets + concise checklist | Fixed 6-track template (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`) with pre-wired MIDI routing | `read_live_session` → `apply_live_edit` → `revert_live_edit` |
+| **Path 2 · Universal Live Template (default)** | **Any DAW** (Logic Pro, Ableton Live, Bitwig Studio, REAPER, Cubase, Fender Studio Pro, MorningDAW, LUNA, FL Studio…) | One 6-track DAW template wired once + `init_live_session` / `pazo link init` + prepared `Pazo/` presets + concise checklist | Fixed 6-track template (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`) with pre-wired MIDI routing | `read_live_session` → `apply_live_edit` → `revert_live_edit` |
+| **Path 1 · Direct Project Files (experimental, on request)** | **Bitwig Studio** (`.dawproject`), **REAPER** (`.rpp`), **MorningDAW** (`.mdproject`), plus `--daw cubase` / `--daw studiopro` | Self-contained project file built via `pazo build` / MCP project builders | Dynamic tracks created per `session.pazo.json` (`Trado → Reza`, `Casal → Vital/Surge XT`) | `read_live_session` → `apply_live_edit` → `revert_live_edit` |
 
-- **Experimental / advanced `.dawproject` profiles preserved:** `--daw cubase` and `--daw studiopro` (alias `fender`) in `DAW_PROFILES` (`§2.5`) remain fully supported via `pazo build` and `build_dawproject` (**zero existing code deleted**). User-facing onboarding recommends **Path 1** (`Bitwig`, `REAPER`) or **Path 2** (`Universal Live Template`) so first-time users never open silent unwired projects.
+- **Zero internal coupling to external DAW MCPs:** Pazo core (`pazo-mcp`, `doctor`, default `pazo setup`) has no runtime dependency on any third-party DAW MCP server. When the user optionally connects an independent DAW MCP server in their AI client alongside `pazo-mcp`, the client discovers those tools directly and Pazo's skills guide live synth parameter editing (read-before-write, VST3 over AU, no UI automation). See [DAW-MCPS.md](DAW-MCPS.md) and [REAPER-MCP.md](REAPER-MCP.md).
 
 ### 10.2 Universal 6-Track DAW Template (Path 2)
 
@@ -914,3 +914,17 @@ Four test modules run against the real helpers of a casal-trado build, with noth
 | `tests/test_style_differential.py` | Every factory style of Trado (`pazo validate` and `pazo-midi info --style`) and Casal (`pazo-midi` only: Pazo has no standalone Casal style validator) passes. ~170 seeded mutations (`hat`/`hat_open` choke clashes over the XY pad, holes in the `anchor` coverage, unknown pieces and roles, invalid ASCII patterns, inconsistent bars, missing fields, size limits) give **no style that `pazo validate` accepts and `pazo-midi` rejects**. The Python validator alone is more permissive than the plugin's parser; that is why the plugin check is chained and why, without `pazo-midi`, a style the plugin would reject never gets a silent OK (it carries the "not checked" warning). |
 | `tests/test_midi_invariants.py` | `pazo-midi render` of recipe songs at (0.2, 0.3) and (0.85, 0.85) of the XY pad: non-empty file, a different pattern at each point, every `note_on` closed by a `note_off` of a length above zero, only notes of Trado's default map for the roles the style uses. Files go to `/tmp/valongo-e2e-midi/` and are removed. |
 | `tests/test_trado_profile_contract.py` | `initialize` carries the "never operate the DAW or plug-in UI" rule; every tool `skills/trado/SKILL.md`, `PROFILE.md` and `LIVE-EDITING.md` name exists in `tools/list` of `--profile trado`; `format_guide("trado")` and `format_guide("live")` return the rule and the `styles/<id>` + `recipe` flow. Needs no helper. |
+
+
+### Optional third-party DAW MCP setup
+
+Pazo works standalone with zero external DAW MCP dependencies. For users who want optional live synth/plug-in parameter editing via an external DAW MCP connected in their AI client alongside `pazo-mcp`, `pazo setup` provides three opt-in flags (all supporting `--dry-run` and `--clients`, preserving existing entries, and never removed by `--uninstall`):
+
+- **REAPER (`--reaper-mcp`):** installs the external TwelveTake Studios REAPER MCP 1.16.0 (`MIT`) bridge and registers `reaper-mcp` (see [REAPER-MCP.md](REAPER-MCP.md)).
+- **Ableton Live (`--ableton-mcp`):** downloads the SHA-256-verified `AbletonMCP_Remote_Script/__init__.py` from Siddharth Ahuja's `ahujasid/ableton-mcp` (`MIT`) and registers `ableton-mcp` (`ableton-mcp==1.5.0`).
+- **Bitwig Studio (`--bitwig-mcp`):** downloads the SHA-256-verified `WigAI.bwextension` (`0.10.1`) from fabb's `fabb/WigAI` (`MIT`) and registers `wigai` (`http://localhost:61169/mcp`) in HTTP-capable clients (skipping `claude_desktop_config.json` with a Connectors/`mcp-remote` hint).
+- See [DAW-MCPS.md](DAW-MCPS.md) for activation steps, VST3 caveats, and credits. DAW operation, plug-in compatibility, and listening acceptance are not verified by installation.
+
+### Optional macOS Audio Unit `.aupreset` export (experimental)
+
+`export_aupreset` (MCP, `full` profile) and `pazo au-preset <vital|surge|reza|arturia>` (CLI) — plus `.aupreset` output directly in `create_arturia_preset` / `export_arturia_preset` — serialize each installed Audio Unit's live `fullState` to an Apple XML `.aupreset` plist and reload-verify it in a fresh AU subprocess. Isolated AU reload does not certify DAW playback or listening acceptance.

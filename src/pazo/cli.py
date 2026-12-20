@@ -134,6 +134,31 @@ def cmd_au_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_au_preset(args: argparse.Namespace) -> int:
+    """Export any Vital, Surge XT, Reza, or Arturia preset as a verified macOS .aupreset (experimental)."""
+    try:
+        from .au_render import AuRenderError, AuUnavailableError, export_preset_to_aupreset
+
+        res = export_preset_to_aupreset(
+            args.kind,
+            args.preset,
+            args.out,
+            preset_name=args.name,
+            instrument=args.instrument,
+            overwrite=args.overwrite,
+        )
+    except AuUnavailableError as exc:
+        print(f"pazo au-preset: unavailable — {exc}")
+        return 2
+    except (AuRenderError, OSError, ValueError) as exc:
+        print(f"pazo au-preset: error — {exc}")
+        return 1
+
+    hint = f" (AU user folder: {res['preset_folder_hint']})" if res.get("preset_folder_hint") else ""
+    print(f"pazo au-preset: wrote {res['path']} [{res['manufacturer']}/{res['subtype']}]{hint}")
+    return 0
+
+
 def cmd_doctor(*, trado: bool = False) -> int:
     """Check installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
     if trado:
@@ -144,6 +169,10 @@ def cmd_doctor(*, trado: bool = False) -> int:
     report = run_doctor()
     print(f"pazo {report['version']} — environment check")
     print(f"  Available synths: {', '.join(report['available_synths']) or '(none)'}")
+    arturia = report.get("arturia", {})
+    print(f"  Arturia: {len(arturia.get('instruments', []))} instruments, {arturia.get('preset_count', 0)} presets")
+    if arturia.get("warning"):
+        print(f"    {arturia['warning']}")
     print("\nPrerequisites:")
     for item in report["prerequisites"]:
         tag = "OK     " if item["status"] == "ok" else ("OPT    " if item.get("optional") else "MISSING")
@@ -518,6 +547,9 @@ def cmd_setup(
     profile: str = "full",
     surge_extra_content: bool = False,
     surge_packs: str = "recommended",
+    reaper_mcp: bool = False,
+    ableton_mcp: bool = False,
+    bitwig_mcp: bool = False,
 ) -> int:
     """Link multi-client Pazo skills, register pazo-mcp, and verify Vital/Surge XT setup."""
     return run_setup(
@@ -528,6 +560,9 @@ def cmd_setup(
         profile=profile,
         surge_extra_content=surge_extra_content,
         surge_packs=surge_packs,
+        **({"reaper_mcp": True} if reaper_mcp else {}),
+        **({"ableton_mcp": True} if ableton_mcp else {}),
+        **({"bitwig_mcp": True} if bitwig_mcp else {}),
     )
 
 
@@ -617,6 +652,68 @@ def _cmd_trado(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_arturia(args: argparse.Namespace) -> int:
+    from .arturia_author import (
+        create_arturia_preset,
+        describe_arturia_preset,
+        export_arturia_preset,
+        list_arturia_parameters,
+    )
+    from .mcp_server import tool_list_catalog
+
+    try:
+        if args.arturia_command == "catalog":
+            result = tool_list_catalog("arturia_instruments" if args.instruments else "arturia_presets", args.query, args.limit)
+        elif args.arturia_command == "params":
+            result = list_arturia_parameters(args.instrument)
+        elif args.arturia_command == "describe":
+            result = describe_arturia_preset(args.instrument, args.preset)
+        elif args.arturia_command == "export":
+            result = export_arturia_preset(
+                args.instrument,
+                args.output,
+                preset_id=args.preset_id,
+                preset_name=args.name,
+                preset_path=args.preset_path,
+                overwrite=args.overwrite,
+            )
+        else:
+            result = create_arturia_preset(args.instrument, args.output, args.name, json.loads(args.params),
+                                           source_path=args.source, overwrite=args.overwrite)
+    except (ValueError, OSError) as exc:
+        result = {"ok": False, "error": str(exc)}
+    print(json.dumps(result, indent=2))
+    return 0 if result["ok"] else 1
+
+
+def _add_arturia_commands(sub: argparse._SubParsersAction) -> None:
+    arturia = sub.add_parser("arturia", help="Discover and author installed Arturia instruments")
+    commands = arturia.add_subparsers(dest="arturia_command", required=True)
+    catalog = commands.add_parser("catalog", help="List local Arturia presets or instruments")
+    catalog.add_argument("--instruments", action="store_true")
+    catalog.add_argument("--query", default="")
+    catalog.add_argument("--limit", type=int, default=15)
+    parameters = commands.add_parser("params", help="List supported normalized controls")
+    parameters.add_argument("instrument")
+    describe = commands.add_parser("describe", help="Inspect an Arturia .vstpreset")
+    describe.add_argument("instrument")
+    describe.add_argument("preset")
+    export = commands.add_parser("export", help="Export an indexed local Arturia catalog preset to .vstpreset")
+    export.add_argument("instrument")
+    export.add_argument("output")
+    export.add_argument("--id", dest="preset_id", type=int, default=None, help="Catalog preset id")
+    export.add_argument("--name", default=None, help="Exact catalog preset name")
+    export.add_argument("--preset-path", default=None, help="Catalog preset file path inside the Arturia library")
+    export.add_argument("--overwrite", action="store_true")
+    create = commands.add_parser("create", help="Author and validate an Arturia .vstpreset")
+    create.add_argument("instrument")
+    create.add_argument("output")
+    create.add_argument("--name", required=True)
+    create.add_argument("--params", required=True, help="JSON object of normalized parameters")
+    create.add_argument("--source", help="Existing Pazo Arturia .vstpreset to edit")
+    create.add_argument("--overwrite", action="store_true")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pazo",
@@ -631,6 +728,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command")
     _add_trado_commands(sub)
+    _add_arturia_commands(sub)
 
     sub.add_parser("doctor", help="Inspect installed plugins, prerequisites, AI schemas, audio validation, and live bridge")
 
@@ -721,6 +819,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_setup.add_argument("--dry-run", "-n", action="store_true", help="Print planned actions without writing to disk")
     p_setup.add_argument("--uninstall", action="store_true", help="Remove Pazo skill symlinks, pazo-mcp entries, and Pazo.surge-skin")
+    p_setup.add_argument("--reaper-mcp", action="store_true", help="Opt in to TwelveTake REAPER MCP and its REAPER bridge")
+    p_setup.add_argument("--ableton-mcp", action="store_true", help="Opt in to AbletonMCP (ahujasid) and its Ableton Live Remote Script")
+    p_setup.add_argument("--bitwig-mcp", action="store_true", help="Opt in to WigAI (fabb) and its Bitwig Studio extension")
     p_setup.add_argument("--skip-mcp", action="store_true", help="Skip editing client MCP configuration files")
     p_setup.add_argument(
         "--clients",
@@ -771,6 +872,17 @@ def main(argv: list[str] | None = None) -> int:
     p_au.add_argument("--cc74", type=int, default=0, help="CC 74 value at note start 0..127 (default 0)")
     p_au.add_argument("--list-plugins", action="store_true", help="List the cached AU host path and each plugin's availability, then exit")
 
+    p_aupreset = sub.add_parser(
+        "au-preset",
+        help="Experimental (macOS AU): export a Vital, Surge XT, Reza, or Arturia preset to a verified .aupreset",
+    )
+    p_aupreset.add_argument("kind", choices=("vital", "surge", "reza", "arturia"), help="Plugin kind")
+    p_aupreset.add_argument("preset", help="Source preset (.vital, .fxp, .rezakit, .rezavoice, or Arturia .vstpreset)")
+    p_aupreset.add_argument("out", help="Output .aupreset path")
+    p_aupreset.add_argument("--instrument", default=None, help="Arturia AU instrument name (e.g. 'Jun-6 V', required for kind=arturia)")
+    p_aupreset.add_argument("--name", default=None, help="Display name embedded in the .aupreset plist (default: output stem)")
+    p_aupreset.add_argument("--overwrite", action="store_true", help="Overwrite an existing .aupreset file")
+
     args = parser.parse_args(argv)
     trado = args.profile == "trado"
     if trado and args.command not in (None, "doctor", "validate", "trado", "diagnostics"):
@@ -786,6 +898,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_validate(args.path, strict_author=args.strict_author, as_json=args.json)
     if args.command == "trado":
         return _cmd_trado(args)
+    if args.command == "arturia":
+        return _cmd_arturia(args)
     if args.command == "build":
         return cmd_build(
             args.manifest,
@@ -817,6 +931,9 @@ def main(argv: list[str] | None = None) -> int:
             profile=args.setup_profile,
             surge_extra_content=args.surge_extra_content,
             surge_packs=args.surge_packs,
+            reaper_mcp=args.reaper_mcp,
+            ableton_mcp=args.ableton_mcp,
+            bitwig_mcp=args.bitwig_mcp,
         )
     if args.command == "install-skin":
         install_surge_skin(dry_run=args.dry_run, uninstall=args.uninstall)
@@ -831,6 +948,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.command == "au-render":
         return cmd_au_render(args)
+    if args.command == "au-preset":
+        return cmd_au_preset(args)
 
     parser.print_help()
     return 0

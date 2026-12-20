@@ -266,6 +266,19 @@ class Vst3SynthPackersTest(unittest.TestCase):
         clap = pack_surge_clap_preset(xml)
         self.assertEqual(clap, b"clap" + struct.pack(">I", len(SURGE_XT_CLAP_ID)) + SURGE_XT_CLAP_ID.encode() + pack_surge_sub3(xml))
 
+    def test_vst3_preset_with_controller_chunk(self) -> None:
+        cid = "41727475415649534D494E3450726F63"
+        comp = b"component-payload"
+        cont = b"controller-payload"
+        blob = pack_vst3_preset(cid, comp, tail=b"", controller_payload=cont)
+        list_offset, entries = _chunk_list(blob)
+        self.assertEqual(entries[0], (b"Comp", 48, len(comp)))
+        self.assertEqual(entries[1], (b"Cont", 48 + len(comp), len(cont)))
+        self.assertEqual(list_offset, 48 + len(comp) + len(cont))
+        self.assertEqual(blob[48 : 48 + len(comp)], comp)
+        self.assertEqual(blob[48 + len(comp) : list_offset], cont)
+        self.assertEqual(unpack_vst3_preset_raw(blob), (cid, comp))
+
 
 if __name__ == "__main__":
     unittest.main()

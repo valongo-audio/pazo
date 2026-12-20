@@ -23,7 +23,7 @@ from pazo.setup_env import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-NON_TRADO_SKILLS = ("pazo", "casal", "reza", "vital-preset", "surge-preset", "mix")
+NON_TRADO_SKILLS = ("pazo", "casal", "reza", "vital-preset", "surge-preset", "arturia-preset", "mix")
 
 
 def _make_fake_wheel_root(tmp_path: Path) -> Path:

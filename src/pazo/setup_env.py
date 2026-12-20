@@ -9,6 +9,7 @@ Claude Desktop, VS Code / Copilot, OpenAI Codex, OpenCode, and Cursor.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -18,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +51,20 @@ ALL_CLIENTS: tuple[str, ...] = (
 # `full` is every product (whatever is installed); `trado` is Trado alone.
 VALID_PROFILES: tuple[str, ...] = ("full", "trado")
 DEFAULT_SETUP_PROFILE = "full"
+REAPER_MCP_PACKAGE = "twelvetake-reaper-mcp==1.16.0"
+ABLETON_MCP_PACKAGE = "ableton-mcp==1.5.0"
+ABLETON_MCP_SCRIPT_COMMIT = "b13266a772236970ee9b8b7610cbaae58e11863f"
+ABLETON_MCP_SCRIPT_URL = (
+    f"https://raw.githubusercontent.com/ahujasid/ableton-mcp/{ABLETON_MCP_SCRIPT_COMMIT}"
+    "/AbletonMCP_Remote_Script/__init__.py"
+)
+ABLETON_MCP_SCRIPT_SHA256 = "08aaf95ba296091ec03016eb83f68572fe688a16ca3e3abd1af701f7d8ac4a9b"
+BITWIG_MCP_VERSION = "0.10.1"
+BITWIG_MCP_EXTENSION_URL = (
+    f"https://github.com/fabb/WigAI/releases/download/{BITWIG_MCP_VERSION}/WigAI.bwextension"
+)
+BITWIG_MCP_EXTENSION_SHA256 = "ac6fd41b8e5cfa4bac9232a13f79c386f7e7fbad71c56df4a91f725f997f3386"
+BITWIG_MCP_URL = "http://localhost:61169/mcp"
 # The Trado-only profile links only skills/trado (which bundles PROFILE.md,
 # LIVE-EDITING.md, SONG-SCHEMA.md, STYLE-AUTHORING.md, and GROOVE-PALETTE.md).
 # skills/pazo targets the multi-track suite (Casal/Vital/Surge XT, plus Reza).
@@ -460,6 +477,8 @@ def _sync_mcp_config(
     default_root: dict[str, Any] | None = None,
     dry_run: bool,
     uninstall: bool,
+    server_name: str = "pazo-mcp",
+    preserve_existing: bool = False,
 ) -> None:
     loader = _loads_jsonc if allow_jsonc else json.loads
 
@@ -474,14 +493,14 @@ def _sync_mcp_config(
         if not isinstance(data, dict):
             return
         servers = data.get(container_key)
-        if not isinstance(servers, dict) or "pazo-mcp" not in servers:
+        if not isinstance(servers, dict) or server_name not in servers:
             return
         if dry_run:
-            print(f"  [WOULD REMOVE] {label:18s} pazo-mcp from {config_path}")
+            print(f"  [WOULD REMOVE] {label:18s} {server_name} from {config_path}")
         else:
-            del servers["pazo-mcp"]
+            del servers[server_name]
             _atomic_write_json(config_path, data)
-            print(f"  [REMOVED     ] {label:18s} pazo-mcp from {config_path}")
+            print(f"  [REMOVED     ] {label:18s} {server_name} from {config_path}")
         return
 
     if require_file_exists and not config_path.is_file():
@@ -511,8 +530,12 @@ def _sync_mcp_config(
         print(f"  [WARN        ] {label:18s} {config_path}['{container_key}'] is not a dict (left untouched)")
         return
 
-    if servers.get("pazo-mcp") == entry:
-        print(f"  [OK          ] {label:18s} pazo-mcp in {config_path}")
+    if servers.get(server_name) == entry:
+        print(f"  [OK          ] {label:18s} {server_name} in {config_path}")
+        return
+
+    if preserve_existing and server_name in servers:
+        print(f"  [SKIP        ] {label:18s} {server_name} already exists in {config_path} (left untouched)")
         return
 
     action = "WOULD UPDATE" if dry_run else "UPDATED"
@@ -520,26 +543,27 @@ def _sync_mcp_config(
         action = "WOULD CREATE" if dry_run else "CREATED"
 
     if dry_run:
-        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+        print(f"  [{action:12s}] {label:18s} {server_name} in {config_path}")
     else:
-        servers["pazo-mcp"] = entry
+        servers[server_name] = entry
         _atomic_write_json(config_path, data)
-        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+        print(f"  [{action:12s}] {label:18s} {server_name} in {config_path}")
 
 
-_CODEX_PAZO_HEADER_RE = re.compile(
-    r'^\s*\[\s*mcp_servers\.(?:"pazo-mcp"|pazo-mcp)(?:\.env)?\s*\]\s*(?:#.*)?$'
-)
 _TOML_TABLE_HEADER_RE = re.compile(r"^\s*\[[^\]]+\]\s*(?:#.*)?$")
 
 
-def _strip_codex_pazo_sections(text: str) -> str:
+def _strip_codex_pazo_sections(text: str, server_name: str = "pazo-mcp") -> str:
     """Remove [mcp_servers.pazo-mcp] and [mcp_servers.pazo-mcp.env] sections cleanly."""
     lines = text.splitlines()
     kept: list[str] = []
     skipping = False
+    header_re = re.compile(
+        r'^\s*\[\s*mcp_servers\.(?:"' + re.escape(server_name)
+        + r'"|' + re.escape(server_name) + r')(?:\.env)?\s*\]\s*(?:#.*)?$'
+    )
     for line in lines:
-        if _CODEX_PAZO_HEADER_RE.match(line):
+        if header_re.match(line):
             skipping = True
             # Trim excess trailing blank lines immediately preceding the removed section.
             while len(kept) >= 2 and not kept[-1].strip() and not kept[-2].strip():
@@ -553,16 +577,18 @@ def _strip_codex_pazo_sections(text: str) -> str:
     return (cleaned + "\n") if cleaned else ""
 
 
-def _render_codex_pazo_toml(entry: dict[str, Any]) -> str:
+def _render_codex_pazo_toml(entry: dict[str, Any], server_name: str = "pazo-mcp") -> str:
+    if "url" in entry:
+        return f"[mcp_servers.{server_name}]\nurl = {json.dumps(str(entry['url']))}\n"
     args_toml = ", ".join(json.dumps(str(a)) for a in entry["args"])
     lines = [
-        "[mcp_servers.pazo-mcp]",
+        f"[mcp_servers.{server_name}]",
         f"command = {json.dumps(str(entry['command']))}",
         f"args = [{args_toml}]",
-        "",
-        "[mcp_servers.pazo-mcp.env]",
     ]
-    for k, v in entry["env"].items():
+    if entry.get("env"):
+        lines.extend(["", f"[mcp_servers.{server_name}.env]"])
+    for k, v in entry.get("env", {}).items():
         lines.append(f"{k} = {json.dumps(str(v))}")
     return "\n".join(lines) + "\n"
 
@@ -575,6 +601,8 @@ def _sync_codex_toml_mcp(
     require_parent_exists: bool,
     dry_run: bool,
     uninstall: bool,
+    server_name: str = "pazo-mcp",
+    preserve_existing: bool = False,
 ) -> None:
     if uninstall:
         if not config_path.is_file():
@@ -586,19 +614,19 @@ def _sync_codex_toml_mcp(
             print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc}")
             return
         mcp_servers = parsed.get("mcp_servers")
-        if not isinstance(mcp_servers, dict) or "pazo-mcp" not in mcp_servers:
+        if not isinstance(mcp_servers, dict) or server_name not in mcp_servers:
             return
-        updated = _strip_codex_pazo_sections(raw)
+        updated = _strip_codex_pazo_sections(raw, server_name)
         try:
             tomllib.loads(updated)
         except tomllib.TOMLDecodeError as exc:
             print(f"  [WARN        ] {label:18s} refusing to write invalid TOML to {config_path}: {exc}")
             return
         if dry_run:
-            print(f"  [WOULD REMOVE] {label:18s} pazo-mcp from {config_path}")
+            print(f"  [WOULD REMOVE] {label:18s} {server_name} from {config_path}")
         else:
             _atomic_write_text(config_path, updated)
-            print(f"  [REMOVED     ] {label:18s} pazo-mcp from {config_path}")
+            print(f"  [REMOVED     ] {label:18s} {server_name} from {config_path}")
         return
 
     if require_parent_exists and not config_path.parent.is_dir():
@@ -614,12 +642,16 @@ def _sync_codex_toml_mcp(
             print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc} (left untouched)")
             return
         mcp_servers = parsed.get("mcp_servers")
-        if isinstance(mcp_servers, dict) and mcp_servers.get("pazo-mcp") == entry:
-            print(f"  [OK          ] {label:18s} pazo-mcp in {config_path}")
+        if isinstance(mcp_servers, dict) and mcp_servers.get(server_name) == entry:
+            print(f"  [OK          ] {label:18s} {server_name} in {config_path}")
             return
 
-    base = _strip_codex_pazo_sections(existing_raw)
-    block = _render_codex_pazo_toml(entry)
+    if config_path.is_file() and preserve_existing and isinstance(mcp_servers, dict) and server_name in mcp_servers:
+        print(f"  [SKIP        ] {label:18s} {server_name} already exists in {config_path} (left untouched)")
+        return
+
+    base = _strip_codex_pazo_sections(existing_raw, server_name)
+    block = _render_codex_pazo_toml(entry, server_name)
     new_text = (base.rstrip("\n") + "\n\n" + block) if base.strip() else block
     try:
         tomllib.loads(new_text)
@@ -632,10 +664,10 @@ def _sync_codex_toml_mcp(
         action = "WOULD CREATE" if dry_run else "CREATED"
 
     if dry_run:
-        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+        print(f"  [{action:12s}] {label:18s} {server_name} in {config_path}")
     else:
         _atomic_write_text(config_path, new_text)
-        print(f"  [{action:12s}] {label:18s} pazo-mcp in {config_path}")
+        print(f"  [{action:12s}] {label:18s} {server_name} in {config_path}")
 
 
 def _resolve_opencode_config_path(cfg_dir: Path) -> Path:
@@ -662,6 +694,231 @@ def _parse_clients(clients: str | list[str] | None) -> tuple[set[str], bool]:
     return set(raw_tokens), False
 
 
+def ableton_remote_script_path(home: Path, *, platform_name: str | None = None) -> Path:
+    """Return the standard Ableton Live User Library Remote Script target path."""
+    plat = normalize_platform(platform_name)
+    if plat == "win32":
+        return home / "Documents/Ableton/User Library/Remote Scripts/AbletonMCP/__init__.py"
+    return home / "Music/Ableton/User Library/Remote Scripts/AbletonMCP/__init__.py"
+
+
+def bitwig_extension_path(home: Path, *, platform_name: str | None = None) -> Path:
+    """Return the standard Bitwig Studio Extensions target path for WigAI."""
+    plat = normalize_platform(platform_name)
+    if plat == "linux":
+        return home / "Bitwig Studio/Extensions/WigAI.bwextension"
+    return home / "Documents/Bitwig Studio/Extensions/WigAI.bwextension"
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        if mode is not None:
+            os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _download_verified_bytes(url: str, expected_sha256: str, *, timeout: int = 30) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": f"pazo/{__version__}"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest.lower() != expected_sha256.lower():
+        raise ValueError(f"SHA-256 mismatch for {url}: expected {expected_sha256}, got {digest}")
+    return data
+
+
+def _install_verified_artifact(
+    label: str,
+    dst: Path,
+    url: str,
+    expected_sha256: str,
+    *,
+    dry_run: bool,
+    backup_existing: bool = False,
+) -> bool:
+    if dst.is_file():
+        try:
+            if hashlib.sha256(dst.read_bytes()).hexdigest().lower() == expected_sha256.lower():
+                print(f"  [{'OK':12s}] {label:18s} {dst}")
+                return True
+        except OSError:
+            pass
+    if dry_run:
+        print(f"  [{'WOULD INSTALL':12s}] {label:18s} download verified artifact to {dst}")
+        return True
+    try:
+        data = _download_verified_bytes(url, expected_sha256)
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        print(f"error: could not install {label}: {exc}", file=sys.stderr)
+        return False
+    if backup_existing and dst.is_file():
+        backup = dst.with_name(f"{dst.name}.bak")
+        shutil.copyfile(dst, backup)
+        print(f"  [{'BACKUP':12s}] {label:18s} saved previous file to {backup}")
+    _atomic_write_bytes(dst, data)
+    print(f"  [{'INSTALLED':12s}] {label:18s} {dst}")
+    return True
+
+
+def _register_external_stdio_mcp(
+    label_suffix: str,
+    server_name: str,
+    command: list[str],
+    *,
+    resolved_home: Path,
+    claude_desktop_dir: Path,
+    vscode_user_dir: Path,
+    opencode_dir: Path,
+    selected_clients: set[str],
+    auto_mode: bool,
+    dry_run: bool,
+) -> None:
+    entry = {"command": command[0], "args": command[1:]}
+    configs = {
+        "antigravity": (resolved_home / ".gemini/config/mcp_config.json", "mcpServers", entry, auto_mode, False),
+        "claude-code": (resolved_home / ".claude.json", "mcpServers", entry, False, auto_mode),
+        "claude-desktop": (claude_desktop_dir / "claude_desktop_config.json", "mcpServers", entry, auto_mode, False),
+        "vscode": (vscode_user_dir / "mcp.json", "servers", {"type": "stdio", **entry}, auto_mode, False),
+        "cursor": (resolved_home / ".cursor/mcp.json", "mcpServers", entry, auto_mode, False),
+        "lm-studio": (resolved_home / ".lmstudio/mcp.json", "mcpServers", entry, auto_mode, False),
+        "opencode": (
+            _resolve_opencode_config_path(opencode_dir),
+            "mcp",
+            {"type": "local", "command": command, "enabled": True},
+            auto_mode,
+            False,
+        ),
+    }
+    for client, (path, key, config_entry, parent_required, file_required) in configs.items():
+        if client in selected_clients:
+            _sync_mcp_config(
+                f"{client} {label_suffix}",
+                path,
+                key,
+                config_entry,
+                require_parent_exists=parent_required,
+                require_file_exists=file_required,
+                allow_jsonc=client in ("opencode", "vscode"),
+                default_root={"$schema": "https://opencode.ai/config.json"} if client == "opencode" else None,
+                dry_run=dry_run,
+                uninstall=False,
+                server_name=server_name,
+                preserve_existing=True,
+            )
+    if "codex" in selected_clients:
+        _sync_codex_toml_mcp(
+            f"Codex {label_suffix}",
+            resolved_home / ".codex/config.toml",
+            entry,
+            require_parent_exists=auto_mode,
+            dry_run=dry_run,
+            uninstall=False,
+            server_name=server_name,
+            preserve_existing=True,
+        )
+
+
+def _register_external_http_mcp(
+    label_suffix: str,
+    server_name: str,
+    url: str,
+    *,
+    resolved_home: Path,
+    claude_desktop_dir: Path,
+    vscode_user_dir: Path,
+    opencode_dir: Path,
+    selected_clients: set[str],
+    auto_mode: bool,
+    dry_run: bool,
+) -> None:
+    configs = {
+        "antigravity": (
+            resolved_home / ".gemini/config/mcp_config.json",
+            "mcpServers",
+            {"serverUrl": url},
+            auto_mode,
+            False,
+        ),
+        "claude-code": (
+            resolved_home / ".claude.json",
+            "mcpServers",
+            {"type": "http", "url": url},
+            False,
+            auto_mode,
+        ),
+        "vscode": (
+            vscode_user_dir / "mcp.json",
+            "servers",
+            {"type": "http", "url": url},
+            auto_mode,
+            False,
+        ),
+        "cursor": (
+            resolved_home / ".cursor/mcp.json",
+            "mcpServers",
+            {"url": url},
+            auto_mode,
+            False,
+        ),
+        "lm-studio": (
+            resolved_home / ".lmstudio/mcp.json",
+            "mcpServers",
+            {"url": url},
+            auto_mode,
+            False,
+        ),
+        "opencode": (
+            _resolve_opencode_config_path(opencode_dir),
+            "mcp",
+            {"type": "remote", "url": url, "enabled": True},
+            auto_mode,
+            False,
+        ),
+    }
+    for client, (path, key, config_entry, parent_required, file_required) in configs.items():
+        if client in selected_clients:
+            _sync_mcp_config(
+                f"{client} {label_suffix}",
+                path,
+                key,
+                config_entry,
+                require_parent_exists=parent_required,
+                require_file_exists=file_required,
+                allow_jsonc=client in ("opencode", "vscode"),
+                default_root={"$schema": "https://opencode.ai/config.json"} if client == "opencode" else None,
+                dry_run=dry_run,
+                uninstall=False,
+                server_name=server_name,
+                preserve_existing=True,
+            )
+    if "codex" in selected_clients:
+        _sync_codex_toml_mcp(
+            f"Codex {label_suffix}",
+            resolved_home / ".codex/config.toml",
+            {"url": url},
+            require_parent_exists=auto_mode,
+            dry_run=dry_run,
+            uninstall=False,
+            server_name=server_name,
+            preserve_existing=True,
+        )
+    if "claude-desktop" in selected_clients and (not auto_mode or claude_desktop_dir.is_dir()):
+        print(
+            f"  [INFO        ] Claude Desktop {label_suffix}: claude_desktop_config.json supports stdio only; "
+            f"add {url} via Settings > Connectors or `npx -y mcp-remote {url}`."
+        )
+
+
 def run_setup(
     *,
     dry_run: bool = False,
@@ -672,6 +929,9 @@ def run_setup(
     surge_extra_content: bool = False,
     surge_packs: str | list[str] = "recommended",
     force_extra_content: bool = False,
+    reaper_mcp: bool = False,
+    ableton_mcp: bool = False,
+    bitwig_mcp: bool = False,
     home: Path | None = None,
     repo_root: Path | None = None,
     platform_name: str | None = None,
@@ -692,6 +952,15 @@ def run_setup(
             file=sys.stderr,
         )
         return 2
+
+    for flag_name, flag_enabled in (
+        ("--reaper-mcp", reaper_mcp),
+        ("--ableton-mcp", ableton_mcp),
+        ("--bitwig-mcp", bitwig_mcp),
+    ):
+        if flag_enabled and (uninstall or skip_mcp):
+            print(f"error: {flag_name} cannot be combined with --uninstall or --skip-mcp", file=sys.stderr)
+            return 2
 
     resolved_home = (home or Path.home()).expanduser().resolve()
     resolved_repo = (repo_root or resolve_repo_root()).expanduser().resolve()
@@ -927,6 +1196,97 @@ def run_setup(
             if not content_res["ok"]:
                 return 1
 
+    if reaper_mcp:
+        uv_bin = find_uv(resolved_home, platform_name=plat)
+        command = [uv_bin, "tool", "run", "--python", "3.12", "--from", REAPER_MCP_PACKAGE, "twelvetake-reaper-mcp"]
+        if dry_run:
+            print("  [WOULD INSTALL] REAPER MCP: download pinned package and install its REAPER bridge")
+        else:
+            try:
+                proc_env = os.environ.copy()
+                if home is not None:
+                    proc_env["HOME"] = str(resolved_home)
+                    proc_env["USERPROFILE"] = str(resolved_home)
+                    proc_env["APPDATA"] = str(resolved_home / "AppData/Roaming")
+                    proc_env["XDG_CONFIG_HOME"] = str(resolved_home / ".config")
+                result = subprocess.run(command + ["--install-bridge"], env=proc_env, check=False)
+            except OSError as exc:
+                print(f"error: could not install REAPER MCP bridge: {exc}", file=sys.stderr)
+                return 1
+            if result.returncode:
+                print("error: REAPER MCP bridge installation failed; client registration skipped", file=sys.stderr)
+                return 1
+        _register_external_stdio_mcp(
+            "REAPER",
+            "reaper-mcp",
+            command,
+            resolved_home=resolved_home,
+            claude_desktop_dir=claude_desktop_dir,
+            vscode_user_dir=vscode_user_dir,
+            opencode_dir=opencode_dir,
+            selected_clients=selected_clients,
+            auto_mode=auto_mode,
+            dry_run=dry_run,
+        )
+        print("  [NEXT        ] In REAPER, load and run reaper_mcp_bridge.lua from the Action list; restart your AI client.")
+        print("  [INFO        ] REAPER MCP is third-party software by TwelveTake Studios (MIT); its bridge is not removed by Pazo uninstall.")
+
+    if ableton_mcp:
+        uv_bin = find_uv(resolved_home, platform_name=plat)
+        script_dst = ableton_remote_script_path(resolved_home, platform_name=plat)
+        if not _install_verified_artifact(
+            "AbletonMCP Script",
+            script_dst,
+            ABLETON_MCP_SCRIPT_URL,
+            ABLETON_MCP_SCRIPT_SHA256,
+            dry_run=dry_run,
+            backup_existing=True,
+        ):
+            print("error: AbletonMCP Remote Script installation failed; client registration skipped", file=sys.stderr)
+            return 1
+        command = [uv_bin, "tool", "run", "--python", "3.12", "--from", ABLETON_MCP_PACKAGE, "ableton-mcp"]
+        _register_external_stdio_mcp(
+            "Ableton",
+            "ableton-mcp",
+            command,
+            resolved_home=resolved_home,
+            claude_desktop_dir=claude_desktop_dir,
+            vscode_user_dir=vscode_user_dir,
+            opencode_dir=opencode_dir,
+            selected_clients=selected_clients,
+            auto_mode=auto_mode,
+            dry_run=dry_run,
+        )
+        print("  [NEXT        ] In Ableton Live, enable AbletonMCP under Settings > Link, Tempo & MIDI > Control Surface; restart your AI client.")
+        print("  [INFO        ] AbletonMCP is third-party software by Siddharth Ahuja / ahujasid (MIT); it is not removed by Pazo uninstall.")
+
+    if bitwig_mcp:
+        ext_dst = bitwig_extension_path(resolved_home, platform_name=plat)
+        if not _install_verified_artifact(
+            "WigAI Extension",
+            ext_dst,
+            BITWIG_MCP_EXTENSION_URL,
+            BITWIG_MCP_EXTENSION_SHA256,
+            dry_run=dry_run,
+            backup_existing=False,
+        ):
+            print("error: WigAI extension installation failed; client registration skipped", file=sys.stderr)
+            return 1
+        _register_external_http_mcp(
+            "Bitwig",
+            "wigai",
+            BITWIG_MCP_URL,
+            resolved_home=resolved_home,
+            claude_desktop_dir=claude_desktop_dir,
+            vscode_user_dir=vscode_user_dir,
+            opencode_dir=opencode_dir,
+            selected_clients=selected_clients,
+            auto_mode=auto_mode,
+            dry_run=dry_run,
+        )
+        print("  [NEXT        ] In Bitwig Studio, enable WigAI under Settings > Extensions (serves http://localhost:61169/mcp); restart your AI client.")
+        print("  [INFO        ] WigAI is third-party software by fabb (MIT); it is not removed by Pazo uninstall.")
+
     return 0
 
 
@@ -964,6 +1324,9 @@ def main(argv: list[str] | None = None) -> int:
         default="recommended",
         help="Pack selection for --surge-extra-content: 'recommended', 'all', or comma-separated pack IDs",
     )
+    parser.add_argument("--reaper-mcp", action="store_true", help="Opt in to TwelveTake REAPER MCP and its REAPER bridge")
+    parser.add_argument("--ableton-mcp", action="store_true", help="Opt in to AbletonMCP (ahujasid) and its Ableton Live Remote Script")
+    parser.add_argument("--bitwig-mcp", action="store_true", help="Opt in to WigAI (fabb) and its Bitwig Studio extension")
     parser.add_argument("--home", type=Path, default=None, help="Override target HOME directory (useful for testing)")
     parser.add_argument("--repo-root", type=Path, default=None, help="Override Pazo repository root path")
     args = parser.parse_args(argv)
@@ -975,6 +1338,9 @@ def main(argv: list[str] | None = None) -> int:
         profile=args.profile,
         surge_extra_content=args.surge_extra_content,
         surge_packs=args.surge_packs,
+        reaper_mcp=args.reaper_mcp,
+        ableton_mcp=args.ableton_mcp,
+        bitwig_mcp=args.bitwig_mcp,
         home=args.home,
         repo_root=args.repo_root,
     )

@@ -4,7 +4,7 @@
 
 **NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI**: no Computer Use, screenshots with clicks, AppleScript or `osascript`, Accessibility clicks or keystrokes, and no stopping, starting or scrubbing transport, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any plug-in window (Trado, Casal, Reza, Vital, Surge XT).
 
-- Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>` and `<part>/recipe`, `revert_live_edit`) or through validated files on disk.
+- Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>` and `<part>/recipe`, `revert_live_edit`), validated files on disk, or an optional DAW MCP already connected in the client (see §7 below).
 - If a Link tool cannot do what is asked, say which limit you hit; never fall back to the UI. Do not stop playback to make an edit: a playing part's edit is queued for its boundary.
 - If something truly needs a human action in the DAW (press *Reload* in Trado's Drummer browser to see a saved file, change the BPM, load a preset, insert a plug-in), **stop and ask the user for it in one short sentence**.
 
@@ -37,8 +37,15 @@ After delivering via **either Path 1 or Path 2**, when the user asks to edit or 
    - Nothing is pushed on `validation_failed` or `would_clear`. On `conflict` or `conflict_reverted`, never force-overwrite: report which instance the user edited, then offer to re-pull (`read_live_session`) and reapply. On `partial_rollback_failed`, re-pull and tell the user what state each instance is in.
 6. **Multi-instance undo (`revert_live_edit`):**
    - Each push is 1 undo step per plugin (`Cmd+Z` only undoes the focused one). When the user says *"undo that"*, call `revert_live_edit(edit_id)`. Only the latest edit of an instance can be reverted; after that the one before is the latest, so undo several newest first. Instances the user or a later edit changed are left as they are.
-7. **Synths & new tracks:**
-   - Pazo never edits the open DAW project or mutates Vital's MIDI Learn. For a brand-new track, ask the user to insert the plugin in their DAW and then pull/push into it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth.
+7. **Synths, new tracks & optional DAW MCPs:**
+   - Pazo has **no internal dependency** on any DAW MCP and never mutates the DAW project directly or Vital's MIDI Learn.
+   - **If no DAW MCP is connected:** for a brand-new track, ask the user to insert the plugin in their DAW and then pull/push into it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth. For Arturia, `.vstpreset` files do not load inside Arturia's own preset browser.
+   - **If an optional DAW MCP is connected in the client (experimental — e.g. Ableton Live, Bitwig Studio, REAPER):**
+     - Prefer **live parameter editing on the already-open synth** over regenerating project files (`.dawproject`/`.rpp`/`.mdproject`).
+     - Discover the connected DAW MCP's track, device, and parameter tools dynamically (never assume fixed tool names).
+     - Always **inspect the device's exposed parameters first** before writing, and prefer **VST3** instances (unit-aware values) over AU (`0..1` unitless). Map musical tweaks (cutoff, resonance, envelopes, LFO, chorus/drive, macros) to those exposed parameters while Trado/Casal/Reza play over Link.
+     - Respect each DAW's API limit: Ableton and Bitwig MCPs only adjust **exposed DAW parameters** (they cannot load arbitrary `.vstpreset` paths from disk or edit unexposed mod matrices/wavetables). Only REAPER's ReaScript MCP supports direct FX preset/state injection if exposed.
+     - Never fall back to UI clicking, `osascript`, or Computer Use; use only `pazo-mcp` and connected DAW MCP tools.
 
 ## New sections, tracks and sounds
 

@@ -103,7 +103,9 @@ def unpack_vital_clap_preset(blob: bytes) -> dict[str, Any]:
     return json.loads(payload.decode("utf-8"))
 
 
-def pack_vst3_preset(class_id: str, comp_payload: bytes, *, tail: bytes = JUCE_PRIVATE_TAIL) -> bytes:
+def pack_vst3_preset(
+    class_id: str, comp_payload: bytes, *, tail: bytes = JUCE_PRIVATE_TAIL, controller_payload: bytes = b"",
+) -> bytes:
     """Wrap a VST3 component state payload in a Steinberg .vstpreset container.
 
     `tail` is appended to the payload inside the 'Comp' chunk (default: the JUCE 8 bypass
@@ -115,7 +117,8 @@ def pack_vst3_preset(class_id: str, comp_payload: bytes, *, tail: bytes = JUCE_P
         raise ValueError(f"VST3 class_id must be 32 ASCII hex chars, got {len(cid_bytes)}")
 
     comp_chunk = comp_payload + tail
-    list_offset = _VST3_HEADER_SIZE + len(comp_chunk)
+    controller_offset = _VST3_HEADER_SIZE + len(comp_chunk)
+    list_offset = controller_offset + len(controller_payload)
 
     header = b"VST3" + struct.pack("<i", 1) + cid_bytes + struct.pack("<q", list_offset)
     chunk_list = (
@@ -124,9 +127,9 @@ def pack_vst3_preset(class_id: str, comp_payload: bytes, *, tail: bytes = JUCE_P
         + b"Comp"
         + struct.pack("<qq", _VST3_HEADER_SIZE, len(comp_chunk))
         + b"Cont"
-        + struct.pack("<qq", list_offset, 0)
+        + struct.pack("<qq", controller_offset, len(controller_payload))
     )
-    return header + comp_chunk + chunk_list
+    return header + comp_chunk + controller_payload + chunk_list
 
 
 def unpack_vst3_preset_raw(blob: bytes) -> tuple[str, bytes]:

@@ -294,3 +294,83 @@ class RealWorldNamesTest(unittest.TestCase):
             inst = resolve_external_instrument("my drum core", reaper_ini_path=ini, vst3_dirs=[root / "vst3"])
         self.assertEqual(inst.filename, "MY DRUM CORE.vst3")
         self.assertEqual(inst.hash32, 1201404565)
+
+
+class ArturiaFactoryFallbackTest(unittest.TestCase):
+    def _seed_arturia_bundle(self, vst3_dir: Path, name: str, version: str = "5.1.2.6282", payload: bytes = b"bin") -> Path:
+        import plistlib
+
+        bundle = vst3_dir / f"{name}.vst3"
+        (bundle / "Contents/MacOS").mkdir(parents=True, exist_ok=True)
+        (bundle / "Contents/MacOS" / name).write_bytes(payload)
+        plist = {
+            "CFBundleIdentifier": f"com.arturia.{name.lower().replace(' ', '')}",
+            "CFBundleExecutable": name,
+            "CFBundleShortVersionString": version,
+        }
+        (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
+        return bundle
+
+    def test_arturia_factory_fallback_caches_invalidates_and_filters_fx(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vst3_dir = root / "VST3"
+            cache_path = root / "cache.json"
+            self._seed_arturia_bundle(vst3_dir, "MiniFreak V")
+            self._seed_arturia_bundle(vst3_dir, "Bus FORCE", version="1.3.0")
+            cid = "41727475415649534D6E465650726F63"
+            fx_cid = "41727475415649534275467350726F63"
+
+            def fake_inspect(bundle: Path):
+                if bundle.stem == "MiniFreak V":
+                    return [{"class_id": cid, "name": "MiniFreak V", "vendor": "Arturia", "sub_categories": ["Instrument", "Synth"], "is_instrument": True}]
+                return [{"class_id": fx_cid, "name": "Bus FORCE", "vendor": "Arturia", "sub_categories": ["Fx", "Mastering"], "is_instrument": False}]
+
+            with mock.patch.dict(os.environ, {"PAZO_ARTURIA_CACHE_PATH": str(cache_path)}), \
+                 mock.patch("pazo.external_plugins.normalize_platform", return_value="darwin"), \
+                 mock.patch("pazo.external_plugins._inspect_arturia_bundle", side_effect=fake_inspect) as spy:
+                inst = resolve_external_instrument("MiniFreak V", reaper_ini_path=root / "none.ini", vst3_dirs=[vst3_dir])
+                self.assertEqual(inst.class_id, cid)
+                self.assertEqual(inst.vendor, "Arturia")
+                self.assertEqual(spy.call_count, 1)
+
+                # Second call uses cache with zero subprocess probes.
+                inst2 = resolve_external_instrument("MiniFreak V", reaper_ini_path=root / "none.ini", vst3_dirs=[vst3_dir])
+                self.assertEqual(inst2.class_id, cid)
+                self.assertEqual(spy.call_count, 1)
+                self.assertIn(cid, {i.class_id for i in installed_instruments(reaper_ini_path=root / "none.ini", vst3_dirs=[vst3_dir])})
+
+                # FX bundles are inspected once, cached as non-instruments, and rejected.
+                with self.assertRaises(ExternalPluginError):
+                    resolve_external_instrument("Bus FORCE", reaper_ini_path=root / "none.ini", vst3_dirs=[vst3_dir])
+                self.assertEqual(spy.call_count, 2)
+                with self.assertRaises(ExternalPluginError):
+                    resolve_external_instrument("Bus FORCE", reaper_ini_path=root / "none.ini", vst3_dirs=[vst3_dir])
+                self.assertEqual(spy.call_count, 2)
+
+                # Updating the bundle invalidates the cache and triggers a fresh probe.
+                self._seed_arturia_bundle(vst3_dir, "MiniFreak V", version="5.1.3.0000", payload=b"bin-v2")
+                inst3 = resolve_external_instrument("MiniFreak V", reaper_ini_path=root / "none.ini", vst3_dirs=[vst3_dir])
+                self.assertEqual(inst3.class_id, cid)
+                self.assertEqual(spy.call_count, 3)
+
+    def test_real_installed_arturia_minifreak_resolves_without_reaper_ini(self) -> None:
+        import os
+        import sys
+
+        if sys.platform != "darwin" or not Path("/Library/Audio/Plug-Ins/VST3/MiniFreak V.vst3").exists():
+            self.skipTest("Installed macOS MiniFreak V VST3 not present")
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = Path(tmp) / "cache.json"
+            with mock.patch.dict(os.environ, {"PAZO_ARTURIA_CACHE_PATH": str(cache_path)}):
+                inst = resolve_external_instrument("MiniFreak V", reaper_ini_path=Path(tmp) / "missing.ini")
+                self.assertEqual(inst.name, "MiniFreak V")
+                self.assertEqual(inst.vendor, "Arturia")
+                self.assertEqual(len(inst.class_id), 32)
+                self.assertTrue(cache_path.is_file())
+                # FX bundle must still be rejected even without REAPER ini.
+                if Path("/Library/Audio/Plug-Ins/VST3/Bus FORCE.vst3").exists():
+                    with self.assertRaises(ExternalPluginError):
+                        resolve_external_instrument("Bus FORCE", reaper_ini_path=Path(tmp) / "missing.ini")
