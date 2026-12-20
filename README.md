@@ -23,8 +23,8 @@ From one sound to a full arrangement, keep your music playable and editable in t
 - **Original presets, designed to be played:** From a description, from a WAV reference, or one preset per track of your song. Four named Macros, CC 1 for intensity and CC 74 for character, so Casal moves the sound with no MIDI Learn. On macOS each one is rendered and level-checked.
 - **Edit the open session:** Ask for ghost notes, a busier chorus arp or a new bridge while your DAW keeps playing. Changes land on the next part boundary, your hand edits are protected, and Cmd-Z undoes.
 - **Smart synth selection (`select_synth`):** Ranks your installed instruments for a role, sound, genre and destination, reporting scoring, constraints and ambiguities while respecting explicit preferences. Audio quality and DAW playback are not verified by selection.
-- **Host preset formats:** Export supported `.vstpreset` and `.aupreset` files for your own projects. See the [preset export guide](https://valongoaudio.com/docs/pazo/#preset-export-formats).
-- **Arturia (Alpha, macOS):** Discover installed Arturia instruments, inspect supported controls, create presets for supported synths and export local presets. See the [Arturia tools guide](https://valongoaudio.com/docs/pazo/#arturia-tools-alpha).
+- **Host preset formats (`.vstpreset` & `.aupreset`):** Export standard VST3 (`.vstpreset`) and macOS Audio Unit (`.aupreset`, Alpha) presets directly for individual Vital, Surge XT and Arturia patches or across a full session. See the [preset export guide](https://valongoaudio.com/docs/pazo/#preset-export-formats).
+- **Arturia (Alpha / Experimental, macOS):** Design original presets from scratch on 10 mapped synths with automatic Casal CC expression (`CC 74`, `CC 71`, `CC 77`, `CC 1`), or browse and export local catalog presets from any installed Arturia instrument to `.vstpreset` or `.aupreset`. See the [Arturia tools guide](https://valongoaudio.com/docs/pazo/#arturia-tools-alpha).
 - **Take every part anywhere:** The whole song, each track and each part as standard .mid files, written by Trado’s and Casal’s own engines. Open them in any DAW.
 
 Connects to your AI app through MCP (Model Context Protocol) and runs locally on your Mac. Trado and Casal send the MIDI; your drum instrument and your melodic instruments make the sound.
@@ -44,7 +44,7 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.14/pazo-1.0.0b14-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.15/pazo-1.0.0b15-py3-none-any.whl"
 pazo setup
 ```
 
@@ -62,24 +62,55 @@ Full tool reference and client setup guides: [Pazo User Guide](https://valongoau
 
 ---
 
+## Preset export (`.vstpreset` & `.aupreset`) and Arturia (Alpha)
+
+### When to use `.vstpreset` vs `.aupreset`
+
+- **`.vstpreset` (VST3 · cross-platform):** Standard Steinberg VST3 preset container. Use it in VST3 hosts such as **REAPER** (load directly from the FX preset menu or via `set_fx_preset` in `reaper-mcp`), **Bitwig Studio**, and **Cubase**.
+- **`.aupreset` (Audio Unit · macOS · Alpha):** Apple Audio Unit XML plist container, reload-verified against the installed AU. Use it in macOS AU hosts such as **Ableton Live** (drag or load directly onto the AU instance) and **Logic Pro**.
+
+### Coverage by engine
+
+| Engine | Formats & workflows |
+| --- | --- |
+| **Vital** & **Surge XT** | Native `.vital` / `.fxp` patches, plus direct `.vstpreset` (`vstpreset_path`) and `.aupreset` (`aupreset_path`) export during creation, standalone conversion via `export_aupreset` / `pazo au-preset`, and session-wide VST3 export via `init_live_session` (`sync_vstpresets: true` / `pazo link init --vstpresets`). |
+| **Reza** | Native `.rezakit` / `.rezavoice` files, plus `.vstpreset` (session export) and `.aupreset` (`export_aupreset` / `pazo au-preset`). |
+| **Arturia (Alpha / Experimental · macOS)** | **1. Design from scratch (10 mapped synths):** `Mini V4`, `Acid V`, `CS-80 V4`, `Jun-6 V`, `Jup-8 V4`, `KORG MS-20 V`, `MiniFreak V`, `OP-Xa V`, `Prophet-5 V`, and `SEM V3` with automatic Casal CC expression (`CC 74`, `CC 71`, `CC 77`, `CC 1`), saved as `.vstpreset` or `.aupreset`.<br>**2. Local catalog browse & export (any installed instrument):** Explore any installed Arturia instrument (e.g. `Pigments`, `DX7 V`) and export selected local presets to `.vstpreset` or `.aupreset` preserving original metadata. |
+
+### Preset export, validation & Arturia MCP / CLI tools
+
+| Area | Tools / CLI | Notes |
+| --- | --- | --- |
+| **Vital & Surge XT export** | `create_vital_preset`, `create_surge_preset` | Optional `vstpreset_path` and `aupreset_path` parameters emit standard host presets alongside the native `.vital` / `.fxp` file. |
+| **Audio Unit export (Alpha, macOS)** | `export_aupreset` · CLI: `pazo au-preset <vital\|surge\|reza\|arturia> <preset> <out.aupreset>` | Converts existing presets into reload-verified `.aupreset` plists. |
+| **Session VST3 export** | `init_live_session` (`sync_vstpresets: true`) · CLI: `pazo link init <session.pazo.json> --vstpresets` | Prepares `.vstpreset` files for compatible installed VST3 plug-ins in a session. |
+| **Audio validation** | `validate_audio` | Offline AU render check for Vital, Surge XT and Reza; supports `quick: true` for faster single-preset checks. |
+| **Arturia (Alpha, macOS)** | `list_catalog` (`arturia_instruments` / `arturia_presets`), `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset` | Discover installed instruments/presets, inspect mapped controls and Casal CCs, author on the 10 mapped synths, or export any installed catalog preset to `.vstpreset` / `.aupreset`. |
+
+> **Alpha / Experimental note:** `.aupreset` and Arturia tools run isolated plug-in reload verification on macOS only; DAW loading and playback compatibility depend on your host and installed instrument version and remain under evaluation.
+
+---
+
 ## Optional third-party DAW MCP servers (alpha)
 
-Pazo Link handles Trado, Casal and Reza. An optional DAW MCP connected to the same AI client can manage tracks, plug-in routing, exposed synth and mixer parameters, and metering according to its available tools. Follow each project's own installation and connection documentation. Pazo setup manages Pazo only; existing external MCP installations and client entries remain intact.
+Pazo Link handles Trado, Casal and Reza. Connecting an optional DAW MCP to the same AI client turns Pazo into a live end-to-end workflow: design or export a verified `.vstpreset` / `.aupreset`, add `Trado` / `Casal` + synth tracks in your open DAW, load the preset onto the live plug-in, and sculpt synth parameters or mix levels from chat. Follow each project's own installation and connection documentation. Pazo setup manages Pazo only; existing external MCP installations and client entries remain intact.
 
 Examples of independent integrations:
 
-- **REAPER:** [TwelveTake Studios REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) (TwelveTake Studios LLC).
-- **Ableton Live:** [AbletonMCP](https://github.com/ahujasid/ableton-mcp) (Siddharth Ahuja).
-- **Bitwig Studio:** [wigai-full](https://github.com/glassdimly/wigai-full) (glassdimly, fork of fabb's archived WigAI).
+- **REAPER:** [TwelveTake Studios REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) (TwelveTake Studios LLC) — loads `.vstpreset` directly by path (`set_fx_preset`) and exposes every parameter of any loaded VST3/AU plug-in automatically (`get_fx_params` / `set_fx_param`).
+- **Ableton Live:** [AbletonMCP](https://github.com/ahujasid/ableton-mcp) (Siddharth Ahuja) — drag `.aupreset` onto AU instances on macOS; click **Configure** on an `AuPluginDevice` to expose controls beyond `Device On`.
+- **Bitwig Studio:** [wigai-full](https://github.com/glassdimly/wigai-full) (glassdimly, fork of fabb's archived WigAI) — reads/edits exposed device parameters and pairs with Bitwig's `.vstpreset` browser.
 
 ### Prompts that use a DAW integration
 
 Explore these workflows with your chosen DAW MCP.
 
 - *“Build my 6-track template in REAPER with Trado, Casal and Vital, then fill it with a 112 BPM indie pop verse and chorus.”*
-- *“List the FX parameters on the Bass track in REAPER, then lower the filter cutoff slightly and add a touch of resonance.”*
+- *“Design a warm bass preset for Arturia Mini V4 as a `.vstpreset`, load it onto my Mini V4 track in REAPER, then sweep the filter cutoff and tweak parameters in the Advanced panel live.”*
+- *“Create a deep house bass in Vital and an analog pad in Surge XT, export both as `.vstpreset`, add tracks in REAPER with Casal feeding each synth, and load both presets.”*
+- *“Browse my installed Arturia Pigments catalog, export a lush pad as a `.vstpreset`, load it on a new REAPER track after Casal, and soften the attack live.”*
+- *“Generate an acid bass `.aupreset` for Arturia Acid V so I can drag it onto the AU instance in Ableton Live, then tweak the configured cutoff and resonance while it plays.”*
 - *“Add a sidechain in REAPER so the bass ducks under the kick.”*
-- *“Read the configured parameters on the Chords synth in Ableton and open the filter cutoff slightly.”*
 - *“Read the current device parameters on my selected Lead synth in Bitwig and soften the attack.”*
 
 See [docs/DAW-MCPS.md](docs/DAW-MCPS.md) for the general workflow and upstream documentation. These projects are separate third-party open-source tools (not bundled or required by Pazo), and setup does not certify DAW playback or plug-in compatibility.

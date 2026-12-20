@@ -894,14 +894,18 @@ class McpServerToolsTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "pazo-lead.vital"
+            target_vst = Path(tmp) / "pazo-lead.vstpreset"
             created = tool_create_vital_preset(
                 output_path=str(target),
                 preset_name="Copper Reed Lead",
                 role="melody",
+                vstpreset_path=str(target_vst),
                 **vital_sketch(params={"filter_1_cutoff_hz": 400.0, "env_1_attack_ms": 12.0}),
             )
             self.assertTrue(created["ok"], created)
             self.assertEqual(created["author"], "Valongo Audio")
+            self.assertTrue(created["vstpreset"]["ok"], created.get("vstpreset"))
+            self.assertTrue(target_vst.is_file())
 
             edited = tool_edit_vital_preset(
                 preset_path=str(target),
@@ -952,14 +956,18 @@ class McpServerToolsTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "warm_pad.fxp"
+            out_vst = Path(tmp) / "warm_pad.vstpreset"
             created = tool_create_surge_preset(
                 output_path=str(out),
                 preset_name="Velvet Horizon Pad",
                 role="pad",
+                vstpreset_path=str(out_vst),
                 **surge_sketch("pad", params={"filter1_type": "lp12", "filter1_cutoff_hz": 740.0, "amp_attack_s": 0.8}),
             )
             self.assertTrue(created["ok"], created)
             self.assertTrue(out.is_file())
+            self.assertTrue(created["vstpreset"]["ok"], created.get("vstpreset"))
+            self.assertTrue(out_vst.is_file())
             self.assertEqual(created["summary"]["macros"]["macro1"], "Index")
 
             edited = tool_edit_surge_preset(

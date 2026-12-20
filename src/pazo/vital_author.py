@@ -913,10 +913,36 @@ def assert_allowed_vital_path(path: Path) -> None:
         )
 
 
+_VITAL_MOD_SOURCE_ALIASES = {
+    "macro1": "macro_control_1",
+    "macro_1": "macro_control_1",
+    "macro2": "macro_control_2",
+    "macro_2": "macro_control_2",
+    "macro3": "macro_control_3",
+    "macro_3": "macro_control_3",
+    "macro4": "macro_control_4",
+    "macro_4": "macro_control_4",
+}
+
+
+def _normalize_vital_mod_source(src: str) -> str:
+    key = src.strip()
+    return _VITAL_MOD_SOURCE_ALIASES.get(key.lower(), key)
+
+
+def _resolve_mod_amount(entry: dict[str, Any]) -> float:
+    if "amount" in entry:
+        return float(entry["amount"])
+    if "depth" in entry:
+        return float(entry["depth"])
+    raise ValueError(f"Modulation entry requires 'amount' (or 'depth'): {entry!r}")
+
+
 def _set_modulation_slot(settings: dict[str, Any], slot: int, entry: dict[str, Any]) -> None:
     mods = settings["modulations"]
-    mods[slot - 1] = {"source": str(entry["source"]), "destination": str(entry["destination"])}
-    settings[f"modulation_{slot}_amount"] = float(entry["amount"])
+    src = _normalize_vital_mod_source(str(entry["source"]))
+    mods[slot - 1] = {"source": src, "destination": str(entry["destination"])}
+    settings[f"modulation_{slot}_amount"] = _resolve_mod_amount(entry)
     settings[f"modulation_{slot}_power"] = float(entry.get("power", 0.0))
     settings[f"modulation_{slot}_bipolar"] = 1.0 if entry.get("bipolar", False) else 0.0
     settings[f"modulation_{slot}_bypass"] = 1.0 if entry.get("bypass", False) else 0.0
@@ -943,7 +969,7 @@ def _apply_modulations(
 
     if remove_modulations:
         for rem in remove_modulations:
-            src = str(rem.get("source", "")).strip()
+            src = _normalize_vital_mod_source(str(rem.get("source", "")))
             dst = str(rem.get("destination", "")).strip()
             for idx, cur in enumerate(mods):
                 if cur.get("source") == src and (not dst or cur.get("destination") == dst):
@@ -951,12 +977,11 @@ def _apply_modulations(
 
     if modulations:
         for entry in modulations:
-            src = str(entry.get("source", "")).strip()
+            src = _normalize_vital_mod_source(str(entry.get("source", "")))
             dst = str(entry.get("destination", "")).strip()
             if not src or not dst:
                 raise ValueError(f"Modulation entry requires non-empty 'source' and 'destination': {entry!r}")
-            if "amount" not in entry:
-                raise ValueError(f"Modulation entry requires 'amount': {entry!r}")
+            _resolve_mod_amount(entry)
 
             existing_slot = next(
                 (i + 1 for i, cur in enumerate(mods) if cur.get("source") == src and cur.get("destination") == dst),

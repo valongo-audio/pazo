@@ -92,7 +92,7 @@ brew install uv
 #### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.14/pazo-1.0.0b14-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.15/pazo-1.0.0b15-py3-none-any.whl"
 pazo setup --profile full
 ```
 
@@ -108,7 +108,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.14 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.15 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh --profile full
 ```
@@ -426,7 +426,7 @@ Host support for preset formats and controls varies. The following workflows are
 
 ## Arturia tools (alpha)
 
-Pazo's alpha Arturia integration on macOS lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` or `.aupreset` files. Preset authoring adapters in beta 14 cover Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V and SEM V3. Compatibility depends on the installed instrument version.
+Pazo's alpha Arturia integration on macOS lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` or `.aupreset` files. Preset authoring adapters in beta 15 cover Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V and SEM V3. Compatibility depends on the installed instrument version.
 
 - `list_catalog` with `arturia_instruments` or `arturia_presets` discovers installed instruments and local preset metadata.
 - `list_arturia_parameters` lists the controls and MIDI CC mappings available for supported authoring instruments.
