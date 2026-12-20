@@ -72,5 +72,21 @@ def test_the_guides_the_trado_profile_serves_carry_the_rule():
 def test_live_editing_documents_recipes_and_styles():
     for relative in ("skills/trado/references/LIVE-EDITING.md", "skills/pazo/references/LIVE-EDITING.md"):
         text = (ROOT / relative).read_text(encoding="utf-8")
-        for needle in ("styles/<id>", "<part>/recipe", "2/recipe/x", "regenerated", "locks", "Reload"):
+        for needle in ("styles/<id>", "<part>/recipe", "2/recipe/x", "regenerated", "locks", "Reload", "note_map", "song_mode", "MY DRUM CORE"):
             assert needle in text, f"{relative} does not document {needle!r}"
+
+
+def test_live_editing_documents_daw_mcp_guardrails_and_metering():
+    live_text = (ROOT / "skills/pazo/references/LIVE-EDITING.md").read_text(encoding="utf-8")
+    for needle in (
+        "synth_profile",
+        "track/name",
+        "measure_tracks",
+        "set_fx_preset",
+        "MIDI From",
+        "Configure",
+        "WigAI",
+    ):
+        assert needle in live_text, f"skills/pazo/references/LIVE-EDITING.md missing {needle!r}"
+    mix_text = (ROOT / "skills/mix/SKILL.md").read_text(encoding="utf-8")
+    assert "measure_tracks" in mix_text and "start_time" in mix_text

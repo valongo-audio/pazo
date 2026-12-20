@@ -17,7 +17,9 @@ Pazo's other setup steps may already have completed.
 In REAPER, open **Actions > Show action list > Load ReaScript**, select the
 installed `reaper_mcp_bridge.lua` in the Scripts folder, and run it. Restart
 your AI client and check the connection on a disposable project. Pazo does not
-enable bridge autostart. Portable or nonstandard REAPER installations require
+enable bridge autostart: if `reaper-mcp` times out while REAPER is open, run
+`reaper_mcp_bridge.lua` again from the Action list (or configure autostart via
+SWS / `__startup.lua` yourself). Portable or nonstandard REAPER installations require
 the upstream installer's explicit Scripts folder option; see the
 [upstream instructions](https://github.com/TwelveTake-Studios/reaper-mcp).
 

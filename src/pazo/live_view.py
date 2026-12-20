@@ -65,7 +65,7 @@ class LivePath:
     """A parsed path. `str()` gives the canonical spelling.
 
     `level` is `part`, `field`, `lane` (Casal), `row` (Trado), `style` (Casal, Trado),
-    `master` or `voice` (Reza).
+    `track` (Casal), `master` or `voice` (Reza).
     `key` is the field, lane key, instrument, style id or XML attribute; `field` and `step` address
     inside a lane or row; `rest` addresses inside a nested part field (lists 1-based).
     """
@@ -82,6 +82,8 @@ class LivePath:
     def __str__(self) -> str:
         if self.level == "style":
             segments: list[Any] = ["styles", self.key]
+        elif self.level == "track":
+            segments = ["track", self.key]
         elif self.level == "master":
             segments = ["master", self.key]
         elif self.level == "voice":
@@ -125,6 +127,11 @@ def parse_path(kind: str, path: str) -> LivePath:
         if len(seg) != 2:
             raise LivePathError(f"{path!r}: a style is addressed as styles/<id>")
         return LivePath(kind, "style", key=seg[1])
+
+    if kind == "casal" and seg[0] == "track":
+        if seg != ["track", "name"]:
+            raise LivePathError(f"{path!r}: only 'track/name' is supported")
+        return LivePath(kind, "track", key="name")
 
     part = _number(seg[0], 1, NUM_PARTS, "part", path)
     tail = seg[1:]
@@ -263,6 +270,12 @@ def resolve_path(kind: str, payload: Any, path: str | LivePath) -> Any:
         if style is None:
             raise LivePathError(f"{text!r}: the song has no style {p.key!r}")
         return copy.deepcopy(style)
+
+    if p.level == "track":
+        tracks = payload.get("tracks")
+        if not isinstance(tracks, list) or not tracks or not isinstance(tracks[0], dict):
+            raise LivePathError(f"{text!r}: the song has no track")
+        return copy.deepcopy(_walk(tracks[0], (p.key,), text))
 
     assert p.part is not None
     if p.kind == "casal":

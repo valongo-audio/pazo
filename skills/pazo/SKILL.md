@@ -1,15 +1,15 @@
 ---
 name: pazo
-description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital and Surge XT. Asks which DAW the user targets, then builds a Bitwig .dawproject, REAPER .rpp or MorningDAW .mdproject, or fills the 6-track live template via init_live_session (Studio Pro 8, Cubase, Logic Pro, Ableton Live, LUNA). Use to compose a track, sketch or multi-track session.
+description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital, Surge XT and macOS Arturia. Works live over Link (6-track template or optional REAPER/Ableton/Bitwig MCPs) or builds experimental .dawproject, .rpp and .mdproject files. Use to compose or live-edit a session.
 ---
 
 # Pazo — Prompt-to-DAW Orchestrator
 
-**Arturia preset authoring/export is experimental. DAW project creation is experimental.** Do not promise that generated presets load in a DAW or that an open Arturia instance can be changed. Offline validation does not establish DAW compatibility.
+**Arturia preset authoring/export and DAW project creation are experimental.** Do not promise generated `.vstpreset`/`.aupreset` files load in a DAW or Arturia's browser; offline checks do not certify DAW compatibility. (Live VST3 parameter tweaks via an optional DAW MCP are separate: see [references/LIVE-EDITING.md](references/LIVE-EDITING.md).)
 
 Turn a musical prompt into a multi-track session (Trado, Reza, Casal, Vital, Surge XT, and macOS Arturia) using only installed plugins.
 
-**Single asset, not a song:** when the person asks only for a preset, a drum voice or a kit, delegate to `vital-preset`, `surge-preset`, `arturia-preset` or `reza` (in their Quick Mode only if the person asked for it) without the question round below. Unless they named the synth, call `select_synth`. Inside a `pazo` session, Quick Mode is never used.
+**Single asset, not a song:** for one preset, voice or kit, delegate to `vital-preset`, `surge-preset`, `arturia-preset` or `reza` (Quick Mode only if asked) without step 2; call `select_synth` if unnamed. Inside `pazo`, Quick Mode is never used.
 
 ## Rules
 
@@ -25,18 +25,18 @@ Turn a musical prompt into a multi-track session (Trado, Reza, Casal, Vital, Sur
 ### 1. Setup
 
 - Call `doctor` first. A missing product: say so with its fix hint and build from what is installed; stop if no instrument or sequencer works.
-- Call `list_catalog` once per category you need (`reza_kits`, `casal_songs`, `vital_presets`…), with `query` to narrow; never `"all"`. Always call it once with `pazo_sessions` (what earlier sessions used).
+- Call `list_catalog` once per category needed (`reza_kits`, `casal_songs`, `vital_presets`…) with `query`; never `"all"`. Always query `pazo_sessions` once.
 
 ### 2. One question round
 
 Ask in one message only what you cannot decide yourself, then wait. Write no file first. Use the client's question tool if available. For each non-DAW question, put your pick first and mark it "(recommended)".
 
-- **DAW**, if unspecified. Prefer the 6-track live template (any DAW over Link, plus optional DAW MCP); project files (Bitwig/REAPER/MorningDAW) are experimental and only on request.
-- **Style or mood**, only if the prompt gives none. Choose tempo, key, length, sound design and mix yourself and list your picks in the same message, so one reply can change them.
-- **Limits** the request hits ("X is not possible; I will do Y unless you say otherwise"): mid-song tempo/meter changes (`.dawproject`/`.rpp` are static), `CC 65`/`CC 5` portamento, `CC 1` vibrato (it is intensity), sidechain, Reza multi-out, MorningDAW stock FX, missing products.
+- **DAW**, if unspecified. Prefer the live session over Link (+ optional DAW MCP); project files (Bitwig/REAPER/MorningDAW) are experimental, only on request.
+- **Style or mood**, only if missing. Choose tempo, key, length, sound design and mix yourself and list your picks in the same message so one reply can change them.
+- **Limits** ("X is not possible; I will do Y unless you say otherwise"): mid-song tempo/meter changes (project files are static), `CC 65`/`CC 5` portamento, `CC 1` vibrato (intensity), `.dawproject` sidechain (live REAPER MCP supports it), Reza multi-out, MorningDAW stock FX, missing products.
 - **Catalog only:** promise roles backed by installed assets; for gaps, offer omission or a verified substitute. Ask about ties only when they matter.
 
-General delegation ("you choose the rest") leaves the DAW open. If delegated too, use the live template (`init_live_session`) unless a project file was requested. State picks and limits first.
+General delegation ("you choose the rest") leaves the DAW open; if delegated too, use the live session (`init_live_session`) unless a project file was requested. State picks and limits first.
 
 ### 3. Plan
 
@@ -65,18 +65,18 @@ Workspace, unless the user names another folder:
 ### 4. Assets
 
 - Default hybrid: installed catalog assets for supporting roles; custom for hero voices, empty categories and recently used assets (CREATIVE-DIRECTION §4). Catalog only or all custom on request.
-- Load each domain skill (`trado`, `casal`, `reza`, `vital-preset`, `surge-preset`, `arturia-preset`, `mix`) and follow it; call `format_guide(<domain>)` only when skills cannot load. Destinations: the session folder for `trado`, `casal`, `reza`; `presets/` for synths; `session.pazo.json` for `mix`.
+- Load each domain skill (`trado`, `casal`, `reza`, `vital-preset`, `surge-preset`, `arturia-preset`, `mix`); call `format_guide(<domain>)` only if skills fail to load. Destinations: session folder (`trado`/`casal`/`reza`), `presets/` (synths), `session.pazo.json` (`mix`).
 - Batch `validate_asset` for songs/kits, then `validate_audio` for new presets/kits/voices (Arturia checks AU during creation). Retry only failed items.
 
 ### 5. Build
 
 Write `session.pazo.json` per [references/MANIFEST.md](references/MANIFEST.md), then build. Builders validate output; call `validate_asset` only to diagnose errors. Fix unintended `variety` notes (edit, rebuild) or justify them in the report.
 
-- **Path 2 — Live template (default, any DAW):** open the 6-track template (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`) with Link on in Trado/Casal ([references/TEMPLATE-GUIDE.md](references/TEMPLATE-GUIDE.md) first time), call `init_live_session(manifest_path=...)` and show its `checklist`. On `bridge_unavailable`, `missing_instances` or `unmatched_roles`, show exact slots; never guess.
-- **Path 1 — Project files (experimental, only on request):** Bitwig `build_dawproject(manifest_path, output_path, daw="bitwig")` (`"cubase"`/`"studiopro"` cannot store MIDI routing); REAPER `build_reaper_project`; MorningDAW `build_morningdaw_project` (linear; `layout="scenes"` only on request, needs `pazo-midi`, notes only).
+- **Path 2 — Live session (default):** open the 6-track template (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`) with Link on ([references/TEMPLATE-GUIDE.md](references/TEMPLATE-GUIDE.md)) and call `init_live_session(manifest_path=...)` (show `checklist`; on errors, show exact slots). Or edit track-by-track with an optional DAW MCP per [references/LIVE-EDITING.md](references/LIVE-EDITING.md) §7.
+- **Path 1 — Project files (experimental, only on request):** Bitwig `build_dawproject(..., daw="bitwig")` (`"cubase"`/`"studiopro"` drop MIDI routing); REAPER `build_reaper_project`; MorningDAW `build_morningdaw_project` (linear; `layout="scenes"` only on request, needs `pazo-midi`, notes only).
 - MIDI files only if asked: `build_session_bundle(manifest_path=...)`.
 
-Trado and Casal play their parts live; the project stores no MIDI. Only MorningDAW scenes and `midi` tracks store MIDI: say so when you use them.
+Trado and Casal play live: never bypass them with DAW MIDI clips (even via a DAW MCP or if Link fails — stop and report). Only MorningDAW scenes and requested `midi` tracks store MIDI.
 
 ### 6. Report
 
@@ -84,6 +84,6 @@ The builder's `report`, copied as is, or the live `checklist`; each track's orig
 
 ## After Delivery
 
-For any change to an open session, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, export). New sections, tracks or sounds also follow CREATIVE-DIRECTION. Never rebuild over an open project silently: if unclear, ask.
+For open-session changes, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, DAW MCP sculpting/metering, export). New sections, tracks or sounds follow CREATIVE-DIRECTION. Never rebuild over an open project silently.
 
-**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks): use Link, files, or an optional DAW MCP ([references/LIVE-EDITING.md](references/LIVE-EDITING.md)); if a click is needed (*Reload*, BPM, preset), ask in one sentence.
+**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks; never touch transport on your own): use Link, files, or an optional DAW MCP ([references/LIVE-EDITING.md](references/LIVE-EDITING.md)); if a click is needed (*Reload*, BPM, preset), ask in one short sentence.

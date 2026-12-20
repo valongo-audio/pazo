@@ -55,8 +55,16 @@ _BRIDGE_JSON_META_KEYS: frozenset[str] = frozenset(
         "lastPatchCancelled",
         "instance_id",
         "bridge_id",
+        "note_map",
+        "noteMap",
+        "synth_profile",
+        "synthProfile",
     }
 )
+_INSTANCE_SETTING_PATHS: dict[str, frozenset[str]] = {
+    "trado": frozenset({"note_map", "song_mode"}),
+    "casal": frozenset({"song_mode", "synth_profile"}),
+}
 _PAZO_XML_ATTRS: tuple[str, ...] = (
     "pazoId",
     "pazoKind",
@@ -148,6 +156,8 @@ class LiveSnapshot:
     active_part: int = 0
     song_mode: bool = False
     playing: bool = False
+    note_map: str | None = None
+    synth_profile: str | None = None
     last_patch_cancelled: Any = None
 
     def to_view_dict(self) -> dict[str, Any]:
@@ -162,6 +172,10 @@ class LiveSnapshot:
             "playing": self.playing,
             "edit_rev": self.edit_rev,
         }
+        if self.note_map is not None:
+            out["note_map"] = self.note_map
+        if self.synth_profile is not None:
+            out["synth_profile"] = self.synth_profile
         try:
             out["view"] = summarize(self.kind, self.payload)
         except Exception as exc:  # noqa: BLE001 - one odd payload must not hide the session
@@ -213,6 +227,8 @@ class LiveEditEntry:
     before_edit_rev: int
     after_edit_rev: int
     apply_status: str
+    before_settings: dict[str, Any] = field(default_factory=dict)
+    after_settings: dict[str, Any] = field(default_factory=dict)
     reverted: bool = False
 
 
@@ -226,6 +242,9 @@ class _PendingEdit:
     payload: dict[str, Any] | str
     ops: OpsResult | None = None
     unchanged: bool = False
+    settings: dict[str, Any] = field(default_factory=dict)
+    before_settings: dict[str, Any] = field(default_factory=dict)
+    setting_changes: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -489,6 +508,8 @@ def _extract_json_snapshot(
             if k not in _BRIDGE_JSON_META_KEYS
         }
 
+    raw_note_map = raw_data.get("note_map", raw_data.get("noteMap"))
+    raw_synth_profile = raw_data.get("synth_profile", raw_data.get("synthProfile"))
     meta = {
         "track": str(raw_data.get("track") or (fallback_info.track if fallback_info else "")),
         "song_name": str(
@@ -510,6 +531,8 @@ def _extract_json_snapshot(
             raw_data.get("playing"),
             fallback_info.playing if fallback_info else False,
         ),
+        "note_map": str(raw_note_map) if isinstance(raw_note_map, str) else None,
+        "synth_profile": str(raw_synth_profile) if isinstance(raw_synth_profile, str) else None,
     }
     return inst_id, kind, edit_rev, snap_gen, payload, cancelled, meta
 
@@ -1047,6 +1070,8 @@ class LiveBridgeClient:
                     active_part=meta["active_part"],
                     song_mode=meta["song_mode"],
                     playing=meta["playing"],
+                    note_map=meta.get("note_map"),
+                    synth_profile=meta.get("synth_profile"),
                     last_patch_cancelled=cancelled,
                 )
             )
@@ -1139,6 +1164,7 @@ class LiveBridgeClient:
         kind: str,
         expected_edit_rev: int,
         payload: dict[str, Any] | str,
+        settings: dict[str, Any] | None = None,
     ) -> Path:
         """Atomically write `live/<id>.patch.{json,xml}` tagged with expected `edit_rev`."""
         inst_id = _validate_instance_id(instance_id)
@@ -1166,12 +1192,16 @@ class LiveBridgeClient:
 
         if not isinstance(payload, dict):
             raise ValueError(f"{norm_kind} patch payload must be a JSON object.")
-        doc = {
+        doc: dict[str, Any] = {
             "id": inst_id,
             "kind": norm_kind,
             "edit_rev": int(expected_edit_rev),
             "payload": payload,
         }
+        if settings:
+            for key in ("song_mode", "note_map", "synth_profile"):
+                if key in settings:
+                    doc[key] = settings[key]
         target = live_path / f"{inst_id}.patch.json"
         _atomic_write_text(target, json.dumps(doc, indent=2) + "\n")
         return target
@@ -1338,6 +1368,66 @@ class LiveSessionManager:
                 self.snapshots[snap.id] = copy.deepcopy(snap)
         return {"cancelled_patches": _cancelled_patches(pulled["snapshots"])}
 
+    @staticmethod
+    def _extract_instance_setting_ops(
+        kind: str,
+        snap: LiveSnapshot,
+        raw_ops: Any,
+    ) -> tuple[list[Any], dict[str, Any], dict[str, Any], list[dict[str, Any]], bool]:
+        """Split instance-level ops (`note_map`, `song_mode`, `synth_profile`) from payload ops.
+
+        Returns `(remaining_ops, settings_to_send, before_settings, changes, saw_setting_op)`.
+        """
+        allowed = _INSTANCE_SETTING_PATHS.get(kind, frozenset())
+        if not allowed or not isinstance(raw_ops, list):
+            return raw_ops, {}, {}, [], False
+
+        remaining: list[Any] = []
+        requested: dict[str, Any] = {}
+        saw_setting = False
+        for idx, item in enumerate(raw_ops):
+            if not isinstance(item, dict):
+                remaining.append(item)
+                continue
+            raw_path = item.get("path")
+            path = raw_path.strip() if isinstance(raw_path, str) else ""
+            if path not in allowed:
+                remaining.append(item)
+                continue
+            saw_setting = True
+            op = item.get("op")
+            if op != "set":
+                raise LiveOpError(f"ops[{idx}]: {path!r} only supports op 'set', got {op!r}")
+            extra = sorted(set(item) - {"op", "path", "value"})
+            if extra or "value" not in item:
+                raise LiveOpError(f"ops[{idx}]: 'set' on {path!r} requires only 'op', 'path', and 'value'")
+            val = item["value"]
+            if path == "song_mode":
+                if not isinstance(val, bool):
+                    raise LiveOpError(f"ops[{idx}]: 'song_mode' must be a boolean")
+                requested[path] = val
+            elif path == "note_map":
+                if not isinstance(val, str) or not val.strip() or len(val.strip()) > 64:
+                    raise LiveOpError(f"ops[{idx}]: 'note_map' must be a non-empty string (1..64 chars)")
+                requested[path] = val.strip()
+            elif path == "synth_profile":
+                if not isinstance(val, str) or len(val.strip()) > 64:
+                    raise LiveOpError(f"ops[{idx}]: 'synth_profile' must be a string (0..64 chars; '' for Generic)")
+                requested[path] = val.strip()
+
+        settings: dict[str, Any] = {}
+        before: dict[str, Any] = {}
+        changes: list[dict[str, Any]] = []
+        for key, new_val in requested.items():
+            old_val = getattr(snap, key)
+            if old_val == new_val:
+                continue
+            settings[key] = new_val
+            if old_val is not None and not (key == "note_map" and old_val == "Custom"):
+                before[key] = old_val
+            changes.append({"path": key, "before": old_val, "after": new_val})
+        return remaining, settings, before, changes, saw_setting
+
     def _prepare_edit(
         self, inst_id: str, snap: LiveSnapshot, item: dict[str, Any]
     ) -> tuple[_PendingEdit | None, list[str], list[str]]:
@@ -1353,18 +1443,46 @@ class LiveSessionManager:
             if extra:
                 return None, [f"{extra} only apply to a whole 'payload', not to 'ops'."], []
             try:
-                result = apply_ops(kind, snap.payload, item["ops"])
+                remaining_ops, settings, before_settings, setting_changes, saw_setting = (
+                    self._extract_instance_setting_ops(kind, snap, item["ops"])
+                )
+                if remaining_ops or not saw_setting:
+                    result = apply_ops(kind, snap.payload, remaining_ops)
+                else:
+                    result = OpsResult(
+                        payload=copy.deepcopy(snap.payload),
+                        changes=[],
+                        change_count=0,
+                        revealed=[],
+                        touched=[],
+                    )
             except (LivePathError, LiveOpError) as exc:
                 return None, [str(exc)], []
-            if _same_payload(kind, snap.payload, result.payload):
+            payload_same = _same_payload(kind, snap.payload, result.payload)
+            if payload_same and not settings:
                 return _PendingEdit(inst_id, kind, snap.edit_rev, snap.payload, result, True), [], []
-            errs = validate_live_payload(kind, result.payload)
-            if not errs and kind == "casal":
-                errs = casal_overridden_edits(result.baseline, result.payload)
-            errs = errs or native_style_errors(kind, snap.payload, result.payload)
-            if errs:
-                return None, errs, []
-            return _PendingEdit(inst_id, kind, snap.edit_rev, result.payload, result), [], []
+            if not payload_same:
+                errs = validate_live_payload(kind, result.payload)
+                if not errs and kind == "casal":
+                    errs = casal_overridden_edits(result.baseline, result.payload)
+                errs = errs or native_style_errors(kind, snap.payload, result.payload)
+                if errs:
+                    return None, errs, []
+            return (
+                _PendingEdit(
+                    inst_id,
+                    kind,
+                    snap.edit_rev,
+                    result.payload,
+                    result,
+                    False,
+                    settings,
+                    before_settings,
+                    setting_changes,
+                ),
+                [],
+                [],
+            )
 
         payload = item["payload"]
         errs = validate_live_payload(kind, payload) or native_style_errors(kind, snap.payload, payload)
@@ -1513,6 +1631,7 @@ class LiveSessionManager:
                     kind=p.kind,
                     expected_edit_rev=p.expected_rev,
                     payload=p.payload,
+                    settings=p.settings or None,
                 )
                 written_files.append(patch_path)
             push_gen, acks = self._push(touched_ids)
@@ -1542,10 +1661,14 @@ class LiveSessionManager:
                     before_edit_rev=p.expected_rev,
                     after_edit_rev=after_rev,
                     apply_status=ack.status,
+                    before_settings=dict(p.before_settings),
+                    after_settings=dict(p.settings),
                 )
                 # Fallback base if the pull below cannot confirm what the plugin holds
                 snap.payload = copy.deepcopy(p.payload)
                 snap.edit_rev = after_rev
+                for sk, sv in p.settings.items():
+                    setattr(snap, sk, sv)
 
             self.edits[edit_id] = LiveEditRecord(
                 edit_id=edit_id,
@@ -1556,13 +1679,17 @@ class LiveSessionManager:
 
             results = {i: acks[i].to_dict() for i in touched_ids}
             for p in pending:
-                after = self.snapshots[p.id].payload
+                after_snap = self.snapshots[p.id]
+                after = after_snap.payload
                 if p.ops is None:
                     results[p.id].update(_payload_edit_report(p.kind, entries[p.id].before_payload, after))
                     continue
                 result = results[p.id]
-                result["changes"] = p.ops.changes
-                result["change_count"] = p.ops.change_count
+                result["changes"] = [*p.setting_changes, *p.ops.changes]
+                result["change_count"] = len(p.setting_changes) + p.ops.change_count
+                if p.settings:
+                    for sk in p.settings:
+                        result[sk] = getattr(after_snap, sk)
                 if p.ops.revealed:
                     result["revealed"] = p.ops.revealed
                 if p.ops.warnings:
@@ -1606,6 +1733,7 @@ class LiveSessionManager:
         rollback_acks: dict[str, PushAck] = {}
         rollback_error: str | None = None
         if succeeded_ids:
+            pending_by_id = {p.id: p for p in pending}
             rb_files: list[Path] = []
             try:
                 for inst_id in succeeded_ids:
@@ -1617,6 +1745,7 @@ class LiveSessionManager:
                         kind=snap.kind,
                         expected_edit_rev=expected_rb_rev,
                         payload=snap.payload,
+                        settings=pending_by_id[inst_id].before_settings or None,
                     )
                     rb_files.append(rb_path)
                 _, rollback_acks = self._push(succeeded_ids)
@@ -1738,6 +1867,7 @@ class LiveSessionManager:
                     kind=entry.kind,
                     expected_edit_rev=entry.after_edit_rev,
                     payload=entry.before_payload,
+                    settings=entry.before_settings or None,
                 )
                 written_files.append(patch_path)
             if push_ids:
@@ -1764,6 +1894,8 @@ class LiveSessionManager:
                 snap = self.snapshots.get(inst_id)
                 if snap is not None:
                     snap.payload = copy.deepcopy(record.entries[inst_id].before_payload)
+                    for sk, sv in record.entries[inst_id].before_settings.items():
+                        setattr(snap, sk, sv)
                     if ack.new_edit_rev is not None:
                         snap.edit_rev = ack.new_edit_rev
                     pushed_revs[inst_id] = snap.edit_rev

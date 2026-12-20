@@ -101,6 +101,10 @@ Read before authoring or troubleshooting (also `format_guide("vital")`):
 - `references/AUTHORING.md`: empirical Vital formulas (`t^0.25` envelopes, `(dB + 80)^2` volume, `log2(s)` portamento, `modulation_N_power < 0` polarity), the synthesis palette (warp/FM/RM, spectral morph, stacks, filter models, custom wavetable frames), mix frequency rules.
 - `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family (it holds the hardware-family DNA tables).
 
+## Live Editing
+
+With an optional DAW MCP connected (`reaper-mcp`, `ableton-mcp`, `wigai`), prefer **live VST3 parameter sculpting** on an already-open Vital (read params first) over writing disk files when tweaking live. Live tweaks edit plugin memory only; `create_vital_preset`/`edit_vital_preset` writes `.vital` to disk without hot-reloading (never use REAPER's `set_fx_preset` for Vital browser presets). Prefer `pazo-mcp` over standalone third-party synth MCPs so Casal's MIDI contract and `validate_audio` stay enforced.
+
 ## Quick Mode
 
 An opt-in shortcut for a single asset. It applies only on an explicit request (*quick*, *fast*, *rápido*, *sin validar*, or a calling agent passing `mode=quick`); never inside a `pazo` skill session, never for factory banks, and never when audio validation is asked.

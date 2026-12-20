@@ -72,7 +72,7 @@ Read before writing XML (also `format_guide("reza")`):
 
 ## Live Editing
 
-To change an open Reza kit over Link: `read_live_session()` returns a view, not XML; call `read_live_part(id, "master" or voice index)` only if needed; `apply_live_edit` with `ops` (`voice/<index>/<attr>`, `master/<attr>`). Send a `payload` (whole `<REZA version="1">`) only for a whole new kit. Follow `format_guide("live")`.
+To change an open Reza kit over Link: `read_live_session()` returns a view, not XML; call `read_live_part(id, "master" or voice index)` only if needed; `apply_live_edit` with `ops` (`voice/<index>/<attr>`, `master/<attr>`). Send a `payload` (whole `<REZA version="1">`) only for a whole new kit. Never edit Reza's internal voice parameters through a DAW MCP's FX parameter tools when Pazo Link is available; if inserting a drum track via REAPER MCP, put `Trado` at `position: 0` and `Reza` at `position: 1`. Follow `format_guide("live")`.
 
 ## Quick Mode
 
