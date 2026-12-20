@@ -86,4 +86,4 @@ The builder's `report`, copied as is, or the live `checklist`; each track's orig
 
 For any change to an open session, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, export). New sections, tracks or sounds also follow CREATIVE-DIRECTION. Never rebuild over an open project silently: if unclear, ask.
 
-**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks): use Link, files, or an optional DAW MCP (see [references/LIVE-EDITING.md](references/LIVE-EDITING.md)); else ask in one sentence.
+**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks): use Link, files, or an optional DAW MCP ([references/LIVE-EDITING.md](references/LIVE-EDITING.md)); if a click is needed (*Reload*, BPM, preset), ask in one sentence.

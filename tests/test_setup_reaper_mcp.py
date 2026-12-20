@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def setup(home, **kwargs):
     return run_setup(home=home, repo_root=ROOT, clients="codex,claude-code,opencode",
-                     profile="trado", platform_name="darwin", reaper_mcp=True, **kwargs)
+                     profile="trado", platform_name="darwin", reaper_mcp=True, env={}, **kwargs)
 
 
 def test_optional_install_registers_all_clients_and_preserves_existing(tmp_path):
@@ -43,7 +43,7 @@ def test_failed_install_does_not_register_reaper(tmp_path):
     with patch("pazo.setup_env.subprocess.run", return_value=subprocess.CompletedProcess([], 1)):
         assert run_setup(
             home=tmp_path, repo_root=ROOT, clients="codex",
-            profile="full", platform_name="darwin", reaper_mcp=True,
+            profile="full", platform_name="darwin", reaper_mcp=True, env={},
         ) == 1
     codex = tomllib.loads((tmp_path / ".codex/config.toml").read_text())
     assert "reaper-mcp" not in codex["mcp_servers"]

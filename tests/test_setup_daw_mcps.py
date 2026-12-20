@@ -37,6 +37,7 @@ def test_ableton_mcp_dry_run_writes_nothing(tmp_path: Path, monkeypatch) -> None
         home=home,
         repo_root=repo,
         platform_name="darwin",
+        env={},
     )
     assert rc == 0
     assert not setup_env.ableton_remote_script_path(home, platform_name="darwin").exists()
@@ -70,6 +71,7 @@ def test_ableton_mcp_installs_script_and_registers_clients(tmp_path: Path, monke
         home=home,
         repo_root=repo,
         platform_name="darwin",
+        env={},
     )
     assert rc == 0
     assert script_dst.read_bytes() == script_bytes
@@ -92,6 +94,7 @@ def test_ableton_mcp_installs_script_and_registers_clients(tmp_path: Path, monke
         home=home,
         repo_root=repo,
         platform_name="darwin",
+        env={},
     )
     assert rc_un == 0
     ag_after = json.loads((home / ".gemini/config/mcp_config.json").read_text(encoding="utf-8"))
@@ -115,6 +118,7 @@ def test_bitwig_mcp_installs_extension_and_registers_http_clients(tmp_path: Path
         home=home,
         repo_root=repo,
         platform_name="darwin",
+        env={},
     )
     assert rc == 0
     ext_dst = setup_env.bitwig_extension_path(home, platform_name="darwin")
@@ -167,6 +171,7 @@ def test_failed_download_skips_registration_without_blocking_pazo_setup(tmp_path
         home=home,
         repo_root=repo,
         platform_name="darwin",
+        env={},
     )
     assert rc == 1
     assert (home / "Music/Vital/User/Presets/Pazo").is_dir()
@@ -185,7 +190,7 @@ def test_flags_reject_uninstall_and_skip_mcp(tmp_path: Path) -> None:
         {"bitwig_mcp": True, "uninstall": True},
         {"bitwig_mcp": True, "skip_mcp": True},
     ):
-        assert setup_env.run_setup(home=home, repo_root=repo, **kwargs) == 2
+        assert setup_env.run_setup(home=home, repo_root=repo, env={}, **kwargs) == 2
 
 
 def test_cli_forwards_ableton_and_bitwig_flags(monkeypatch) -> None:
