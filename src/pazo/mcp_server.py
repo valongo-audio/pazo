@@ -1568,7 +1568,9 @@ _UI_RULE = (
     "with DAW MIDI clips, never tweak Trado/Casal/Reza internal FX params via DAW MCP, and never stop or start "
     "transport on your own initiative). If a step needs a human action in the DAW (press Reload in Trado's Drummer "
     "browser, pick a preset in a synth browser, change the BPM without a DAW MCP, insert a plug-in), stop and ask "
-    "the user for it in one short sentence."
+    "the user for it in one short sentence. When a DAW MCP is connected, discover its available tools, inspect the "
+    "open project, and verify plugin order, routing and edits before reporting success. Follow that MCP’s own "
+    "documentation for installation, connection and capabilities; ask the user for help when needed."
 )
 _LIVE_PATHS = (
     "Instance settings change by path ('note_map' and 'song_mode' on Trado; 'track/name', 'song_mode' and "
@@ -1593,7 +1595,7 @@ _TRADO_INSTRUCTIONS = (
 )
 _SUITE_INSTRUCTIONS = (
     "Pazo orchestrates Trado, Reza, Casal, Vital, Surge XT and macOS Arturia: authoring, validation, DAW projects "
-    "and live editing of open sessions over Link (plus optional REAPER/Ableton/Bitwig DAW MCPs). Use what is "
+    "and live editing of open sessions over Link (plus any optional connected DAW MCP). Use what is "
     "installed (see doctor): if a request needs a plug-in or helper that is missing, say so and continue with the "
     "rest. " + _UI_RULE
 )

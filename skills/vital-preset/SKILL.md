@@ -103,7 +103,7 @@ Read before authoring or troubleshooting (also `format_guide("vital")`):
 
 ## Live Editing
 
-With an optional DAW MCP connected (`reaper-mcp`, `ableton-mcp`, `wigai`), prefer **live VST3 parameter sculpting** on an already-open Vital (read params first) over writing disk files when tweaking live. Live tweaks edit plugin memory only; `create_vital_preset`/`edit_vital_preset` writes `.vital` to disk without hot-reloading (never use REAPER's `set_fx_preset` for Vital browser presets). Prefer `pazo-mcp` over standalone third-party synth MCPs so Casal's MIDI contract and `validate_audio` stay enforced.
+With an optional DAW MCP connected, prefer **live VST3 parameter sculpting** on an already-open Vital (read params first) over writing disk files when tweaking live. Live tweaks edit plugin memory only; `create_vital_preset`/`edit_vital_preset` writes `.vital` to disk without hot-reloading. Prefer `pazo-mcp` over standalone third-party synth MCPs so Casal's MIDI contract and `validate_audio` stay enforced.
 
 ## Quick Mode
 

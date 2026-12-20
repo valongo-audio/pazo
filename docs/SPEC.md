@@ -479,7 +479,7 @@ A Pazo session needs three things to sound immediately when the user presses Spa
 | **Path 2 · Universal Live Template (default)** | **Any DAW** (Logic Pro, Ableton Live, Bitwig Studio, REAPER, Cubase, Fender Studio Pro, MorningDAW, LUNA, FL Studio…) | One 6-track DAW template wired once + `init_live_session` / `pazo link init` + prepared `Pazo/` presets + concise checklist | Fixed 6-track template (`Drums`, `Bass`, `Chords`, `Arp`, `Lead`, `Pad`) with pre-wired MIDI routing | `read_live_session` → `apply_live_edit` → `revert_live_edit` |
 | **Path 1 · Direct Project Files (experimental, on request)** | **Bitwig Studio** (`.dawproject`), **REAPER** (`.rpp`), **MorningDAW** (`.mdproject`), plus `--daw cubase` / `--daw studiopro` | Self-contained project file built via `pazo build` / MCP project builders | Dynamic tracks created per `session.pazo.json` (`Trado → Reza`, `Casal → Vital/Surge XT`) | `read_live_session` → `apply_live_edit` → `revert_live_edit` |
 
-- **Zero internal coupling to external DAW MCPs:** Pazo core (`pazo-mcp`, `doctor`, default `pazo setup`) has no runtime dependency on any third-party DAW MCP server. When the user optionally connects an independent DAW MCP server in their AI client alongside `pazo-mcp`, the client discovers those tools directly and Pazo's skills guide live synth parameter editing (read-before-write, VST3 over AU, no UI automation). See [DAW-MCPS.md](DAW-MCPS.md) and [REAPER-MCP.md](REAPER-MCP.md).
+- **Zero internal coupling to external DAW MCPs:** Pazo core (`pazo-mcp`, `doctor`, `pazo setup`) has no runtime dependency on any third-party DAW MCP server. When the user optionally connects an independent DAW MCP server in their AI client alongside `pazo-mcp`, the client discovers those tools directly and Pazo's skills guide live synth parameter editing (read-before-write, VST3 over AU, no UI automation). See [DAW-MCPS.md](DAW-MCPS.md) and [REAPER-MCP.md](REAPER-MCP.md).
 
 ### 10.2 Universal 6-Track DAW Template (Path 2)
 
@@ -916,14 +916,9 @@ Four test modules run against the real helpers of a casal-trado build, with noth
 | `tests/test_trado_profile_contract.py` | `initialize` carries the "never operate the DAW or plug-in UI" rule; every tool `skills/trado/SKILL.md`, `PROFILE.md` and `LIVE-EDITING.md` name exists in `tools/list` of `--profile trado`; `format_guide("trado")` and `format_guide("live")` return the rule and the `styles/<id>` + `recipe` flow. Needs no helper. |
 
 
-### Optional third-party DAW MCP setup
+### Optional third-party DAW MCP integration
 
-Pazo works standalone with zero external DAW MCP dependencies. For users who want optional live synth/plug-in parameter editing via an external DAW MCP connected in their AI client alongside `pazo-mcp`, `pazo setup` provides three opt-in flags (all supporting `--dry-run` and `--clients`, preserving existing entries, and never removed by `--uninstall`):
-
-- **REAPER (`--reaper-mcp`):** installs the external TwelveTake Studios REAPER MCP 1.16.0 (`MIT`) bridge and registers `reaper-mcp` (see [REAPER-MCP.md](REAPER-MCP.md)).
-- **Ableton Live (`--ableton-mcp`):** downloads the SHA-256-verified `AbletonMCP_Remote_Script/__init__.py` from Siddharth Ahuja's `ahujasid/ableton-mcp` (`MIT`) and registers `ableton-mcp` (`ableton-mcp==1.5.0`).
-- **Bitwig Studio (`--bitwig-mcp`):** downloads the SHA-256-verified `WigAI.bwextension` (`0.10.1`) from fabb's `fabb/WigAI` (`MIT`) and registers `wigai` (`http://localhost:61169/mcp`) in HTTP-capable clients (skipping `claude_desktop_config.json` with a Connectors/`mcp-remote` hint).
-- See [DAW-MCPS.md](DAW-MCPS.md) for activation steps, VST3 caveats, and credits. DAW operation, plug-in compatibility, and listening acceptance are not verified by installation.
+The AI client independently connects to a DAW MCP and discovers its documented tools. Pazo has no dependency on external DAW MCP packages, versions, endpoints or tool schemas. Pazo setup and uninstall manage Pazo's own entries only. Former third-party setup flags return an error directing users to upstream documentation. See [DAW-MCPS.md](DAW-MCPS.md) for examples and links.
 
 ### Optional macOS Audio Unit `.aupreset` export (experimental)
 

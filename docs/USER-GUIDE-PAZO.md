@@ -89,7 +89,7 @@ brew install uv
 #### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.13/pazo-1.0.0b13-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.14/pazo-1.0.0b14-py3-none-any.whl"
 pazo setup --profile full
 ```
 
@@ -105,7 +105,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.13 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.14 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh --profile full
 ```
@@ -120,9 +120,6 @@ cd pazo
 | `pazo setup --profile full --clients claude-desktop,cursor` | Configure only specific clients instead of auto-detecting. |
 | `pazo setup --profile full --skip-mcp` | Link skills only without modifying MCP config files. |
 | `pazo setup --profile full --surge-extra-content` | Also download Surge XT's free Additional Content packs (extra wavetables). |
-| `pazo setup --reaper-mcp` | Opt-in: install the external TwelveTake Studios REAPER MCP bridge and register `reaper-mcp` alongside `pazo-mcp` (see [REAPER-MCP.md](REAPER-MCP.md)). |
-| `pazo setup --ableton-mcp` | Opt-in: install the verified AbletonMCP Remote Script and register `ableton-mcp` alongside `pazo-mcp` (see [DAW-MCPS.md](DAW-MCPS.md)). |
-| `pazo setup --bitwig-mcp` | Opt-in: install the verified WigAI Bitwig extension and register `wigai` (`http://localhost:61169/mcp`) in HTTP-capable clients (see [DAW-MCPS.md](DAW-MCPS.md)). |
 | `pazo setup --uninstall` | Remove Pazo's skill links, `pazo-mcp` entries and the Pazo Surge XT skin (leaves third-party DAW MCPs untouched). |
 
 To switch profile, run `pazo setup` again with the other `--profile`. To upgrade, use the wheel URL from the [new release](https://github.com/valongo-audio/pazo/releases) with `uv tool install --force`, then rerun `pazo setup`.
@@ -368,21 +365,15 @@ Pazo Link lets your assistant read and edit open **Trado** and **Casal** instanc
 
 ### Optional third-party DAW MCP servers (experimental)
 
-> **Experimental:** Optional third-party DAW MCP integrations are experimental and separate from Pazo. Pazo has **zero internal dependency** on any DAW MCP and works standalone with `pazo-mcp` and `pazo-link`. Third-party DAW MCP servers can modify the project open in your DAW, and installation does not certify DAW playback, plug-in compatibility, or listening acceptance. Always test on a disposable project first.
+Pazo Link handles Trado, Casal and Reza. An optional DAW MCP connected to the same AI client can manage tracks, plug-in routing, exposed synth and mixer parameters, and metering according to its available tools. Follow each project's own installation and connection documentation. Pazo setup manages Pazo only; existing external MCP installations and client entries remain intact.
 
-If you also want your AI client to inspect or tweak exposed synth/plug-in parameters live inside an open DAW, `pazo setup` offers opt-in flags (all support `--dry-run` and `--clients`, preserve existing entries, and are left untouched by `--uninstall`) for the three DAWs with open controller/scripting APIs:
+Examples of independent integrations:
 
-```sh
-pazo setup --reaper-mcp    # REAPER — TwelveTake Studios REAPER MCP (MIT)
-pazo setup --ableton-mcp   # Ableton Live — AbletonMCP by Siddharth Ahuja (MIT)
-pazo setup --bitwig-mcp    # Bitwig Studio — WigAI by fabb (MIT)
-```
+- **REAPER:** [TwelveTake Studios REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) (TwelveTake Studios LLC).
+- **Ableton Live:** [AbletonMCP](https://github.com/ahujasid/ableton-mcp) (Siddharth Ahuja).
+- **Bitwig Studio:** [wigai-full](https://github.com/glassdimly/wigai-full) (glassdimly, fork of fabb's archived WigAI).
 
-- **REAPER — [TwelveTake Studios REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp)** by **TwelveTake Studios LLC** (`MIT`): run `pazo setup --reaper-mcp`, then in REAPER open **Actions → Show action list… → New action… → Load ReaScript…** and run `reaper_mcp_bridge.lua` ([REAPER ReaScript docs](https://www.reaper.fm/sdk/reascript/reascript.php) · [REAPER User Guide](https://www.reaper.fm/userguide.php) · [REAPER-MCP.md](REAPER-MCP.md)).
-- **Ableton Live — [AbletonMCP](https://github.com/ahujasid/ableton-mcp)** by **Siddharth Ahuja (`ahujasid`)** (`MIT`): run `pazo setup --ableton-mcp`, select **AbletonMCP** under **Settings → Link, Tempo & MIDI → Control Surface** ([Ableton MIDI & Remote Control](https://www.ableton.com/en/live-manual/12/midi-and-key-remote-control/)), load **VST3** synths, and expose controls via Live's **Configure** strip + **Save as Default Configuration** ([Ableton Working with Instruments and Effects](https://www.ableton.com/en/live-manual/12/working-with-instruments-and-effects/); up to 128 configured parameters per device).
-- **Bitwig Studio — [WigAI](https://github.com/fabb/WigAI)** by **fabb** (`MIT`): run `pazo setup --bitwig-mcp`, then enable **WigAI** under **Settings → Extensions** ([Bitwig Support — Installing Extensions](https://www.bitwig.com/support/technical_support/where-do-i-install-controller-scripts-or-extensions-12/) · [Bitwig User Guide](https://www.bitwig.com/userguide/latest/)). Serves `http://localhost:61169/mcp`; prefer **VST3** plug-ins *(in Claude Desktop, connect via **Settings → Connectors** or `npx -y mcp-remote http://localhost:61169/mcp`)*.
-
-Logic Pro, Cubase, Fender Studio Pro, UA LUNA, and MorningDAW do not expose open plug-in parameter DAW MCP APIs without UI automation; use the 6-track template + Pazo Link directly. See [DAW-MCPS.md](DAW-MCPS.md) for the full step-by-step workflow, example prompts, limits, and credits.
+See [DAW-MCPS.md](DAW-MCPS.md) for the general live workflow.
 
 #### Exporting `.aupreset` files for macOS Audio Unit hosts (experimental)
 
@@ -473,7 +464,7 @@ The `trado` profile exposes 15 tools: `doctor`, `list_catalog`, `save_style`, `f
 | --- | --- |
 | `pazo --version` | Show the installed Pazo version. |
 | `pazo doctor` | Check installed products, helpers, audio validation and workspace (`pazo --profile trado doctor` for Trado only). |
-| `pazo setup --profile full [flags]` | Configure MCP clients and skills (`--dry-run`, `--clients`, `--skip-mcp`, `--surge-extra-content`, `--reaper-mcp`, `--ableton-mcp`, `--bitwig-mcp`, `--uninstall`). |
+| `pazo setup --profile full [flags]` | Configure MCP clients and skills (`--dry-run`, `--clients`, `--skip-mcp`, `--surge-extra-content`, `--uninstall`). |
 | `pazo validate <path>` | Validate a session, song, style, preset, note map or project. |
 | `pazo build <session.pazo.json> -o <file>` | Experimental: compile a session into `.dawproject`, `.rpp` or `.mdproject` (`--daw bitwig\|reaper\|morningdaw\|cubase\|studiopro`, `--layout scenes` for MorningDAW). |
 | `pazo bundle <session.pazo.json> --midi [--out DIR]` | Export the session's MIDI files without a DAW. |

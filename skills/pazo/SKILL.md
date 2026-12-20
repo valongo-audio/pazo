@@ -1,6 +1,6 @@
 ---
 name: pazo
-description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital, Surge XT and macOS Arturia. Works live over Link (6-track template or optional REAPER/Ableton/Bitwig MCPs) or builds experimental .dawproject, .rpp and .mdproject files. Use to compose or live-edit a session.
+description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital, Surge XT and macOS Arturia. Works live over Link (6-track template or optional DAW MCP) or builds experimental .dawproject, .rpp and .mdproject files. Use to compose or live-edit a session.
 ---
 
 # Pazo — Prompt-to-DAW Orchestrator
@@ -13,7 +13,7 @@ Turn a musical prompt into a multi-track session (Trado, Reza, Casal, Vital, Sur
 
 ## Rules
 
-1. Black box: use only Pazo skills, their `references/`, `pazo-mcp`, and any optional DAW MCP already connected (web search only for musical knowledge). Never read plugin or compiler source.
+1. Black box: use only Pazo skills, their `references/`, `pazo-mcp`, and any optional DAW MCP already connected (web search for musical knowledge or the connected DAW MCP’s own documentation). Never read plugin or compiler source.
 2. Build only with the builders in step 5 (or `pazo build`). Never hand-edit a compiled project.
 3. Never target an uninstalled plugin.
 4. No artist, album, song or brand names in the slug, file or track names, `title`, `comment` or metadata. Name things as [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md) §2 says.
@@ -24,16 +24,16 @@ Turn a musical prompt into a multi-track session (Trado, Reza, Casal, Vital, Sur
 
 ### 1. Setup
 
-- Call `doctor` first. A missing product: say so with its fix hint and build from what is installed; stop if no instrument or sequencer works.
+- Call `doctor` first. For live work, inspect the connected DAW MCP’s available tools and open project, then pull Link state before composing or making changes. Follow the MCP’s own documentation; ask the user for connection help only when needed. A missing product: say so with its fix hint and build from what is installed; stop if no instrument or sequencer works.
 - Call `list_catalog` once per category needed (`reza_kits`, `casal_songs`, `vital_presets`…) with `query`; never `"all"`. Always query `pazo_sessions` once.
 
 ### 2. One question round
 
 Ask in one message only what you cannot decide yourself, then wait. Write no file first. Use the client's question tool if available. For each non-DAW question, put your pick first and mark it "(recommended)".
 
-- **DAW**, if unspecified. Prefer the live session over Link (+ optional DAW MCP); project files (Bitwig/REAPER/MorningDAW) are experimental, only on request.
+- **DAW**, if unspecified and not identified by the connected MCP. Prefer the live session over Link (+ optional DAW MCP); project files (Bitwig/REAPER/MorningDAW) are experimental, only on request.
 - **Style or mood**, only if missing. Choose tempo, key, length, sound design and mix yourself and list your picks in the same message so one reply can change them.
-- **Limits** ("X is not possible; I will do Y unless you say otherwise"): mid-song tempo/meter changes (project files are static), `CC 65`/`CC 5` portamento, `CC 1` vibrato (intensity), `.dawproject` sidechain (live REAPER MCP supports it), Reza multi-out, MorningDAW stock FX, missing products.
+- **Limits** ("X is not possible; I will do Y unless you say otherwise"): mid-song tempo/meter changes (project files are static), `CC 65`/`CC 5` portamento, `CC 1` vibrato (intensity), `.dawproject` sidechain, Reza multi-out, MorningDAW stock FX, missing products. Check whether a connected DAW MCP supports the needed live operations.
 - **Catalog only:** promise roles backed by installed assets; for gaps, offer omission or a verified substitute. Ask about ties only when they matter.
 
 General delegation ("you choose the rest") leaves the DAW open; if delegated too, use the live session (`init_live_session`) unless a project file was requested. State picks and limits first.

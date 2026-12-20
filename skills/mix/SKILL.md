@@ -12,7 +12,7 @@ Shape clarity, headroom, punch, stereo balance and optional master polish in an 
 Call `doctor` and inspect `session.pazo.json` unless already done.
 
 - **Offline `.dawproject` mix:** requires an existing `session.pazo.json` and its plugins; if missing, tell the user and stop (never mix blind offline).
-- **Live DAW MCP mix (`reaper-mcp`):** do **not** require `session.pazo.json` or refuse behind *"never mix blind"*. State honestly you cannot hear live audio, measure first with `measure_tracks(start_time=0, end_time=<seconds>, spectrum=True)` + Master `measure_loudness`/`measure_spectrum` (explicit range required when Trado/Casal play live with no MIDI items), flag any `silent: true` track, adjust live volume/pan/EQ/comp/sidechain/limiter from those numbers, and re-measure. Without metering (Ableton/Bitwig), say so and mix from user feedback.
+- **Live DAW MCP mix:** use the connected server's documented mixing and metering capabilities directly in the open project. No `session.pazo.json` is required. Measure the relevant playback section when supported, report silent tracks and available level, loudness and spectrum readings, adjust from those measurements, and re-measure. If metering or audio monitoring is unavailable, state the limitation and use the musician's feedback.
 
 ## Brief & Questions
 
@@ -62,4 +62,4 @@ Update the session's `session.pazo.json` in place (typically `~/Music/Pazo/<slug
 ## Validation
 
 1. Recompile with `build_dawproject(manifest_path=..., output_path=".../<Title>.dawproject", daw=<manifest.daw>)` (validates internally; call `validate_asset` only on error).
-2. Pazo writes static parameters and renders no full-mix audio (`validate_audio` covers presets/kits only). Present the mix/master as a calibrated starting point to check on DAW meters (except when measured live via REAPER MCP), and summarize levels, pan, `insert_fx` and `master`.
+2. Pazo writes static parameters and renders no full-mix audio (`validate_audio` covers presets/kits only). Present the mix/master as a calibrated starting point to check on DAW meters (except when measured live via a connected DAW MCP), and summarize levels, pan, `insert_fx` and `master`.
