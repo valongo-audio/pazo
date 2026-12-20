@@ -1,4 +1,4 @@
-# Optional Third-Party DAW MCP Servers (Experimental)
+# Optional Third-Party DAW MCP Servers (Alpha)
 
 Pazo Link handles Trado, Casal and Reza. An optional DAW MCP connected to the same AI client can manage tracks, plug-in routing, exposed synth and mixer parameters, and metering according to its available tools. Follow each project's own installation and connection documentation. Pazo setup manages Pazo only; existing external MCP installations and client entries remain intact.
 

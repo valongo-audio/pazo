@@ -1,8 +1,8 @@
 # Pazo by Valongo Audio
 
-**Ask your AI for the song. Trado and Casal play it.**
+**Create, shape and refine music in your DAW.**
 
-Brief your own AI app the way you would brief a producer. Pazo turns it into a whole session: drums for your kit in Trado, or a kit made for the song in Reza; chords, bass, arps and melodies in Casal; original Vital and Surge XT presets made to be played by them; pushed straight into your open DAW template. Then keep changing it while you listen. No audio generator, no subscriptions, no credits — your plug-ins play every note.
+Work with your AI app as a creative partner. Develop drum arrangements in Trado, design kits in Reza, compose harmony and melodies in Casal, and create original Vital and Surge XT presets. Pazo Link brings ideas into your open DAW template for live refinement. Connect an optional DAW MCP to extend the workflow to tracks, routing, instrument controls and mixing.
 
 - **Website & overview:** [valongoaudio.com/pazo](https://valongoaudio.com/pazo/)
 - **Documentation:** [Pazo User Guide](https://valongoaudio.com/docs/pazo/) · [User Guide (repo)](docs/USER-GUIDE-PAZO.md) · [Optional DAW MCPs](docs/DAW-MCPS.md) · [Trado & Pazo macOS Walkthrough](docs/TRADO-MACOS-WALKTHROUGH.md)
@@ -13,16 +13,18 @@ Brief your own AI app the way you would brief a producer. Pazo turns it into a w
 
 ## Everything Pazo can do for you
 
-From one sound to a finished session — and every result is a file your plug-ins play, not a dead render.
+From one sound to a full arrangement, keep your music playable and editable in the instruments you use.
 
 - **One brief, the whole session:** Drums, bass, chords, arp, lead and pad from a single prompt, with sections, bar counts and builds planned like a producer would. Every part stays in step between Trado and Casal, and every file is validated before you load it.
-- **Straight into your open DAW:** Fill your own 6-track live template over **Pazo Link** in Logic Pro, Ableton Live, Bitwig Studio, REAPER, Cubase, Fender Studio Pro, UA LUNA and more — Trado and Casal stay live and editable. Experimental direct project export (`.dawproject`, `.rpp`, `.mdproject`) is also available on request.
+- **Straight into your open DAW:** Fill your own 6-track live template over **Pazo Link** in Logic Pro, Ableton Live, Bitwig Studio, REAPER, Cubase, Fender Studio Pro, UA LUNA and more — Trado and Casal stay live and editable. Alpha direct project export (`.dawproject`, `.rpp`, `.mdproject`) is also available on request.
 - **Songs and feels for your kit:** Full Song Mode arrangements, odd meters, fills, custom Drummer styles you keep shaping on the XY pad — and note maps for any non-GM kit, straight from a screenshot of its pads.
 - **A kit made for your song:** Describe the drums and get a whole Reza kit, or a single kick, snare or hat. Pazo picks an engine for each voice, tunes the kit to your key and writes files you can open, play and keep shaping.
 - **Chords, bass, arps and melodies:** Up to 16 tracks sharing one progression, each in its own register so nothing collides. A bassline that follows your drums. Styles you can still move on the XY pad and Reroll.
 - **Original presets, designed to be played:** From a description, from a WAV reference, or one preset per track of your song. Four named Macros, CC 1 for intensity and CC 74 for character, so Casal moves the sound with no MIDI Learn. On macOS each one is rendered and level-checked.
 - **Edit the open session:** Ask for ghost notes, a busier chorus arp or a new bridge while your DAW keeps playing. Changes land on the next part boundary, your hand edits are protected, and Cmd-Z undoes.
 - **Smart synth selection (`select_synth`):** Ranks your installed instruments for a role, sound, genre and destination, reporting scoring, constraints and ambiguities while respecting explicit preferences. Audio quality and DAW playback are not verified by selection.
+- **Host preset formats:** Export supported `.vstpreset` and `.aupreset` files for your own projects. See the [preset export guide](https://valongoaudio.com/docs/pazo/#preset-export-formats).
+- **Arturia (Alpha, macOS):** Discover installed Arturia instruments, inspect supported controls, create presets for supported synths and export local presets. See the [Arturia tools guide](https://valongoaudio.com/docs/pazo/#arturia-tools-alpha).
 - **Take every part anywhere:** The whole song, each track and each part as standard .mid files, written by Trado’s and Casal’s own engines. Open them in any DAW.
 
 Connects to your AI app through MCP (Model Context Protocol) and runs locally on your Mac. Trado and Casal send the MIDI; your drum instrument and your melodic instruments make the sound.
@@ -54,13 +56,13 @@ Or from a local checkout, run `./install.sh` on macOS/Linux (or `.\install.ps1` 
 
 1. Restart your AI app and ask it to run `doctor` (or run `pazo doctor` in Terminal).
 2. Ask for a full multi-track session for your DAW, a Trado drum arrangement or kit note map, a Casal chord/bass song, or a Vital / Surge XT preset.
-3. Enable **Pazo Link** in Trado and **Link** in Casal inside your 6-track DAW template to fill and edit sessions live — or open a `.tradosong` / `.casalsong` directly (experimental DAW project export is also available on request).
+3. Enable **Pazo Link** in Trado and **Link** in Casal inside your 6-track DAW template to fill and edit sessions live — or open a `.tradosong` / `.casalsong` directly (alpha DAW project export is also available on request).
 
 Full tool reference and client setup guides: [Pazo User Guide](https://valongoaudio.com/docs/pazo/).
 
 ---
 
-## Optional third-party DAW MCP servers (experimental)
+## Optional third-party DAW MCP servers (alpha)
 
 Pazo Link handles Trado, Casal and Reza. An optional DAW MCP connected to the same AI client can manage tracks, plug-in routing, exposed synth and mixer parameters, and metering according to its available tools. Follow each project's own installation and connection documentation. Pazo setup manages Pazo only; existing external MCP installations and client entries remain intact.
 
@@ -72,7 +74,7 @@ Examples of independent integrations:
 
 ### Prompts that use a DAW integration
 
-The three integrations have been used successfully with Pazo.
+Explore these workflows with your chosen DAW MCP.
 
 - *“Build my 6-track template in REAPER with Trado, Casal and Vital, then fill it with a 112 BPM indie pop verse and chorus.”*
 - *“List the FX parameters on the Bass track in REAPER, then lower the filter cutoff slightly and add a touch of resonance.”*
