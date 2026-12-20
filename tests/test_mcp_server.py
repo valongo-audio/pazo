@@ -391,7 +391,7 @@ def test_trado_profile_registry(trado_profile_workspace, monkeypatch):
         "describe_vital_preset", "list_vital_parameters", "create_surge_preset", "edit_surge_preset",
         "describe_surge_preset", "list_surge_parameters", "create_arturia_preset", "describe_arturia_preset",
         "export_arturia_preset", "list_arturia_parameters", "export_aupreset", "build_dawproject", "build_reaper_project",
-        "build_morningdaw_project", "build_session_bundle", "init_live_session", "select_synth",
+        "build_morningdaw_project", "build_session_bundle", "init_live_session",
     }
     assert [prompt.name for prompt in asyncio.run(full.list_prompts())] == ["pazo"]
     assert not asyncio.run(trado.list_prompts())

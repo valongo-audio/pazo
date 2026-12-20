@@ -128,8 +128,10 @@ def test_list_arturia_parameters_and_unsupported_instrument():
         assert res["ok"] is True
         assert res["instrument"] == model
         assert res["verified_version"] == AUTHORING_VERSIONS[model]
-        assert "cutoff" in res["parameters"]
-        assert res["parameters"]["cutoff"] == {"range": [0, 1]}
+        if "cutoff" in res["parameters"]:
+            assert res["parameters"]["cutoff"] == {"range": [0, 1]}
+        else:
+            assert next(iter(res["parameters"].values()))["range"] == [0, 1]
     assert list_arturia_parameters("Mini V4")["parameters"]["osc1_waveform"]["intervals"] == 5
     assert list_arturia_parameters("MiniFreak V")["parameters"]["osc1_type"]["intervals"] == 23
     assert list_arturia_parameters("Jup-8 V4")["parameters"]["osc1_waveform"]["intervals"] == 3
@@ -173,8 +175,11 @@ def test_unpack_preset_rejects_malformed_containers():
 
 def test_archive_metadata_and_macro_clearing_for_all_adapters():
     for model, adapter in ADAPTERS.items():
-        cutoff_addr = adapter.parameters["cutoff"].address
-        res_addr = adapter.parameters["resonance"].address
+        param_names = list(adapter.parameters)
+        p1_name = "cutoff" if "cutoff" in adapter.parameters else param_names[0]
+        p2_name = "resonance" if "resonance" in adapter.parameters else param_names[1]
+        cutoff_addr = adapter.parameters[p1_name].address
+        res_addr = adapter.parameters[p2_name].address
         raw = _fake_archive(
             model,
             macros=[("Macro1_Mapped1", cutoff_addr), ("Macro2_Mapped1", res_addr)],
@@ -187,12 +192,12 @@ def test_archive_metadata_and_macro_clearing_for_all_adapters():
         assert meta2 == {"name": "Warm Lead", "pack": "Valongo Audio", "author": "Valongo Audio"}
 
         # Without __Macro1 present, edit falls back to clearing Macro1_Mapped1 while preserving Macro2_Mapped1
-        edited = _apply(stamped, adapter, {"cutoff": 0.33})
+        edited = _apply(stamped, adapter, {p1_name: 0.33})
         assert b"14 Macro1_Mapped1 4 \xff\xff\xff\xff " in edited
         assert b"14 Macro2_Mapped1 4 " + struct.pack("<I", res_addr) + b" " in edited
 
         # With __Macro1 present, Macro1_Mapped1 stays alive & linearly synced while secondary Macro1_Mapped2 clears
-        other_addr = next(p.address for k, p in adapter.parameters.items() if k not in ("cutoff", "resonance"))
+        other_addr = next(p.address for k, p in adapter.parameters.items() if k not in (p1_name, p2_name))
         synced_raw = (
             _fake_archive(
                 model,
@@ -206,7 +211,7 @@ def test_archive_metadata_and_macro_clearing_for_all_adapters():
             + b"16 Macro1_MaxValue1 0.8 14 Macro1_Amount1 0.875 18 Macro1_TotalValue1 1 "
             + b"19 Macro1_Env1_PointY1 1 19 Macro1_Env1_PointY2 0 "
         )
-        synced = _apply(_stamp_metadata(synced_raw, adapter, "Synced"), adapter, {"cutoff": 0.42})
+        synced = _apply(_stamp_metadata(synced_raw, adapter, "Synced"), adapter, {p1_name: 0.42})
         assert b"14 Macro1_Mapped1 4 " + struct.pack("<I", cutoff_addr) + b" " in synced
         assert b"14 Macro1_Mapped2 4 \xff\xff\xff\xff " in synced
         assert b"14 Macro2_Mapped1 4 " + struct.pack("<I", res_addr) + b" " in synced
@@ -264,6 +269,32 @@ def test_archive_metadata_and_macro_clearing_for_all_adapters():
         _apply(raw_mini + b"10 VCF_Cutoff 0.2 ", ADAPTERS["Mini V4"], {"cutoff": 0.3})
     with pytest.raises(ArturiaPresetError, match="Expected exactly one"):
         _apply(raw_mini.replace(b"10 VCF_Cutoff", b"10 VCF_OtherX"), ADAPTERS["Mini V4"], {"cutoff": 0.3})
+
+
+def test_sparse_adapter_insertion_and_omitted_default_fields():
+    from pazo.arturia_author import _values, _verify
+
+    adapter = ADAPTERS["Matrix-12 V2"]
+    raw = (
+        b"22 serialization::archive 10 0 7 0 7 7 Default 7 Factory 13 7 Arturia "
+        b"0 0 0 7 0 0 0 0 0 0 10 0 0 0 "
+        b"13 master_volume 0.678 18 Voice1_Filter_Freq 0.5 "
+        b"43 0 18 MidiControllerName 32 Generic MIDI Controller "
+        b"14 __HW_Mapped__0 4 \x01\x00\x00\x00 "
+    )
+    stamped = _stamp_metadata(raw, adapter, "Sparse Patch")
+    # resonance (Voice1_Filter_Res) is omitted from raw; _apply inserts it and increments map count 10 -> 11
+    edited = _apply(stamped, adapter, {"cutoff": 0.45, "resonance": 0.35})
+    assert b" 0 0 0 7 0 0 0 0 0 0 11 0 0 0 " in edited
+    assert b" 18 Voice1_Filter_Freq 0.45 " in edited
+    assert b" 17 Voice1_Filter_Res 0.35 43 0 18 MidiControllerName" in edited
+
+    # If the host omits a default-valued parameter from getState, _values and _verify do not crash
+    reloaded = edited.replace(b" 17 Voice1_Filter_Res 0.35", b"")
+    vals = _values(reloaded, adapter, ["cutoff", "resonance"])
+    assert vals == {"cutoff": pytest.approx(0.45)}
+    verified = _verify(reloaded, adapter, "Sparse Patch", {"cutoff": 0.45, "resonance": 0.35})
+    assert verified == {"cutoff": pytest.approx(0.45)}
 
 
 def test_create_edit_describe_and_safety_guards(tmp_path, monkeypatch):

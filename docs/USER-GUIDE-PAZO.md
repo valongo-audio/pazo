@@ -92,7 +92,7 @@ brew install uv
 #### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.15/pazo-1.0.0b15-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.16/pazo-1.0.0b16-py3-none-any.whl"
 pazo setup --profile full
 ```
 
@@ -108,7 +108,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.15 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.16 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh --profile full
 ```
@@ -424,9 +424,9 @@ Host support for preset formats and controls varies. The following workflows are
 | **Fender Studio Pro** | The plug-in's Preset Menu includes **Load Preset File** and **Import Preset**. Direct import of Pazo-generated AU and VST3 files through these controls remains in Alpha testing. [Studio Pro manual](https://fenderstudiopromanual.fender.com/en/Content/Mixing_Topics/Effects_Signal_Routing.htm) |
 | **Universal Audio LUNA** | The host's Presets Browser is opened from the plug-in title bar or the insert menu. LUNA supports Audio Units on macOS and VST3. Portable preset-file loading from Pazo remains in Alpha testing. [LUNA plug-in guide](https://help.uaudio.com/hc/en-us/articles/34498519722132-Using-Insert-Plug-Ins) |
 
-## Arturia tools (alpha)
+## Arturia tools
 
-Pazo's alpha Arturia integration on macOS lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` or `.aupreset` files. Preset authoring adapters in beta 15 cover Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V and SEM V3. Compatibility depends on the installed instrument version.
+Pazo's Arturia integration on macOS lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` or `.aupreset` files. Preset authoring adapters in beta 16 cover 20 synths: Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V, SEM V3, Solina V2, MiniBrute V, Memory V, Synthx V, Jup-8000 V, SQ80 V, Prophet-VS V, CZ V, DX7 V, and Matrix-12 V2. Compatibility depends on the installed instrument version.
 
 - `list_catalog` with `arturia_instruments` or `arturia_presets` discovers installed instruments and local preset metadata.
 - `list_arturia_parameters` lists the controls and MIDI CC mappings available for supported authoring instruments.
@@ -434,7 +434,7 @@ Pazo's alpha Arturia integration on macOS lets you explore installed Arturia ins
 - `describe_arturia_preset` inspects supported preset files.
 - `export_arturia_preset` exports a selected local catalog preset, preserving its original metadata.
 
-Try asking, “List my installed Arturia instruments and design a warm bass preset for a supported synth. Save it as a VST3 preset.” For Arturia you need the relevant installed and licensed instrument. Tool checks run in isolated plug-in instances; host and Arturia browser loading compatibility is still under evaluation. Load the result in your DAW using its preset controls.
+Try asking, “List my installed Arturia instruments and design a warm bass preset for a supported synth. Save it as a VST3 preset.” Load the result in your DAW using its preset controls.
 
 ## MIDI files
 
@@ -492,7 +492,7 @@ If your AI app accepts audio, you can attach a short bounce of your track to pro
 
 | Group | Tools | Purpose |
 | --- | --- | --- |
-| Discovery & guides | `doctor`, `list_catalog`, `select_synth`, `format_guide` | Check what is installed, browse installed songs, styles, kits, presets and earlier sessions, rank installed synths for a role/sound, and load format guides. |
+| Discovery & guides | `doctor`, `list_catalog`, `format_guide` | Check what is installed, browse installed songs, styles, kits, presets and earlier sessions, and load format guides. |
 | Keeping styles | `save_style` | Add a Trado or Casal style to your own styles, when you ask. Never overwrites. |
 | Workspace files | `write_workspace_file`, `read_workspace_file` | Read and write session files inside `~/Music/Pazo/`. |
 | Validation | `validate_asset`, `validate_audio`, `compare_preset_audio` | Validate any song, style, kit, preset or project; render presets and kits offline to check level and response; compare a preset with a reference WAV. |

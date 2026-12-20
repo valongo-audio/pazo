@@ -1,6 +1,6 @@
 # Creative Direction & Technical Choices
 
-Pazo exists to give musicians a strong, distinct starting point: a session worth opening, not the most probable one. The suite is wide — two full synths, two programmable sequencers and a 5-engine drum synth — so every session should use it on purpose. Read this in step 3 (Plan) of every session, and before adding a section, a track or a sound to an open one.
+Pazo exists to give musicians a strong, distinct starting point: a session worth opening, not the most probable one. The suite spans Vital, Surge XT, installed Arturia synths (plus DAW synths when a DAW MCP is connected), two programmable sequencers and a 5-engine drum synth — so every session should use it on purpose. Read this in step 3 (Plan) of every session, and before adding a section, a track or a sound to an open one.
 
 ## 1. Method
 
@@ -22,30 +22,27 @@ Frontier models: use judgment beyond these tables whenever a better technical an
 
 ## 3. Best Synth per Sound
 
-Call `select_synth` for each sound when the user has not selected an instrument. It ranks supported installed Vital, Surge XT and Arturia instruments using the brief, destination, preset metadata and recent use. Honor explicit preferences and consider its ambiguity and license notes. The table below is a design reference for Vital and Surge XT, not a complete instrument ranking. Exact parameters come from `list_vital_parameters` / `list_surge_parameters` and each synth skill.
+Use your own musical judgment on the installed instruments reported by `doctor` (`available_synths` and `arturia.instruments`) plus any synth already open or insertable through a connected DAW MCP. Do not pigeonhole synths by role: the only hard role limit is polyphony (monosynths do not play polyphonic chords; any polyphonic synth can play bass, lead, arp, chords or pad). Rotate away from recent picks in `pazo_sessions`, and balance instruments by sound across tracks rather than reusing one synth for everything.
 
-| Sound family | Best | Why | Architecture sketch |
-|---|---|---|---|
-| Round analog mono bass, analog brass, poly-synth chords | Surge XT | Modeled analog filters (`vintage_ladder`, `obxd12/24`, `k35_lp`) + `ojd`/`soft` shapers | `classic` saw/pulse + sub, ladder or OB-style 24 dB, filter EG; Vital alt: Dirty 24 dB + drive |
-| Acid squelch | Either | Surge `diode` + filter-block `feedback`; Vital Diode + post-filter clip | 1 mono osc, high resonance, convex velocity → cutoff/res, exponential slide |
-| Reese / detuned growl, neuro bass | Vital | Unison + `osc_N_frame_spread`, FM/RM warps between oscillators, spectral morph | 2 detuned saws, warp FM ← osc 2, LFO → `wave_frame`, Dirty filter |
-| Talking / vowel bass, wah leads | Vital | Formant filter (`formant_x/y`), Formant warp, `vocal` / `formant_sweep` tables | LFO or `CC 74` → formant x/y |
-| FM bass, metallic stabs, electro bleeps | Surge XT | Dedicated `fm2` / `fm3` operators with ratios, scene `fm_routing` | `fm3` with integer ratios, velocity → FM depth, short decay |
-| Electric piano, bells, mallets, glass keys | Surge XT | `fm2` tine/bell ratios with tactile velocity | `fm2` (ratio 2–3) + `sine` body, `vel → osc param0`; Vital alt: FM warp + `bell` table |
-| Plucked string, harp, kalimba, bowed textures | Surge XT | `string` oscillator (Karplus-Strong physical model) | `string` → no filter or `comb_pos`, `spring_reverb` or `reverb2`; Vital alt: noise burst → Comb filter |
-| Drawbar organ, additive tones | Vital | Custom `harmonics` frames (additive) and stack styles | custom frames per drawbar mix; Surge alt: `sine` stack + `rotary` FX |
-| Supersaw, hoover, trance stacks | Vital | 16-voice unison, stack styles, frame spread | `supersaw_bright` or custom frames, unison 7–16 |
-| Choirs, vocal pads, vocoder-like | Vital | Spectral morph Vocode / Formant Scale, Formant filter | `vocal` frames + spectral morph; Surge alt: `twist` + `vocoder` FX |
-| Evolving wavetable pads, spectral shimmer | Vital | Multi-frame custom tables, spectral morph (Smear, Phase Disperse, Harmonic Stretch) | slow LFO / random → `wave_frame` and morph amount |
-| Endless risers, Shepard textures | Vital | Spectral morph Shepard Tone | env or `CC 1` → morph amount |
-| Granular, glitch, frozen textures | Surge XT | `nimbus` granular FX, `combulator`, `resonator`, `sample_hold` filter | simple source → `nimbus` with `CC 74` on density/texture |
-| Lo-fi, chip, bitcrushed leads | Surge XT | `alias` oscillator, `digital` shaper, `sh_noise` | `alias` + `digital` shaper; Vital alt: Bit Crush / Down Sample distortion |
-| West-coast, wavefolded, bongo plucks | Surge XT | `west_coast` / `fold` / `double_fold` shapers, `twist` | `sine` or `twist` → fold, velocity → fold drive |
-| Ring-mod, inharmonic, bell-noise | Either | Surge `ring12/23`, `freq_shift`, `ring_mod` FX; Vital RM warp, Inharmonic Stretch | detuned carrier/modulator ratio, envelope on depth |
-| Dub chords, tape-aged keys, rotary organ | Surge XT | `spring_reverb`, `tape`, `chow`, `bonsai`, `rotary` FX | short chord → filtered delay + spring; `tape` wow on `CC 74` |
-| Noise sweeps, wind, impacts | Either | Surge noise generator (`noise_color`) + filters; Vital `noise` table + filter env | long filter EG, LFO on resonance |
+### Integration capabilities (choose by sound + workflow, not hierarchy)
 
-In a set, balance by sound, not by quota: when both synths are installed and four or more synth tracks play, it is rare that one synth is truly best for all of them; if it is, say why.
+- **Open synthesis (`Vital`, `Surge XT`):** full custom sound design from scratch (custom wavetables, free modulation, full FX, `validate_audio`, `compare_preset_audio`) and direct support in every DAW builder. Exact parameters come from `list_vital_parameters` / `list_surge_parameters`.
+  - Non-obvious engine tools when authoring in Pazo: **Vital** has custom `harmonics` frames, `formant` filter, `spectral morph` (Vocode, Smear, Phase Disperse, Shepard Tone) and 16-voice unison; **Surge XT** has `string` (Karplus-Strong), `fm2`/`fm3`, `alias`, `twist`, `west_coast`/`fold` shapers, `nimbus` granular FX, `combulator`/`resonator`, and `tape`/`spring_reverb`/`rotary` FX.
+- **Mapped-panel authoring + catalog (`Arturia` with `authoring_supported: true` in `doctor`):** author original `.vstpreset`/`.aupreset` patches from `Default` with Casal CC expression (`CC 74/71/77/1`) and AU render verification (`list_arturia_parameters`), or export from the local catalog (`list_catalog(category="arturia_presets")`).
+- **Catalog export (`Arturia` with `authoring_supported: false` in `doctor`):** browse and export local catalog presets (`export_arturia_preset`) — a natural choice for acoustic, electromechanical, sampled, or complex factory timbres.
+- **Live runtime (optional DAW MCP connected):** check what the connected DAW MCP supports (plugin insertion, preset loading, live parameter read/write, metering). Keep and sculpt an already-open track synth in runtime before suggesting a swap, and consider DAW-native or third-party synths whose parameters are exposed in runtime.
+
+### Author vs. Reuse Catalog vs. Sculpt in Runtime
+
+- **Sculpt in runtime (DAW MCP connected):** preferred when a synth is already open on the track, when iterating on a playing sound (*"darker"*, *"tighter decay"*), or to polish a loaded catalog/DAW preset against the live mix.
+- **Reuse catalog (`list_catalog`):** default for acoustic, electromechanical or sampled sounds, supporting roles with a strong unused match, or complex factory textures that rely on internal modulation/FX outside a mapped panel.
+- **Author from scratch:** default for custom sound design, hero voices and standalone presets. When an instrument supports both authoring and has a standout catalog preset for the brief, you may offer that choice.
+
+### Decide vs. Propose (when the user names no synth)
+
+- **Clear brief:** pick the best installed instrument and strategy (`author` / `catalog` / `runtime`) directly and state why in one line.
+- **Single preset with an open brief:** ask **one** closed question with **2–3 genuinely contrasted options** (recommended first), noting the sonic trade-off and strategy — never offer near-identical clones.
+- **Full session (`/pazo`):** never ask track by track. Propose the complete track lineup (synth + strategy per track) once in Step 2 alongside your other picks so one reply approves or swaps any track.
 
 ## 4. Catalog or Custom
 

@@ -5,11 +5,11 @@ description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital, Surge XT 
 
 # Pazo — Prompt-to-DAW Orchestrator
 
-**Arturia preset authoring/export and DAW project creation are experimental.** Do not promise generated `.vstpreset`/`.aupreset` files load in a DAW or Arturia's browser; offline checks do not certify DAW compatibility. (Live VST3 parameter tweaks via an optional DAW MCP are separate: see [references/LIVE-EDITING.md](references/LIVE-EDITING.md).)
+**DAW project file creation (`.dawproject`, `.rpp`, `.mdproject`) is experimental.** Prefer the live session over Link (+ optional DAW MCP) unless a project file is requested.
 
 Turn a musical prompt into a session using installed plugins.
 
-**Single asset, not a song:** for one preset, voice or kit, delegate to `vital-preset`, `surge-preset`, `arturia-preset` or `reza` (Quick Mode only if asked) without step 2; call `select_synth` if unnamed. Inside `pazo`, Quick Mode is never used.
+**Single asset, not a song:** for one preset, voice or kit, delegate to `vital-preset`, `surge-preset`, `arturia-preset` or `reza` (Quick Mode only if asked) without step 2; if unnamed, pick or propose options per CREATIVE-DIRECTION §3. Inside `pazo`, Quick Mode is never used.
 
 ## Rules
 
@@ -31,8 +31,9 @@ Turn a musical prompt into a session using installed plugins.
 
 Ask in one message only what you cannot decide yourself, then wait. Write no file first. Use the client's question tool if available. For each non-DAW question, put your pick first and mark it "(recommended)".
 
-- **DAW**, if unspecified and not identified by the connected MCP. Prefer the live session over Link (+ optional DAW MCP); project files (Bitwig/REAPER/MorningDAW) are experimental, only on request.
-- **Style or mood**, only if missing. Choose tempo, key, length, sound design and mix yourself and list your picks in the same message so one reply can change them.
+- **DAW**, if unspecified and not detected by the connected MCP. Prefer live over Link (+ optional DAW MCP); project files (Bitwig/REAPER/MorningDAW) are experimental, only on request.
+- **Style or mood**, only if missing. Pick tempo, key, length, sound design, synth lineup and mix yourself and list them so one reply can change them.
+- **Synth lineup (when unnamed):** propose one varied lineup (synth + author/catalog/runtime per track) from `doctor` and any DAW MCP per CREATIVE-DIRECTION §3, keeping open track synths unless the brief calls for another sound — never ask track by track.
 - **Limits** ("X is not possible; I will do Y unless you say otherwise"): mid-song tempo/meter changes (project files are static), `CC 65`/`CC 5` portamento, `CC 1` vibrato (intensity), `.dawproject` sidechain, Reza multi-out, MorningDAW stock FX, missing products. Check whether a connected DAW MCP supports the needed live operations.
 - **Catalog only:** promise roles backed by installed assets; for gaps, offer omission or a verified substitute. Ask about ties only when they matter.
 
@@ -48,8 +49,8 @@ Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): his
   - `Drums`: `chain: "trado"`, Trado before the drum instrument: Reza (`reza`, `kit_key` = song root), another plug-in (`instrument`) or the musician's own; `"midi"` without Trado. A `.tradosong` with embedded Drummer `styles` + `recipe` (`.style`, `.json`).
   - An instrument with another pad layout needs a validated Trado note map as `trado.kit`; if missing, say so.
   - `Bass`, `Chords`, `Arp`, `Melody`, `Pad`: `chain: "casal_vital"` or `"casal_surge"`, shared `.casalsong` with embedded `track.styles` + `recipe`, and a role-matched `.vital` or `.fxp`.
-  - Arturia (experimental): follow `arturia-preset` (`chain: "casal"`, `casal.synth_profile: "arturia"`, open VST3 in live session or `instrument`). Other own synths: `chain: "casal"`.
-- Synth per track: honor the user's choice; else call `select_synth` (role, sound, genre, DAW, strategy, recent synths). Ask in step 2 whenever `needs_user_choice` is true. Arturia licenses/DAW playback remain unchecked. Write an identity line per track (source → shaping → motion → space).
+  - Arturia: follow `arturia-preset` (`chain: "casal"`, `casal.synth_profile: "arturia"`, open VST3/AU or `instrument`). Other own/DAW synths: `chain: "casal"`.
+- Synth per track: honor the user's choice or an open DAW track synth; else pick per CREATIVE-DIRECTION §3, avoiding `pazo_sessions` repeats. Write an identity line per track (source → shaping → motion → space).
 - Arrangement: the brief wins (a requested loop stays a loop). Otherwise split long sections so each half adds or removes a layer, use short aligned transitions (builds, 1–2 bar breaks, turnarounds), and do not play every track in every section.
 
 Workspace, unless the user names another folder:
@@ -59,7 +60,7 @@ Workspace, unless the user names another folder:
 ├── session.pazo.json
 ├── <Title>.dawproject | .rpp | .mdproject
 ├── <custom>.tradosong | .casalsong | .rezakit   # only if authored (never .song)
-└── presets/                  # only custom .vital / .fxp
+└── presets/                  # only custom .vital / .fxp / .vstpreset / .aupreset
 ```
 
 ### 4. Assets

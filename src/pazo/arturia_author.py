@@ -38,6 +38,7 @@ class Adapter:
     archive_id: int
     au_subtype: str
     parameters: dict[str, Parameter]
+    sparse: bool = False
 
 
 P = Parameter
@@ -218,6 +219,270 @@ ADAPTERS = {
         'lfo_rate': P('LFO_UnSyncedHardware', 44), 'glide': P('Portamento_Time', 50),
         'volume': P('Synth_Master_Volume', 51),
     }),
+    'Solina V2': Adapter(12, 'Sol2', {
+        'poly_mode': P('Poly Mode', 0, 1),
+        'velocity_level': P('Velocity Level', 1), 'velocity_brightness': P('Velocity Brightness', 2),
+        'aftertouch_level': P('Aftertouch Level', 3), 'aftertouch_brightness': P('Aftertouch Brightness', 4),
+        'lfo_delay': P('LFO Delay', 5), 'lfo_fade': P('LFO Fade', 6),
+        'lfo_waveform': P('LFO Waveform', 7, 4), 'lfo_rate': P('LFO Rate', 8),
+        'vibrato': P('Vibrato', 12), 'tremolo': P('Tremolo', 13),
+        'cutoff': P('VCF Cutoff', 14), 'resonance': P('VCF Resonance', 15),
+        'filter_mod_amount': P('VCF Modulation', 16), 'filter_env_amount': P('VCF Envelope', 17),
+        'filter_attack': P('VCF Attack', 18), 'filter_release': P('VCF Release', 19),
+        'contrabass': P('Contrabass', 25, 1), 'cello': P('Cello', 26, 1),
+        'bass_sustain': P('Bass Sustain', 27), 'bass_volume': P('Bass Volume', 28),
+        'viola': P('Viola', 29, 1), 'violin': P('Violin', 30, 1),
+        'trumpet': P('Trumpet', 31, 1), 'horn': P('Horn', 32, 1), 'humana': P('Humana', 33, 1),
+        'sustain': P('Upper Sustain', 34), 'upper_volume': P('Upper Volume', 35),
+        'resonator_mode': P('Resonator Mode', 36, 3), 'crescendo': P('Crescendo', 46),
+        'ensemble': P('Ensemble On/Off', 47, 1), 'ensemble_stereo': P('Ensemble Stereo', 48, 1),
+        'fx1_type': P('FX 1 Type', 49, 1), 'fx1_mix': P('FX 1 Mix', 50),
+        'fx2_type': P('FX 2 Type', 67, 1), 'fx2_mix': P('FX 2 Mix', 68),
+        'reverb_mix': P('Reverb Mix', 84), 'reverb_model': P('Reverb Model', 85, 23),
+        'volume': P('Master Volume', 86), 'mod_amount': P('Mod Amount', 87),
+    }),
+    'MiniBrute V': Adapter(91, 'MBRT', {
+        'sub_waveform': P('MiniBruteVCO_SubOscWave', 0, 1), 'sub_range': P('MiniBruteVCO_SubOscOctave', 1, 1),
+        'ultrasaw': P('MiniBruteVCO_UltrasawAmount', 2), 'ultrasaw_rate': P('MiniBruteVCO_UltrasawRate', 3),
+        'pulse_width': P('MiniBruteVCO_PulseWidth', 4), 'pw_env_amount': P('MiniBruteVCO_AmtEnvPW', 5),
+        'metalizer': P('MiniBruteVCO_Metalizer', 6), 'metalizer_env_amount': P('MiniBruteVCO_AmtEnvMet', 7),
+        'sub_level': P('MiniBruteVCO_VolumeSubOsc', 8), 'saw_level': P('MiniBruteVCO_VolumeSaw', 9),
+        'square_level': P('MiniBruteVCO_VolumeSquare', 10), 'triangle_level': P('MiniBruteVCO_VolumeTriangle', 11),
+        'noise_level': P('MiniBruteVCO_VolumeNoise', 12), 'cutoff': P('Cutoff', 13),
+        'resonance': P('MiniBruteVCF_Resonance', 14), 'brute_factor': P('MiniBruteVCF_BruteFactor', 15),
+        'filter_env_amount': P('MiniBruteVCF_AmtEnvCutoff', 16), 'filter_keytrack': P('MiniBruteVCF_AmtKbd', 17),
+        'filter_mode': P('MiniBruteVCF_Mode', 18, 3), 'filter_velocity_amount': P('FilterEnvs_VelocityAmount', 19),
+        'filter_attack': P('FilterEnvs_Attack', 20), 'filter_decay': P('FilterEnvs_Decay', 21),
+        'filter_sustain': P('FilterEnvs_Sustain', 22), 'filter_release': P('FilterEnvs_Release', 23),
+        'velocity_amount': P('AmpEnvs_VelocityAmount', 24), 'attack': P('AmpEnvs_Attack', 25),
+        'decay': P('AmpEnvs_Decay', 26), 'sustain': P('AmpEnvs_Sustain', 27), 'release': P('AmpEnvs_Release', 28),
+        'lfo_rate_type': P('LFORateType', 29, 2), 'lfo_rate': P('MiniBruteLFO_RateUnSynced', 30),
+        'lfo_waveform': P('MiniBruteLFO_Waveform', 32, 5), 'lfo_pw_metalizer': P('AmtLfoPWMet', 33),
+        'lfo_pitch': P('AmtLfoPitch', 34), 'lfo_cutoff': P('AmtLfoCutoff', 35), 'lfo_amp': P('AmtLfoAmp', 36),
+        'unison': P('UnisonOn', 37, 1), 'unison_detune': P('Detune', 38), 'vintage': P('VintageAmount', 39),
+        'fine': P('FineTune', 40), 'volume': P('Synth_Master_Volume', 41), 'glide': P('Glider_Time', 60),
+        'mod_wheel_amount': P('ModAmount', 61),
+    }),
+    'Memory V': Adapter(109, 'MemV', {
+        'volume': P('Synth_Master_Volume', 4), 'lfo_amount': P('LFOAmount', 6),
+        'vintage': P('Vintage', 8), 'osc1_octave': P('Osc1Octave', 9, 3),
+        'osc1_square': P('Osc1Square', 10, 1), 'osc1_saw': P('Osc1Saw', 11, 1),
+        'osc1_triangle': P('Osc1Triangle', 12, 1), 'osc1_pw': P('Osc1PW', 13), 'osc1_level': P('Osc1Level', 14),
+        'osc2_octave': P('Osc2Octave', 15, 3), 'osc2_square': P('Osc2Square', 16, 1),
+        'osc2_saw': P('Osc2Saw', 17, 1), 'osc2_triangle': P('Osc2Triangle', 18, 1),
+        'osc2_pw': P('Osc2PW', 19), 'osc2_level': P('Osc2Level', 20),
+        'osc3_octave': P('Osc3Octave', 21, 3), 'osc3_square': P('Osc3Square', 22, 1),
+        'osc3_saw': P('Osc3Saw', 23, 1), 'osc3_triangle': P('Osc3Triangle', 24, 1),
+        'osc3_pw': P('Osc3PW', 25), 'osc3_level': P('Osc3Level', 26),
+        'osc2_freq': P('Osc2Frequency', 27), 'osc3_freq': P('Osc3Frequency', 28),
+        'osc_sync_1_3': P('Sync1To3', 29, 1), 'osc_sync_2_1': P('Sync2To1', 30, 1),
+        'noise_level': P('Noise', 33), 'cutoff': P('VCF_Cutoff', 46),
+        'resonance': P('VCF_Emphasis', 47), 'filter_env_amount': P('VCF_EnvAmount', 48),
+        'drive': P('VCF_Drive', 49), 'filter_lfo_amount': P('VCF_LFOModFilterOn', 50, 1),
+        'filter_keytrack': P('VCF_KbTrack', 51), 'filter_12db': P('VCF_12dBOn', 53, 1),
+        'lfo_waveform': P('Waveform', 57), 'lfo_rate': P('LFORate', 58),
+        'modwheel_lfo_amount': P('ModWheelAmount', 63),
+        'attack': P('VCAAttack', 64), 'decay': P('VCADecay', 65),
+        'sustain': P('VCASustain', 66), 'release': P('VCARelease', 67),
+        'filter_attack': P('FiltEnvAttack', 68), 'filter_decay': P('FiltEnvDecay', 69),
+        'filter_sustain': P('FiltEnvSustain', 70), 'filter_release': P('FiltEnvRelease', 71),
+        'glide': P('Portamento_Time', 72), 'glide_legato': P('Portamento_Legato', 73, 1),
+        'unison': P('UnisonOn', 74, 1), 'unison_detune': P('UnisonDetune', 75),
+        'stereo_spread': P('UnisonSpread', 76), 'unison_voices': P('UnisonVoices', 77, 4),
+        'osc_volume': P('OscVolume', 79), 'pan': P('Pan', 80),
+    }),
+    'Synthx V': Adapter(97, 'STHX', {
+        'osc1_octave': P('LayerA_DCO_OctaveOsc1', 4, 4), 'osc2_octave': P('LayerA_DCO_OctaveOsc2', 5, 4),
+        'osc1_transpose': P('LayerA_DCO_TransposeOsc1', 6), 'osc2_transpose': P('LayerA_DCO_TransposeOsc2', 7),
+        'osc1_waveform': P('LayerA_DCO_WaveformOsc1', 8, 4), 'osc2_waveform': P('LayerA_DCO_WaveformOsc2', 9, 4),
+        'osc1_ring_mod': P('LayerA_DCO_RingModOsc1', 10, 1), 'osc2_ring_mod': P('LayerA_DCO_RingModOsc2', 11, 1),
+        'osc_sync': P('LayerA_DCO_SyncOsc2', 12, 1),
+        'osc1_pulse_width': P('LayerA_DCO_PWOsc1', 13), 'osc2_pulse_width': P('LayerA_DCO_PWOsc2', 14),
+        'osc1_level': P('LayerA_DCO_VolumeOsc1', 15), 'osc2_level': P('LayerA_DCO_VolumeOsc2', 16),
+        'unison': P('LayerA_UnisonOn', 17, 1), 'unison_detune': P('LayerA_Detune', 18),
+        'noise_type': P('LayerA_NoiseGen_NoiseColor', 19, 1), 'noise_level': P('LayerA_NoiseGen_VolumeNoise', 20),
+        'cutoff': P('LayerA_Filter_Frequency', 21), 'resonance': P('LayerA_Filter_Resonance', 22),
+        'filter_env_amount': P('LayerA_Filter_EnvelopeAmount', 23), 'filter_keytrack': P('LayerA_Filter_KeyboardTracking', 24),
+        'filter_mode': P('LayerA_Filter_Mode', 25, 4),
+        'filter_attack': P('LayerA_FilterEnvs_Attack', 26), 'filter_decay': P('LayerA_FilterEnvs_Decay', 27),
+        'filter_sustain': P('LayerA_FilterEnvs_Sustain', 28), 'filter_release': P('LayerA_FilterEnvs_Release', 29),
+        'filter_velocity': P('LayerA_FilterEnvs_VelocityAmount', 30),
+        'attack': P('LayerA_AmpEnvs_Attack', 31), 'decay': P('LayerA_AmpEnvs_Decay', 32),
+        'sustain': P('LayerA_AmpEnvs_Sustain', 33), 'release': P('LayerA_AmpEnvs_Release', 34),
+        'velocity_amount': P('LayerA_AmpEnvs_VelocityAmount', 35),
+        'glide': P('LayerA_GlidePortamento_Time', 36), 'chorus_mode': P('LayerA_Chorus_Mode', 41, 3),
+        'pan_spread': P('LayerA_Pan_Spread', 42), 'layer_volume': P('LayerA_LayerVolume', 44),
+        'lfo_rate': P('LayerA_LFO1_LFO_RateUnSynced', 45), 'lfo_waveform': P('LayerA_LFO1Waveform', 52, 4),
+        'master_lfo_rate': P('LFO2_RateUnSynced', 118), 'volume': P('Synth_Master_Volume', 130),
+        'vintage': P('Vintage', 132),
+    }),
+    'Jup-8000 V': Adapter(98, 'JUP8', {
+        'volume': P('Synth_Master_Volume', 4), 'osc1_octave': P('OscPair_1_Octave', 6, 4),
+        'osc1_coarse': P('OscPair_1_Range', 7, 48), 'osc1_waveform': P('OscPair_1_Waveform', 8, 6),
+        'osc1_supersaw_detune': P('OscPair_1_Detune', 9), 'osc1_supersaw_mix': P('OscPair_1_Mix', 10),
+        'osc1_noise_cutoff': P('OscPair_1_CutoffFrequency', 13), 'osc1_noise_resonance': P('OscPair_1_Resonance', 14),
+        'osc1_feedback_harmonics': P('OscPair_1_Harmonics', 15), 'osc1_feedback_amount': P('OscPair_1_FeedbackAmount', 16),
+        'osc1_pulse_width': P('OscPair_1_PW', 17), 'osc1_pwm_depth': P('OscPair_1_PWMDepth', 18),
+        'osc1_saw_shape': P('OscPair_1_ShapeSawtooth', 19), 'osc1_tri_shape': P('OscPair_1_ShapeTriangle', 21),
+        'osc2_coarse': P('OscPair_2_Range', 23, 96), 'osc2_fine': P('OscPair_2_Fine', 24),
+        'osc2_waveform': P('OscPair_2_Waveform', 25, 2), 'osc2_pulse_width': P('OscPair_2_PulseWidth', 26),
+        'osc2_pwm_depth': P('OscPair_2_PWMDepth', 27), 'osc_mix': P('OscPair_Common_OscillatorBalance', 28),
+        'osc_sync': P('OscPair_2_SyncOn', 29, 1), 'ring_mod': P('OscPair_Common_RingModulatorOn', 30, 1),
+        'cross_mod': P('OscPair_Common_CrossModulationDepth', 31),
+        'mod_dest': P('OscPair_Common_LFO1_EnvelopeDestination', 32, 2),
+        'mod_lfo_depth': P('OscPair_Common_LFO1_Depth', 33), 'mod_env_depth': P('OscPair_Common_EnvelopeDepth', 34),
+        'mod_env_attack': P('OscPair_Common_Attack', 35), 'mod_env_decay': P('OscPair_Common_Decay', 36),
+        'glide': P('Glider_Time', 37), 'filter_type': P('Filter_TypeSelector', 38, 2),
+        'filter_slope': P('Filter_Slope', 39, 1), 'cutoff': P('Filter_CutoffFrequency', 40),
+        'resonance': P('Filter_Resonance', 41), 'filter_keytrack': P('Filter_KeyFollow', 42),
+        'filter_env_amount': P('Filter_EnvelopeDepth', 43), 'filter_lfo_amount': P('Filter_LFO1_Depth', 44),
+        'filter_velocity': P('Filter_Vel', 45), 'filter_attack': P('FilterEnv_Attack', 46),
+        'filter_decay': P('FilterEnv_Decay', 47), 'filter_sustain': P('FilterEnv_Sustain', 48),
+        'filter_release': P('FilterEnv_Release', 49), 'pan': P('Amp_Pan', 50),
+        'amp_level': P('Amp_Level', 52), 'amp_lfo_amount': P('Amp_LFO1_Depth', 53),
+        'amp_velocity': P('Amp_Vel', 54), 'attack': P('AmpEnv_Attack', 55),
+        'decay': P('AmpEnv_Decay', 56), 'sustain': P('AmpEnv_Sustain', 57), 'release': P('AmpEnv_Release', 58),
+        'lfo_waveform': P('LFO1_Waveform', 59, 3), 'lfo_rate': P('LFO1_RateUnSynced', 60),
+        'lfo2_rate': P('LFO2_Rate', 66), 'lfo2_depth': P('LFO2_Depth', 67),
+        'lfo2_dest': P('LFO2_DepthSelectDestination', 68, 2), 'bass': P('ToneControl_Bass', 73),
+        'treble': P('ToneControl_Treble', 74), 'glide_on': P('Glider_On', 75, 1),
+        'fx1_mix': P('FX1_Dry_Wet', 276), 'fx1_bypass': P('FX1_Bypass', 277, 1),
+        'fx2_mix': P('FX2_Dry_Wet', 415), 'fx2_bypass': P('FX2_Bypass', 416, 1),
+        'fx3_mix': P('FX3_Dry_Wet', 554), 'fx3_bypass': P('FX3_Bypass', 555, 1),
+        'fx4_mix': P('FX4_Dry_Wet', 693), 'fx4_bypass': P('FX4_Bypass', 694, 1),
+    }),
+    'SQ80 V': Adapter(65, 'SQ80', {
+        'volume': P('Master_Volume', 0),
+        'dco1_octave': P('DCO1_Octave', 1, 6), 'dco1_semi': P('DCO1_Coarse', 2, 24),
+        'dco1_fine': P('DCO1_Finetune', 3), 'dco1_wave': P('DCO1_Wave', 4, 74),
+        'dco1_transwave_pos': P('DCO1_TranswavePosition', 5),
+        'dco2_octave': P('DCO2_Octave', 9, 6), 'dco2_semi': P('DCO2_Coarse', 10, 24),
+        'dco2_fine': P('DCO2_Finetune', 11), 'dco2_wave': P('DCO2_Wave', 12, 74),
+        'dco2_transwave_pos': P('DCO2_TranswavePosition', 13),
+        'dco3_octave': P('DCO3_Octave', 17, 6), 'dco3_semi': P('DCO3_Coarse', 18, 24),
+        'dco3_fine': P('DCO3_Finetune', 19), 'dco3_wave': P('DCO3_Wave', 20, 74),
+        'dco3_transwave_pos': P('DCO3_TranswavePosition', 21),
+        'dco_sync': P('DCO_Sync', 25, 1), 'dco2_am': P('DCO2_Amp_Mod', 26),
+        'dco1_on': P('DCA1_Enabled', 28, 1), 'dco1_level': P('DCA1_Volume', 29),
+        'dco2_on': P('DCA2_Enabled', 30, 1), 'dco2_level': P('DCA2_Volume', 31),
+        'dco3_on': P('DCA3_Enabled', 32, 1), 'dco3_level': P('DCA3_Volume', 33),
+        'cutoff': P('CEM_Cutoff', 34), 'resonance': P('CEM_Resonance', 35),
+        'filter_keytrack': P('CEM_KeyboardTracking', 36), 'dca4_level': P('CEM_Volume', 37),
+        'pan': P('CEM_Pan', 38),
+        'env1_attack': P('Env1_SQ80Env_Time1', 43, 63), 'env1_decay': P('Env1_SQ80Env_Time2', 44, 63),
+        'env1_sustain': P('Env1_SQ80Env_Level3', 42), 'env1_release': P('Env1_SQ80Env_ReleaseTime', 46, 63),
+        'attack': P('Env4_SQ80Env_Time1', 124, 63), 'decay': P('Env4_SQ80Env_Time2', 125, 63),
+        'sustain': P('Env4_SQ80Env_Level3', 123), 'release': P('Env4_SQ80Env_ReleaseTime', 127, 63),
+        'lfo1_wave': P('LFO1_Wave', 149, 5), 'lfo1_rate': P('LFO1_RateUnSynced', 150),
+        'lfo1_amp': P('LFO1_Amp', 154),
+        'lfo2_wave': P('LFO2_Wave', 159, 5), 'lfo2_rate': P('LFO2_RateUnSynced', 160),
+        'lfo2_amp': P('LFO2_Amp', 164),
+        'glide': P('Glider_Time', 179), 'unison_detune': P('Unison_Detune', 190),
+        'bus1_level': P('FX_Bus1_Volume', 689), 'bus2_level': P('FX_Bus2_Volume', 690),
+        'filter_mod_amount': P('VCF_CutoffAmount1', 743),
+        'mono': P('Mono', 829, 1), 'unison': P('Unison_On', 831, 1),
+    }),
+    'Prophet-VS V': Adapter(75, 'PRVS', {
+        'osc_a_coarse': P('WaveOscContainer_OscA_Coarse', 0, 48),
+        'osc_a_fine': P('WaveOscContainer_OscA_Fine', 1),
+        'osc_a_wave': P('WaveOscContainer_OscA_WaveIndex', 2, 95),
+        'osc_b_coarse': P('WaveOscContainer_OscB_Coarse', 3, 48),
+        'osc_b_fine': P('WaveOscContainer_OscB_Fine', 4),
+        'osc_b_wave': P('WaveOscContainer_OscB_WaveIndex', 5, 95),
+        'osc_c_coarse': P('WaveOscContainer_OscC_Coarse', 6, 48),
+        'osc_c_fine': P('WaveOscContainer_OscC_Fine', 7),
+        'osc_c_wave': P('WaveOscContainer_OscC_WaveIndex', 8, 95),
+        'osc_d_coarse': P('WaveOscContainer_OscD_Coarse', 9, 48),
+        'osc_d_fine': P('WaveOscContainer_OscD_Fine', 10),
+        'osc_d_wave': P('WaveOscContainer_OscD_WaveIndex', 11, 95),
+        'joystick_x': P('JoystickAC', 12), 'joystick_y': P('JoystickBD', 13),
+        'volume': P('MasterVolume', 14), 'cutoff': P('Cutoff', 15),
+        'resonance': P('Resonance', 16), 'filter_env_amount': P('FilterEnvAmount', 17),
+        'attack': P('AmpEnv_DADSR_Attack', 25), 'decay': P('AmpEnv_DADSR_Decay', 26),
+        'sustain': P('AmpEnv_DADSR_Sustain', 27), 'release': P('AmpEnv_DADSR_Release', 28),
+        'filter_attack': P('FilterEnv_DADSR_Attack', 36), 'filter_decay': P('FilterEnv_DADSR_Decay', 37),
+        'filter_sustain': P('FilterEnv_DADSR_Sustain', 38), 'filter_release': P('FilterEnv_DADSR_Release', 39),
+        'lfo1_wave': P('LFO1_Wave', 45, 5), 'lfo1_rate': P('LFO1_RateUnSynced', 46), 'lfo1_amp': P('LFO1_Amp', 49),
+        'lfo2_wave': P('LFO2_Wave', 50, 5), 'lfo2_rate': P('LFO2_RateUnSynced', 51), 'lfo2_amp': P('LFO2_Amp', 54),
+        'pan_spread': P('PanSpreadAmount', 66), 'glide': P('Glider_Time', 68),
+        'legato': P('LegatoSwitch', 69, 1), 'unison': P('UnisonSwitch', 70, 1),
+        'unison_detune': P('WaveOscContainer_UnisonDetune', 71, 6),
+        'chorus': P('ChorusOnOff', 72, 1), 'chorus_depth': P('ChorusDepth', 73), 'chorus_rate': P('ChorusRate', 74),
+        'fx1_mix': P('FX1_Dry_Wet', 107), 'fx2_mix': P('FX2_Dry_Wet', 240), 'fx3_mix': P('FX3_Dry_Wet', 373),
+    }),
+    'CZ V': Adapter(37, 'CsCz', {
+        'volume': P('MasterVolume', 0), 'master_tune': P('MasterTuneCents', 5, 200),
+        'octave': P('OctaveShift', 6, 4), 'line_select': P('LineMode', 71, 3),
+        'mod_mode': P('ModMode', 72, 2), 'mod_amount': P('ModAmount', 7),
+        'polyphony': P('PolyMode', 73, 1), 'unison_detune': P('UnisonDetuneAmount', 19, 100),
+        'glide': P('Portamento', 20, 99),
+        'osc1_wave_a': P('Osc1_WaveA', 80, 8), 'osc1_wave_b': P('Osc1_WaveB', 81, 8),
+        'osc1_dcw': P('Osc1_DCWBase', 8), 'osc1_level': P('Osc1_AMPEGLevel', 9), 'osc1_pan': P('Osc1_Pan', 10),
+        'osc2_wave_a': P('Osc2_WaveA', 82, 8), 'osc2_wave_b': P('Osc2_WaveB', 83, 8),
+        'osc2_dcw': P('Osc2_DCWBase', 11), 'osc2_level': P('Osc2_AMPEGLevel', 12), 'osc2_pan': P('Osc2_Pan', 13),
+        'osc2_octave': P('Line2DetuneOctave', 14, 6), 'osc2_semi': P('Line2DetuneSemi', 15, 22),
+        'osc2_fine': P('Line2DetuneFine', 16, 120),
+        'noise_level': P('NoiseGenerator_NoiseLevel', 17), 'noise_color': P('NoiseGenerator_NoiseColor', 18),
+        'dcw_env_depth': P('Osc1_DCWEGDepth', 46, 200),
+        'dcw_attack': P('Osc1_DCWEGADSRAttack', 102), 'dcw_decay': P('Osc1_DCWEGADSRDecay', 104),
+        'dcw_sustain': P('Osc1_DCWEGADSRSustain', 105), 'dcw_release': P('Osc1_DCWEGADSRRelease', 106),
+        'pitch_env_depth': P('Osc1_PitchEGDepth', 45, 200),
+        'pitch_attack': P('Osc1_PitchEGADSRAttack', 96), 'pitch_decay': P('Osc1_PitchEGADSRDecay', 98),
+        'pitch_sustain': P('Osc1_PitchEGADSRSustain', 99), 'pitch_release': P('Osc1_PitchEGADSRRelease', 100),
+        'attack': P('Osc1_AMPEGADSRAttack', 108), 'decay': P('Osc1_AMPEGADSRDecay', 110),
+        'sustain': P('Osc1_AMPEGADSRSustain', 111), 'release': P('Osc1_AMPEGADSRRelease', 112),
+        'lfo1_waveform': P('LFO1_Waveform', 89, 5), 'lfo1_rate': P('LFO1_RateUnSynced', 61),
+        'lfo2_waveform': P('LFO2_Waveform', 90, 5), 'lfo2_rate': P('LFO2_RateUnSynced', 63),
+        'vibrato_waveform': P('VibratoWave', 78, 6), 'vibrato_rate': P('VibratoRate', 25, 99),
+        'vibrato_depth': P('VibratoDepth', 27, 99), 'vibrato_delay': P('VibratoDelay', 28, 99),
+    }),
+    'DX7 V': Adapter(25, 'Dx71', {
+        'volume': P('Volume', 936), 'algorithm': P('Algorithm', 2, 31),
+        'feedback': P('Feedback', 3), 'dac_resolution': P('DAC Resolution', 481, 1),
+        'poly_mode': P('Poly Mode', 472, 1), 'unison_detune': P('Unison Detune', 473),
+        'glide_on': P('Porta On/Off', 467, 1), 'glide': P('Porta Time', 471, 99),
+        'lfo_waveform': P('LFO 1 Wave', 450, 5), 'lfo_rate': P('LFO 1 Rate', 451, 99),
+        'lfo_pmd': P('LFO 1 PMD', 454, 99), 'lfo_amd': P('LFO 1 AMD', 455, 99),
+        'op1_waveform': P('Op 1 Osc Wave', 7, 24), 'op1_coarse': P('Op 1 Freq Coarse', 11, 65),
+        'op1_fine': P('Op 1 Freq Fine', 12), 'op1_detune': P('Op 1 Detune', 14, 30),
+        'op1_level': P('Op 1 Output Level', 22, 99), 'op1_feedback': P('Op 1 Feedback', 21),
+        'op1_cutoff': P('Op 1 Filter Cutoff', 18), 'op1_resonance': P('Op 1 Filter Res', 19),
+        'op1_eg_mode': P('Op 1 EG Mode', 131, 2), 'op1_attack': P('Op 1 DADSR Attack', 133),
+        'op1_decay': P('Op 1 DADSR Decay', 134), 'op1_sustain': P('Op 1 DADSR Sustain', 137),
+        'op1_release': P('Op 1 DADSR Release', 135),
+        'op2_waveform': P('Op 2 Osc Wave', 28, 24), 'op2_coarse': P('Op 2 Freq Coarse', 32, 65),
+        'op2_fine': P('Op 2 Freq Fine', 33), 'op2_detune': P('Op 2 Detune', 35, 30),
+        'op2_level': P('Op 2 Output Level', 43, 99), 'op2_feedback': P('Op 2 Feedback', 42),
+        'op2_cutoff': P('Op 2 Filter Cutoff', 39), 'op2_resonance': P('Op 2 Filter Res', 40),
+        'op2_eg_mode': P('Op 2 EG Mode', 155, 2), 'op2_attack': P('Op 2 DADSR Attack', 157),
+        'op2_decay': P('Op 2 DADSR Decay', 158), 'op2_sustain': P('Op 2 DADSR Sustain', 161),
+        'op2_release': P('Op 2 DADSR Release', 159),
+        'fx1_mix': P('FX Mix 1', 674), 'fx2_mix': P('FX Mix 2', 675),
+        'macro1': P('Macro 1', 932), 'macro2': P('Macro 2', 933),
+        'macro3': P('Macro 3', 934), 'macro4': P('Macro 4', 935),
+    }),
+    'Matrix-12 V2': Adapter(13, 'Mat2', {
+        'volume': P('master_volume', 0), 'fine': P('master_fine_tune', 1),
+        'vibrato_speed': P('Vibrato_Speed', 2), 'vibrato_amp': P('Vibrato_Amp', 7),
+        'osc1_freq': P('Voice1_Osc1_Freq', 112, 63), 'osc1_detune': P('Voice1_Osc1_Detune', 113),
+        'osc1_pulse_width': P('Voice1_Osc1_PW', 114), 'osc1_level': P('Voice1_Osc1_Volume', 115),
+        'osc1_pulse': P('Voice1_Osc1_Pulse', 116, 1), 'osc1_saw': P('Voice1_Osc1_Saw', 117, 1),
+        'osc1_tri': P('Voice1_Osc1_Tri', 118, 1), 'osc1_noise': P('Voice1_Osc1_Noise', 119, 1),
+        'osc2_freq': P('Voice1_Osc2_Freq', 124, 63), 'osc2_detune': P('Voice1_Osc2_Detune', 125),
+        'osc2_pulse_width': P('Voice1_Osc2_PW', 126), 'osc2_level': P('Voice1_Osc2_Volume', 127),
+        'osc2_pulse': P('Voice1_Osc2_Pulse', 128, 1), 'osc2_saw': P('Voice1_Osc2_Saw', 129, 1),
+        'osc2_tri': P('Voice1_Osc2_Tri', 130, 1), 'osc2_noise': P('Voice1_Osc2_Noise', 131, 1),
+        'osc2_sync': P('Voice1_Osc2_Sync', 136, 1), 'fm_amount': P('Voice1_FM_Amt', 137),
+        'glide': P('Voice1_Lag_Rate', 140), 'cutoff': P('Voice1_Filter_Freq', 144),
+        'resonance': P('Voice1_Filter_Res', 145), 'filter_mode': P('Voice1_Filter_Mode', 146, 14),
+        'filter_keytrack': P('Voice1_Filter_Keyboard', 151, 1),
+        'env1_attack': P('Voice1_Env1_Attack', 154), 'env1_decay': P('Voice1_Env1_Decay', 155),
+        'env1_sustain': P('Voice1_Env1_Sustain', 156), 'env1_release': P('Voice1_Env1_Release', 157),
+        'attack': P('Voice1_Env2_Attack', 167), 'decay': P('Voice1_Env2_Decay', 168),
+        'sustain': P('Voice1_Env2_Sustain', 169), 'release': P('Voice1_Env2_Release', 170),
+        'lfo1_rate': P('Voice1_LFO1_Speed', 236), 'lfo1_waveform': P('Voice1_LFO1_Wave', 237, 6),
+        'lfo2_rate': P('Voice1_LFO2_Speed', 245), 'lfo2_waveform': P('Voice1_LFO2_Wave', 246, 6),
+    }, sparse=True),
 }
 
 EXPRESSION_PROFILES: dict[str, dict[str, Any]] = {
@@ -291,6 +556,76 @@ EXPRESSION_PROFILES: dict[str, dict[str, Any]] = {
         'cc77': {'name': 'Movement', 'target': 'VCF LP/Notch/HP morph (Macro 4 wired)', 'wired': True},
         'cc1': {'name': 'Mod Wheel', 'target': 'VCF cutoff sweep (ModWheel wired)', 'wired': True},
     },
+    'Solina V2': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'VCF cutoff (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'VCF resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'LFO / ensemble modulation (Macro 4)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / filter modulation (default)', 'wired': True},
+    },
+    'MiniBrute V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'cutoff (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'LFO / pitch / filter modulation (default)', 'wired': True},
+    },
+    'Memory V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'VCF cutoff (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'VCF emphasis / resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'LFO modulation amount (Macro 4)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'LFO modulation amount (default)', 'wired': True},
+    },
+    'Synthx V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'Layer A filter frequency (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'Layer A filter resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'LFO modulation (default)', 'wired': True},
+    },
+    'Jup-8000 V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'filter cutoff (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'filter resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'LFO1 / modulation (default)', 'wired': True},
+    },
+    'SQ80 V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'CEM filter cutoff (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'CEM filter resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'LFO / vibrato modulation (default)', 'wired': True},
+    },
+    'Prophet-VS V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'filter cutoff (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'filter resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'LFO / vector modulation (default)', 'wired': True},
+    },
+    'CZ V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'Osc 1 DCW / brightness (Macro 1)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'phase distortion / modulation amount (Macro 2)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / LFO modulation (default)', 'wired': True},
+    },
+    'DX7 V': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'Macro 1 / operator brightness', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'Macro 2 / FM timbre & feedback', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'LFO pitch/amp modulation (default)', 'wired': True},
+    },
+    'Matrix-12 V2': {
+        'casal_profile': 'arturia',
+        'cc74': {'name': 'Brightness', 'target': 'Voice 1 filter frequency (direct & Macro 1 synced)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'Voice 1 filter resonance (direct & Macro 2 synced)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / modulation matrix (default)', 'wired': True},
+    },
 }
 
 _ARCHIVE_HEADER = b'22 serialization::archive 10 0 7 0 7 '
@@ -346,17 +681,31 @@ def _stamp_metadata(raw: bytes, adapter: Adapter, name: str) -> bytes:
             + f'{adapter.archive_id} '.encode() + _encoded_string(_AUTHOR) + raw[end:])
 
 
-def _parameter_match(raw: bytes, field: str) -> re.Match[bytes]:
+def _find_parameter_matches(raw: bytes, field: str) -> list[re.Match[bytes]]:
     key = field.encode('ascii')
     pattern = rb'(?<!\S)' + str(len(key)).encode() + rb' ' + re.escape(key) + rb' (' + _NUMBER + rb')(?=\s|$)'
-    matches = list(re.finditer(pattern, raw))
+    return list(re.finditer(pattern, raw))
+
+
+def _parameter_match(raw: bytes, field: str) -> re.Match[bytes]:
+    matches = _find_parameter_matches(raw, field)
     if len(matches) != 1:
         raise ArturiaPresetError(f'Expected exactly one numeric archive field {field!r}; found {len(matches)}')
     return matches[0]
 
 
 def _values(raw: bytes, adapter: Adapter, names) -> dict[str, float]:
-    return {name: float(_parameter_match(raw, adapter.parameters[name].field).group(1)) for name in names}
+    values: dict[str, float] = {}
+    for name in names:
+        field = adapter.parameters[name].field
+        matches = _find_parameter_matches(raw, field)
+        if len(matches) == 1:
+            values[name] = float(matches[0].group(1))
+        elif len(matches) == 0 and adapter.sparse:
+            continue
+        else:
+            raise ArturiaPresetError(f'Expected exactly one numeric archive field {field!r}; found {len(matches)}')
+    return values
 
 
 def _normalize_parameters(adapter: Adapter, params: dict[str, Any]) -> dict[str, float]:
@@ -489,10 +838,30 @@ def _apply(raw: bytes, adapter: Adapter, params: dict[str, float]) -> bytes:
             (f'__Macro{mac}', val),
         ):
             raw = _try_set_field(raw, suffix, target_val)
+    inserted = 0
+    insert_chunks: list[bytes] = []
     for name, value in params.items():
-        match = _parameter_match(raw, adapter.parameters[name].field)
-        start, end = match.span(1)
-        raw = raw[:start] + format(value, '.9g').encode('ascii') + raw[end:]
+        field = adapter.parameters[name].field
+        matches = _find_parameter_matches(raw, field)
+        if len(matches) == 1:
+            start, end = matches[0].span(1)
+            raw = raw[:start] + format(value, '.9g').encode('ascii') + raw[end:]
+        elif len(matches) == 0 and adapter.sparse:
+            key = field.encode('ascii')
+            insert_chunks.append(f' {len(key)} {field} {format(value, ".9g")}'.encode('ascii'))
+            inserted += 1
+        else:
+            raise ArturiaPresetError(f'Expected exactly one numeric archive field {field!r}; found {len(matches)}')
+    if inserted:
+        marker_match = re.search(rb' \d+ 0 (?:18 MidiControllerName|14 __HW_Mapped__0)', raw)
+        header = _SEM_MAP_HEADER.search(raw)
+        if marker_match is None or header is None:
+            raise ArturiaPresetError('Sparse Arturia archive is missing map header or __HW_Mapped__0 marker')
+        marker_pos = marker_match.start()
+        raw = raw[:marker_pos] + b''.join(insert_chunks) + raw[marker_pos:]
+        header = _SEM_MAP_HEADER.search(raw)
+        assert header is not None
+        raw = raw[:header.start(1)] + str(int(header.group(1)) + inserted).encode('ascii') + raw[header.end(1):]
     return raw
 
 
@@ -541,6 +910,10 @@ def _verify(raw: bytes, adapter: Adapter, name: str, params: dict[str, float]) -
         raise ArturiaPresetError(f'Arturia host did not preserve the preset name and author: {meta}')
     actual = _values(raw, adapter, params)
     for key, value in params.items():
+        if key not in actual:
+            if adapter.sparse:
+                continue
+            raise ArturiaPresetError(f'Arturia host omitted {key}')
         if abs(actual[key] - value) >= _TOLERANCE:
             raise ArturiaPresetError(f'Arturia host did not preserve {key}: wanted {value}, got {actual[key]}')
     return actual
@@ -666,10 +1039,10 @@ def create_arturia_preset(instrument: str, output_path: str | Path, preset_name:
         raise ArturiaPresetError('Preset class ID failed to reload')
     actual = _verify(reloaded_comp, adapter, preset_name, requested)
     _verify(reloaded_cont, adapter, preset_name, requested)
-    audio = _validate_audio(instrument, adapter, saved_comp, actual)
+    audio = _validate_audio(instrument, adapter, saved_comp, requested)
     extra: dict[str, Any] = {'format': 'vstpreset'}
     if suffix == '.aupreset':
-        expected_au = {str(adapter.parameters[name].address): value for name, value in actual.items()}
+        expected_au = {str(adapter.parameters[name].address): value for name, value in requested.items()}
         try:
             au_info = export_aupreset(
                 'arturia',
