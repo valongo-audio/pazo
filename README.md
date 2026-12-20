@@ -68,6 +68,16 @@ Pazo has **zero internal dependency** on external DAW MCPs and works standalone 
 - **Ableton Live — [AbletonMCP](https://github.com/ahujasid/ableton-mcp)** by **Siddharth Ahuja (`ahujasid`)** (`MIT`): `pazo setup --ableton-mcp` (installs the SHA-256-verified Remote Script and registers `ableton-mcp`).
 - **Bitwig Studio — [WigAI](https://github.com/fabb/WigAI)** by **fabb** (`MIT`): `pazo setup --bitwig-mcp` (installs the SHA-256-verified `WigAI.bwextension` and registers `http://localhost:61169/mcp`).
 
+### Prompts that use a DAW integration
+
+REAPER is the integration we have tested most, with very good results.
+
+- *“Build my 6-track template in REAPER with Trado, Casal and Vital, then fill it with a 112 BPM indie pop verse and chorus.”*
+- *“List the FX parameters on the Bass track in REAPER, then lower the filter cutoff slightly and add a touch of resonance.”*
+- *“Add a sidechain in REAPER so the bass ducks under the kick.”*
+- *“Read the configured parameters on the Chords synth in Ableton and open the filter cutoff slightly.”*
+- *“Read the current device parameters on my selected Lead synth in Bitwig and soften the attack.”*
+
 See [docs/DAW-MCPS.md](docs/DAW-MCPS.md) for in-DAW activation steps, VST3 parameter caveats, and limitations. These projects are separate third-party open-source tools (not bundled or required by Pazo), and setup does not certify DAW playback or plug-in compatibility.
 
 ---
