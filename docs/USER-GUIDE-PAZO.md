@@ -1,8 +1,8 @@
 # Pazo User Guide
 
-Pazo is the local AI copilot for the Valongo Audio suite. It runs on your computer as an MCP server (`pazo-mcp`) and a command-line tool (`pazo`), so the AI assistant you already use — cloud or 100% local — can write music and sounds for your instruments: drum songs and Drummer styles for **Trado**, drum kits and voices for **Reza**, chords, basslines, arpeggios and melodies for **Casal**, original presets for **Vital** and **Surge XT**, and complete multi-track sessions pushed live into your open DAW template.
+Pazo is the AI creative companion for the Valongo Audio suite. It runs on your computer as an MCP server (`pazo-mcp`) and a command-line tool (`pazo`), so the AI assistant you already use — cloud or 100% local — can write music and sounds for your instruments: drum songs and Drummer styles for **Trado**, drum kits and voices for **Reza**, chords, basslines, arpeggios and melodies for **Casal**, original presets for **Vital** and **Surge XT**, and complete multi-track sessions pushed live into your open DAW template.
 
-Pazo never generates audio. Everything it writes is a native, editable file — `.tradosong`, `.casalsong`, `.style`, `.vital`, `.fxp` — validated before you open it, and it can edit the session that is already open in your DAW. You stay in control of every step, note and knob. When you want plain MIDI files as well, Pazo exports them from the plug-ins' own engines.
+Pazo creates native, editable instrument files and can work on the session already open in your DAW. You stay in control of every step, note and knob. When you want MIDI files, Pazo exports them from the plug-ins' own engines. Optional independent DAW MCP servers extend the creative conversation to track setup, routing, exposed plug-in controls and mixing.
 
 Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User Guide](https://valongoaudio.com/docs/trado/) and the [Casal User Guide](https://valongoaudio.com/docs/casal/).
 
@@ -17,6 +17,9 @@ Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User
 - [Harmony and lines with Casal](#harmony-and-lines-with-casal)
 - [Vital and Surge XT presets](#vital-and-surge-xt-presets)
 - [Live DAW editing with Pazo Link](#live-daw-editing-with-pazo-link)
+- [Optional DAW MCP integrations](#optional-third-party-daw-mcp-servers-alpha)
+- [Preset export formats](#preset-export-formats)
+- [Arturia tools (alpha)](#arturia-tools-alpha)
 - [MIDI files](#midi-files)
 - [Example prompts](#example-prompts)
 - [Tips](#tips)
@@ -28,7 +31,7 @@ Looking for plug-in setup, step editing or DAW MIDI routing? See the [Trado User
 
 | Ask for… | Pazo writes | You open it in |
 | --- | --- | --- |
-| A complete track or sketch | A session with drums, bass, chords, arp, lead and pad, pushed live into your template (experimental project export on request) | Any DAW with the 6-track template |
+| A complete track or sketch | A session with drums, bass, chords, arp, lead and pad, pushed live into your template (alpha project export on request) | Any DAW with the 6-track template |
 | A drum song or groove | `.tradosong` with Song Mode parts and embedded Drummer styles | Trado |
 | A reusable drum feel | `.style` for Trado's Drummer | Trado → Drummer |
 | A drum kit or a single voice | `.rezakit` or `.rezavoice` on any of Reza's five engines, validated and level-checked | Reza → kit browser or voice menu |
@@ -212,14 +215,14 @@ Ask for a track the way you would brief a producer: genre or mood, tempo, length
 2. **One question round.** It asks, in a single message, only what it cannot decide: your DAW if you did not say, style if you gave none, and any limit your request hits (for example a tempo change mid-song). Each question comes with a recommended answer, and Pazo lists its own picks (tempo, key, length, sound choices) so one reply can change any of them.
 3. **Plan.** Title, tempo, meter, key and sections with exact bar counts. Trado and Casal get the same parts with the same lengths, so Song Mode stays in step.
 4. **Write.** Drums, harmony, presets and kits — reusing installed assets for supporting roles and writing new ones for the hero sounds — each one validated, and presets rendered offline to check their level.
-5. **Apply.** Push the session live into your open 6-track template (or build an experimental project file if you asked for one).
+5. **Apply.** Push the session live into your open 6-track template (or build an alpha project file if you asked for one).
 6. **Report.** What each track is, where it came from (catalog or new), total bars and length, the measured preset levels (or "audio not checked"), and every decision and limit.
 
 Pazo cannot hear. It reports measurements, never how something sounds: the listening verdict is yours.
 
 ## Full sessions in your DAW
 
-Pazo fills your **6-track live template** over Pazo Link, keeping Trado and Casal live and editable inside any DAW — no flattened MIDI clips. Experimental direct project-file export (`.dawproject`, `.rpp`, `.mdproject`) also remains available on request via `pazo build` or MCP.
+Pazo fills your **6-track live template** over Pazo Link, keeping Trado and Casal live and editable inside any DAW — no flattened MIDI clips. Alpha direct project-file export (`.dawproject`, `.rpp`, `.mdproject`) also remains available on request via `pazo build` or MCP.
 
 ### The 6-track live template (any DAW)
 
@@ -251,14 +254,16 @@ For **Logic Pro**, **Ableton Live**, **Bitwig Studio**, **REAPER**, **Cubase**, 
 3. Follow the short checklist Pazo prints: set the DAW transport **BPM** (and meter if not 4/4), pick each `Pazo/<Title> · <Track>` preset in its synth, and load the drum kit if asked.
 4. Press play and keep editing live in chat. Need a seventh track? Duplicate any Casal + synth track, rename it (`Pluck`, `FX`…), and ask Pazo to fill it.
 
-### Experimental project-file export (on request)
+<span id="experimental-project-file-export-on-request"></span>
 
-If you explicitly ask for a standalone project file instead of filling an open template, Pazo can still compile `session.pazo.json` via `pazo build <session.pazo.json> -o <file> --daw <daw>` (or the corresponding MCP builder) for **Bitwig Studio** (`.dawproject`), **REAPER** (`.rpp`), **MorningDAW** (`.mdproject`, linear or optional `--layout scenes`), or **Cubase / Fender Studio Pro** (`.dawproject`, requires selecting each track's MIDI Input once after import). Generated project files store a single static tempo and meter and are kept experimental; for day-to-day work, the 6-track live template is recommended.
+### Alpha project-file export (on request)
+
+If you explicitly ask for a standalone project file instead of filling an open template, Pazo can still compile `session.pazo.json` via `pazo build <session.pazo.json> -o <file> --daw <daw>` (or the corresponding MCP builder) for **Bitwig Studio** (`.dawproject`), **REAPER** (`.rpp`), **MorningDAW** (`.mdproject`, linear or optional `--layout scenes`), or **Cubase / Fender Studio Pro** (`.dawproject`, requires selecting each track's MIDI Input once after import). Generated project files store a single static tempo and meter and are available in alpha; for day-to-day work, the 6-track live template is recommended.
 
 ### Iterating live
 
 - **For tweaks while listening** (busier hi-hats, octave up on the chorus, a new fill, a different chord voicing): use **Pazo Link** live editing — changes land on the next part boundary without closing your project.
-- **For larger changes** to a live session, ask Pazo to update the relevant tracks and parts. If you use an experimental project file, Pazo never silently overwrites an open file — save any manual DAW tweaks before reopening a rebuilt project.
+- **For larger changes** to a live session, ask Pazo to update the relevant tracks and parts. If you use an alpha project file, Pazo never silently overwrites an open file — save any manual DAW tweaks before reopening a rebuilt project.
 
 ## Drums with Trado
 
@@ -361,9 +366,11 @@ Pazo Link lets your assistant read and edit open **Trado** and **Casal** instanc
 
 **Manual-edit protection.** If you change something by hand after Pazo read the session, Pazo refuses to overwrite it (`conflict`) and reads a fresh snapshot first.
 
-**What it does not do.** Pazo never clicks, scripts or controls your DAW or plug-in windows, and never starts or stops the transport. When something needs your hand — set the BPM, pick a preset, insert a plug-in, press *Reload* in Trado's Drummer browser — it asks you in one sentence. By default, synth presets change by editing the preset file, which you then re-select.
+**Working with your DAW.** Pazo Link communicates directly with compatible Valongo Audio plug-ins. For host-level actions such as setting tempo, inserting plug-ins and transport control, use your DAW or connect an independent DAW MCP that exposes those actions. Pazo provides setup steps for the actions you perform manually. By default, load new synth presets through your instrument or host's preset controls.
 
-### Optional third-party DAW MCP servers (experimental)
+<span id="optional-third-party-daw-mcp-servers-experimental"></span>
+
+### Optional third-party DAW MCP servers (alpha)
 
 Pazo Link handles Trado, Casal and Reza. An optional DAW MCP connected to the same AI client can manage tracks, plug-in routing, exposed synth and mixer parameters, and metering according to its available tools. Follow each project's own installation and connection documentation. Pazo setup manages Pazo only; existing external MCP installations and client entries remain intact.
 
@@ -375,9 +382,25 @@ Examples of independent integrations:
 
 See [DAW-MCPS.md](DAW-MCPS.md) for the general live workflow.
 
-#### Exporting `.aupreset` files for macOS Audio Unit hosts (experimental)
+## Preset export formats
 
-> **Experimental (macOS AU only):** `export_aupreset` (MCP) and `pazo au-preset` (CLI) convert Vital (`.vital`), Surge XT (`.fxp`), Reza (`.rezakit` / `.rezavoice`), or Arturia presets into reload-verified Apple `.aupreset` XML plists using each plug-in's installed Audio Unit. Isolated AU reload verifies the plist structure, not DAW playback or listening acceptance.
+Pazo supports native instrument files and standard host preset formats, so you can keep sounds alongside your projects and load them through compatible DAW preset workflows.
+
+### Exporting `.vstpreset` files for VST3 hosts
+
+For a prepared Pazo session, ask your assistant to export its standard VST3 presets. Use the MCP tool `init_live_session` with `sync_vstpresets: true`, or run:
+
+```sh
+pazo link init session.pazo.json --vstpresets
+```
+
+This opt-in path prepares standard presets for supported installed VST3 plug-ins (Trado, Casal, Reza, Vital and Surge XT where the required vendor and plug-in metadata is available). Look in `~/Library/Audio/Presets/<Vendor>/<Plugin>/Pazo/` on macOS, or use the file path returned by Pazo. If a plug-in lacks the required metadata, Pazo reports that the standard export was skipped and provides the native preset when available. Use the appropriate host-specific loading workflow below.
+
+<span id="exporting-aupreset-files-for-macos-audio-unit-hosts-experimental"></span>
+
+### Exporting `.aupreset` files for macOS Audio Unit hosts (alpha)
+
+> **Alpha (macOS AU only):** `export_aupreset` (MCP) and `pazo au-preset` (CLI) convert Vital (`.vital`), Surge XT (`.fxp`), Reza (`.rezakit` / `.rezavoice`), or Arturia presets into reload-verified Apple `.aupreset` XML plists using each plug-in's installed Audio Unit. Isolated AU reload verifies the plist structure, not DAW playback or listening acceptance.
 
 ```sh
 pazo au-preset vital warm-bass.vital "Warm Bass.aupreset"
@@ -385,7 +408,33 @@ pazo au-preset surge glass-pad.fxp "Glass Pad.aupreset"
 pazo au-preset reza reza-signature.rezakit "Reza Sig.aupreset"
 ```
 
-Load the `.aupreset` from the Audio Unit header preset menu (**Load…**) in Logic Pro, Ableton Live (AU), UA LUNA, Fender Studio Pro (AU), or REAPER (AU), or copy it into `~/Library/Audio/Presets/<Vendor>/<Plugin>/` (printed as `preset_folder_hint`) so it appears under **User Presets**.
+Pazo reports the recommended AU preset directory as `preset_folder_hint` (normally `~/Library/Audio/Presets/<Vendor>/<Plugin>/`). Keep the plug-in installed in the same format as the preset, and use your host's own loading workflow.
+
+### Loading presets in your DAW
+
+Host support for preset formats and controls varies. The following workflows are based on the DAW vendors' documentation. Loading Pazo-generated presets in each host is part of the Alpha compatibility testing.
+
+| DAW | Format and loading workflow |
+| --- | --- |
+| **Logic Pro** | **AU**: in the plug-in window, use the Settings menu and **Load Setting** to select the file. The focused plug-in slot also exposes settings in the Browser. [Apple guide](https://support.apple.com/en-mo/guide/logicpro/lgcp4dcb0092/mac) |
+| **Ableton Live 12** | **AU**: place the file in the AU preset directory for that vendor and plug-in, then expand the plug-in in Live's Browser. **VST3**: Live stores these presets as `.vstpreset` files in its User Library, accessible from the Browser or the plug-in's subfolder. [Plug-in presets](https://www.ableton.com/en/live-manual/12/using-plug-ins/#plug-in-presets) · [AU preset handling](https://help.ableton.com/hc/en-us/articles/209775145-AU-preset-handling) |
+| **Bitwig Studio** | **VST3**: use the **Plug-in Presets** source in the Browser, which supports VSTPRESET files. [Bitwig Browser guide](https://www.bitwig.com/userguide/latest/browsers/) |
+| **Cubase** | **VST3**: open the instrument's Preset Browser and choose **Load Preset**, then select the preset. The standard macOS preset directory is `~/Library/Audio/Presets/<Vendor>/<Plugin>/`. [Loading presets](https://www.steinberg.help/r/cubase-pro/15.0/en/cubase_nuendo/topics/vst_instruments/vst_instruments_loading_vst_presets_t.html) · [Preset folders](https://www.steinberg.help/r/cubase-pro/15.0/en/cubase_nuendo/topics/audio_effects/audio_effects_effect_presets_c.html) |
+| **REAPER** | **VST3**: open the plug-in's preset menu and choose **Import VST3 preset (.vstpreset)**. REAPER's scripting API also accepts a full VST3 preset file path. **AU**: the exact Pazo preset import workflow is pending host testing. [REAPER User Guide](https://dlx.reaper.fm/userguide/ReaperUserGuide773.pdf#page=199) · [ReaScript API](https://www.reaper.fm/sdk/reascript/reascripthelp.html#TrackFX_SetPreset) |
+| **Fender Studio Pro** | The plug-in's Preset Menu includes **Load Preset File** and **Import Preset**. Direct import of Pazo-generated AU and VST3 files through these controls remains in Alpha testing. [Studio Pro manual](https://fenderstudiopromanual.fender.com/en/Content/Mixing_Topics/Effects_Signal_Routing.htm) |
+| **Universal Audio LUNA** | The host's Presets Browser is opened from the plug-in title bar or the insert menu. LUNA supports Audio Units on macOS and VST3. Portable preset-file loading from Pazo remains in Alpha testing. [LUNA plug-in guide](https://help.uaudio.com/hc/en-us/articles/34498519722132-Using-Insert-Plug-Ins) |
+
+## Arturia tools (alpha)
+
+Pazo's alpha Arturia integration on macOS lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` or `.aupreset` files. Preset authoring adapters in beta 14 cover Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V and SEM V3. Compatibility depends on the installed instrument version.
+
+- `list_catalog` with `arturia_instruments` or `arturia_presets` discovers installed instruments and local preset metadata.
+- `list_arturia_parameters` lists the controls and MIDI CC mappings available for supported authoring instruments.
+- `create_arturia_preset` creates a sound from the installed instrument's init template or refines a prior Pazo-created preset.
+- `describe_arturia_preset` inspects supported preset files.
+- `export_arturia_preset` exports a selected local catalog preset, preserving its original metadata.
+
+Try asking, “List my installed Arturia instruments and design a warm bass preset for a supported synth. Save it as a VST3 preset.” For Arturia you need the relevant installed and licensed instrument. Tool checks run in isolated plug-in instances; host and Arturia browser loading compatibility is still under evaluation. Load the result in your DAW using its preset controls.
 
 ## MIDI files
 
@@ -393,7 +442,7 @@ Trado and Casal export `.mid` themselves (drag the **.mid** handle into your DAW
 
 ### Prompts that use a DAW integration
 
-REAPER is the integration we have tested most, with very good results.
+With your chosen DAW MCP connected alongside Pazo, try these workflows. Available actions depend on the server and your DAW.
 
 - *“Build my 6-track template in REAPER with Trado, Casal and Vital, then fill it with a 112 BPM indie pop verse and chorus.”*
 - *“List the FX parameters on the Bass track in REAPER, then lower the filter cutoff slightly and add a touch of resonance.”*
@@ -450,8 +499,10 @@ If your AI app accepts audio, you can attach a short bounce of your track to pro
 | Trado note maps | `create_trado_note_map`, `validate_trado_note_map`, `load_trado_note_map` | Build, check and stage a custom kit map. |
 | Vital | `create_vital_preset`, `edit_vital_preset`, `describe_vital_preset`, `list_vital_parameters` | Design, edit and inspect `.vital` presets. |
 | Surge XT | `create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters` | Design, edit and inspect `.fxp` presets. |
-| Audio Unit `.aupreset` (experimental, macOS) | `export_aupreset` | Convert a Vital, Surge XT, Reza, or Arturia preset into a reload-verified macOS `.aupreset` plist. |
-| Projects & MIDI | `build_session_bundle`, `build_dawproject`, `build_reaper_project`, `build_morningdaw_project` | Export MIDI files (`build_session_bundle`), or build experimental project files (`.dawproject`, `.rpp`, `.mdproject`) on request. |
+| Arturia (alpha, macOS) | `list_catalog`, `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset` | Discover local instruments and presets, inspect supported controls, author and export host presets. |
+| VST3 `.vstpreset` | `init_live_session` with `sync_vstpresets: true` | Prepare standard VST3 presets for compatible installed plug-ins. |
+| Audio Unit `.aupreset` (alpha, macOS) | `export_aupreset` | Convert a Vital, Surge XT, Reza, or Arturia preset into a reload-verified macOS `.aupreset` plist. |
+| Projects & MIDI | `build_session_bundle`, `build_dawproject`, `build_reaper_project`, `build_morningdaw_project` | Export MIDI files (`build_session_bundle`), or build alpha project files (`.dawproject`, `.rpp`, `.mdproject`) on request. |
 | Live DAW editing | `init_live_session`, `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit` | Fill an open template, read open instances, apply edits and undo them. |
 
 ### MCP tools (`--profile trado`)
@@ -466,13 +517,13 @@ The `trado` profile exposes 15 tools: `doctor`, `list_catalog`, `save_style`, `f
 | `pazo doctor` | Check installed products, helpers, audio validation and workspace (`pazo --profile trado doctor` for Trado only). |
 | `pazo setup --profile full [flags]` | Configure MCP clients and skills (`--dry-run`, `--clients`, `--skip-mcp`, `--surge-extra-content`, `--uninstall`). |
 | `pazo validate <path>` | Validate a session, song, style, preset, note map or project. |
-| `pazo build <session.pazo.json> -o <file>` | Experimental: compile a session into `.dawproject`, `.rpp` or `.mdproject` (`--daw bitwig\|reaper\|morningdaw\|cubase\|studiopro`, `--layout scenes` for MorningDAW). |
+| `pazo build <session.pazo.json> -o <file>` | Alpha: compile a session into `.dawproject`, `.rpp` or `.mdproject` (`--daw bitwig\|reaper\|morningdaw\|cubase\|studiopro`, `--layout scenes` for MorningDAW). |
 | `pazo bundle <session.pazo.json> --midi [--out DIR]` | Export the session's MIDI files without a DAW. |
-| `pazo link init <session.pazo.json>` | Fill your open 6-track template over Link. |
+| `pazo link init <session.pazo.json> [--vstpresets]` | Fill your open 6-track template over Link and optionally export standard VST3 presets. |
 | `pazo trado map create\|validate\|load` | Create a note map from structured evidence, validate it, or stage it for Trado. |
 | `pazo trado song generate <source> --map <kit.xml> --out <song.tradosong>` | Validate a draft song against a note map and write the `.tradosong`. |
 | `pazo au-render <vital\|surge> <preset> <out.wav>` | Render a preset to WAV on macOS (`--note`, `--vel`, `--dur`). |
-| `pazo au-preset <vital\|surge\|reza\|arturia> <preset> <out.aupreset>` | Experimental (macOS AU): export a preset to a reload-verified `.aupreset` (`--instrument`, `--name`, `--overwrite`). |
+| `pazo au-preset <vital\|surge\|reza\|arturia> <preset> <out.aupreset>` | Alpha (macOS AU): export a preset to a reload-verified `.aupreset` (`--instrument`, `--name`, `--overwrite`). |
 | `pazo install-surge-content` | Download Surge XT's free Additional Content packs (`--list`, `--packs`, `--uninstall`). |
 | `pazo install-skin` | Install or update the Pazo skin for Surge XT. |
 | `pazo diagnostics [--profile full\|trado] [--out FILE]` | Build a sanitized local support ZIP with `doctor` output, versions and bounded logs. |
