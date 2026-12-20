@@ -72,7 +72,6 @@ from .surge_author import (
     edit_surge_preset as _edit_surge_preset,
     list_surge_parameters as _list_surge_parameters,
 )
-from .synth_selector import select_synth as _select_synth
 from .trado_author import (
     TRADO_ASSET_SUFFIXES,
     check_trado_output,
@@ -213,34 +212,6 @@ def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
 def tool_doctor() -> dict[str, Any]:
     """Inspect installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
     return _run_doctor()
-
-
-def tool_select_synth(
-    role: str = "",
-    sound: str = "",
-    genre: str = "",
-    daw: str = "standalone",
-    strategy: str = "auto",
-    preference: str = "auto",
-    exclude: list[str] | None = None,
-    recent_synths: list[str] | None = None,
-    limit: int = 5,
-) -> dict[str, Any]:
-    """Rank installed synths (Vital, Surge XT, and Arturia) for a sound brief and target DAW."""
-    return _select_synth(
-        role=role,
-        sound=sound,
-        genre=genre,
-        daw=daw,
-        strategy=strategy,
-        preference=preference,
-        exclude=exclude,
-        recent_synths=recent_synths,
-        limit=limit,
-    )
-
-
-select_synth = tool_select_synth
 
 
 def _safe_json_meta(path: Path) -> dict[str, Any]:
@@ -1833,31 +1804,6 @@ def create_mcp_server(profile: str = "full") -> Any:
         return tool_doctor()
 
     @mcp.tool()
-    def select_synth(
-        role: str = "",
-        sound: str = "",
-        genre: str = "",
-        daw: str = "standalone",
-        strategy: str = "auto",
-        preference: str = "auto",
-        exclude: list[str] | None = None,
-        recent_synths: list[str] | None = None,
-        limit: int = 5,
-    ) -> dict[str, Any]:
-        """Rank installed Vital, Surge XT and Arturia synths (verified authoring and catalog-exportable) when the user did not choose one. Weighs sound/architecture fit (English or Spanish brief), installed catalog preset quality vs. fresh authoring, DAW/plugin-format compatibility (Bitwig CLAP + experimental Arturia .vstpreset on macOS; REAPER/MorningDAW/Cubase/Studio Pro VST3), and diversity (`exclude`, `recent_synths`). Strategies: auto, author, catalog, hero, supporting. Honor explicit preferences; ask the user whenever `needs_user_choice` is true. Recommendations are metadata-based, not listening or DAW playback evidence."""
-        return tool_select_synth(
-            role=role,
-            sound=sound,
-            genre=genre,
-            daw=daw,
-            strategy=strategy,
-            preference=preference,
-            exclude=exclude,
-            recent_synths=recent_synths,
-            limit=limit,
-        )
-
-    @mcp.tool()
     def list_catalog(
         category: str = "all",
         query: str = "",
@@ -2025,7 +1971,7 @@ def create_mcp_server(profile: str = "full") -> Any:
 
     @mcp.tool()
     def list_arturia_parameters(instrument: str) -> dict[str, Any]:
-        """EXPERIMENTAL: list normalized Arturia controls and MIDI CC mappings. This does not read or edit an open synth instance; DAW loading is not verified."""
+        """List normalized Arturia controls and MIDI CC mappings for a supported Arturia synth. Does not read or edit an open synth instance."""
         return tool_list_arturia_parameters(instrument)
 
     @mcp.tool()
@@ -2033,12 +1979,12 @@ def create_mcp_server(profile: str = "full") -> Any:
         instrument: str, output_path: str, preset_name: str, params: dict[str, Any],
         source_path: str | None = None, overwrite: bool = False,
     ) -> dict[str, Any]:
-        """EXPERIMENTAL: author an Arturia preset offline (.vstpreset or macOS AU .aupreset). An isolated reload/render does not verify DAW or Arturia browser loading; cannot change an open synth's preset."""
+        """Author an original Arturia preset (.vstpreset or macOS AU .aupreset) from the installed Default template or a prior Valongo Audio preset, with reload and AU render checks."""
         return tool_create_arturia_preset(instrument, output_path, preset_name, params, source_path, overwrite)
 
     @mcp.tool()
     def describe_arturia_preset(instrument: str, preset_path: str) -> dict[str, Any]:
-        """EXPERIMENTAL: inspect an Arturia .vstpreset or .aupreset offline. This does not read an open synth instance."""
+        """Inspect an Arturia .vstpreset or .aupreset file offline. Does not read an open synth instance."""
         return tool_describe_arturia_preset(instrument, preset_path)
 
     @mcp.tool()
@@ -2050,7 +1996,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         preset_path: str | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        """EXPERIMENTAL: export an indexed Arturia preset offline (.vstpreset or macOS AU .aupreset). DAW and Arturia browser loading are not verified; cannot change an open synth's preset. License status unchecked."""
+        """Export an indexed preset from the local Arturia catalog into a verified .vstpreset or macOS AU .aupreset file without altering vendor metadata."""
         return tool_export_arturia_preset(instrument, output_path, preset_id, preset_name, preset_path, overwrite)
 
     @mcp.tool()
@@ -2062,7 +2008,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         instrument: str | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        """EXPERIMENTAL (macOS AU): convert a Vital (.vital), Surge XT (.fxp), Reza (.rezakit/.rezavoice), or Arturia (.vstpreset) preset into a reload-verified Apple .aupreset plist for Audio Unit hosts."""
+        """Convert a Vital (.vital), Surge XT (.fxp), Reza (.rezakit/.rezavoice), or Arturia (.vstpreset) preset into a reload-verified macOS Apple .aupreset plist for Audio Unit hosts."""
         return tool_export_aupreset(kind, source_path, output_path, preset_name, instrument, overwrite)
 
     @mcp.tool()

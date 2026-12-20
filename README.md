@@ -22,9 +22,8 @@ From one sound to a full arrangement, keep your music playable and editable in t
 - **Chords, bass, arps and melodies:** Up to 16 tracks sharing one progression, each in its own register so nothing collides. A bassline that follows your drums. Styles you can still move on the XY pad and Reroll.
 - **Original presets, designed to be played:** From a description, from a WAV reference, or one preset per track of your song. Four named Macros, CC 1 for intensity and CC 74 for character, so Casal moves the sound with no MIDI Learn. On macOS each one is rendered and level-checked.
 - **Edit the open session:** Ask for ghost notes, a busier chorus arp or a new bridge while your DAW keeps playing. Changes land on the next part boundary, your hand edits are protected, and Cmd-Z undoes.
-- **Smart synth selection (`select_synth`):** Ranks your installed instruments for a role, sound, genre and destination, reporting scoring, constraints and ambiguities while respecting explicit preferences. Audio quality and DAW playback are not verified by selection.
-- **Host preset formats (`.vstpreset` & `.aupreset`):** Export standard VST3 (`.vstpreset`) and macOS Audio Unit (`.aupreset`, Alpha) presets directly for individual Vital, Surge XT and Arturia patches or across a full session. See the [preset export guide](https://valongoaudio.com/docs/pazo/#preset-export-formats).
-- **Arturia (Alpha / Experimental, macOS):** Design original presets from scratch on 10 mapped synths with automatic Casal CC expression (`CC 74`, `CC 71`, `CC 77`, `CC 1`), or browse and export local catalog presets from any installed Arturia instrument to `.vstpreset` or `.aupreset`. See the [Arturia tools guide](https://valongoaudio.com/docs/pazo/#arturia-tools-alpha).
+- **Host preset formats (`.vstpreset` & `.aupreset`):** Export standard VST3 (`.vstpreset`) and macOS Audio Unit (`.aupreset`) presets directly for individual Vital, Surge XT and Arturia patches or across a full session. See the [preset export guide](https://valongoaudio.com/docs/pazo/#preset-export-formats).
+- **Arturia (macOS):** Design original presets from scratch on 20 mapped synths with automatic Casal CC expression (`CC 74`, `CC 71`, `CC 77`, `CC 1`), or browse and export local catalog presets from any installed Arturia instrument to `.vstpreset` or `.aupreset`. See the [Arturia tools guide](https://valongoaudio.com/docs/pazo/#arturia-tools-alpha).
 - **Take every part anywhere:** The whole song, each track and each part as standard .mid files, written by Trado’s and Casal’s own engines. Open them in any DAW.
 
 Connects to your AI app through MCP (Model Context Protocol) and runs locally on your Mac. Trado and Casal send the MIDI; your drum instrument and your melodic instruments make the sound.
@@ -44,7 +43,7 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.15/pazo-1.0.0b15-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.16/pazo-1.0.0b16-py3-none-any.whl"
 pazo setup
 ```
 
@@ -62,7 +61,7 @@ Full tool reference and client setup guides: [Pazo User Guide](https://valongoau
 
 ---
 
-## Preset export (`.vstpreset` & `.aupreset`) and Arturia (Alpha)
+## Preset export (`.vstpreset` & `.aupreset`) and Arturia
 
 ### When to use `.vstpreset` vs `.aupreset`
 
@@ -75,7 +74,7 @@ Full tool reference and client setup guides: [Pazo User Guide](https://valongoau
 | --- | --- |
 | **Vital** & **Surge XT** | Native `.vital` / `.fxp` patches, plus direct `.vstpreset` (`vstpreset_path`) and `.aupreset` (`aupreset_path`) export during creation, standalone conversion via `export_aupreset` / `pazo au-preset`, and session-wide VST3 export via `init_live_session` (`sync_vstpresets: true` / `pazo link init --vstpresets`). |
 | **Reza** | Native `.rezakit` / `.rezavoice` files, plus `.vstpreset` (session export) and `.aupreset` (`export_aupreset` / `pazo au-preset`). |
-| **Arturia (Alpha / Experimental · macOS)** | **1. Design from scratch (10 mapped synths):** `Mini V4`, `Acid V`, `CS-80 V4`, `Jun-6 V`, `Jup-8 V4`, `KORG MS-20 V`, `MiniFreak V`, `OP-Xa V`, `Prophet-5 V`, and `SEM V3` with automatic Casal CC expression (`CC 74`, `CC 71`, `CC 77`, `CC 1`), saved as `.vstpreset` or `.aupreset`.<br>**2. Local catalog browse & export (any installed instrument):** Explore any installed Arturia instrument (e.g. `Pigments`, `DX7 V`) and export selected local presets to `.vstpreset` or `.aupreset` preserving original metadata. |
+| **Arturia (macOS)** | **1. Design from scratch (20 mapped synths):** `Mini V4`, `Acid V`, `CS-80 V4`, `Jun-6 V`, `Jup-8 V4`, `KORG MS-20 V`, `MiniFreak V`, `OP-Xa V`, `Prophet-5 V`, `SEM V3`, `Solina V2`, `MiniBrute V`, `Memory V`, `Synthx V`, `Jup-8000 V`, `SQ80 V`, `Prophet-VS V`, `CZ V`, `DX7 V`, and `Matrix-12 V2` with automatic Casal CC expression (`CC 74`, `CC 71`, `CC 77`, `CC 1`), saved as `.vstpreset` or `.aupreset`.<br>**2. Local catalog browse & export (any installed instrument):** Explore any installed Arturia instrument (e.g. `Pigments`) and export selected local presets to `.vstpreset` or `.aupreset` preserving original metadata. |
 
 ### Preset export, validation & Arturia MCP / CLI tools
 
@@ -85,9 +84,9 @@ Full tool reference and client setup guides: [Pazo User Guide](https://valongoau
 | **Audio Unit export (Alpha, macOS)** | `export_aupreset` · CLI: `pazo au-preset <vital\|surge\|reza\|arturia> <preset> <out.aupreset>` | Converts existing presets into reload-verified `.aupreset` plists. |
 | **Session VST3 export** | `init_live_session` (`sync_vstpresets: true`) · CLI: `pazo link init <session.pazo.json> --vstpresets` | Prepares `.vstpreset` files for compatible installed VST3 plug-ins in a session. |
 | **Audio validation** | `validate_audio` | Offline AU render check for Vital, Surge XT and Reza; supports `quick: true` for faster single-preset checks. |
-| **Arturia (Alpha, macOS)** | `list_catalog` (`arturia_instruments` / `arturia_presets`), `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset` | Discover installed instruments/presets, inspect mapped controls and Casal CCs, author on the 10 mapped synths, or export any installed catalog preset to `.vstpreset` / `.aupreset`. |
+| **Arturia (macOS)** | `list_catalog` (`arturia_instruments` / `arturia_presets`), `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset` | Discover installed instruments/presets, inspect mapped controls and Casal CCs, author on the 20 mapped synths, or export any installed catalog preset to `.vstpreset` / `.aupreset`. |
 
-> **Alpha / Experimental note:** `.aupreset` and Arturia tools run isolated plug-in reload verification on macOS only; DAW loading and playback compatibility depend on your host and installed instrument version and remain under evaluation.
+> **Note:** `.aupreset` export runs isolated plug-in reload verification on macOS only; DAW loading and playback compatibility depend on your host and installed instrument version.
 
 ---
 

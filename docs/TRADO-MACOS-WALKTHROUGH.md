@@ -9,7 +9,7 @@ Use this walkthrough to write a two-part drum song for a kit you already play, h
 Install Pazo with `uv tool` and run `pazo setup --profile trado`:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.15/pazo-1.0.0b15-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.16/pazo-1.0.0b16-py3-none-any.whl"
 pazo setup --profile trado
 ```
 
