@@ -7,7 +7,7 @@ description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital, Surge XT 
 
 **Arturia preset authoring/export and DAW project creation are experimental.** Do not promise generated `.vstpreset`/`.aupreset` files load in a DAW or Arturia's browser; offline checks do not certify DAW compatibility. (Live VST3 parameter tweaks via an optional DAW MCP are separate: see [references/LIVE-EDITING.md](references/LIVE-EDITING.md).)
 
-Turn a musical prompt into a multi-track session (Trado, Reza, Casal, Vital, Surge XT, and macOS Arturia) using only installed plugins.
+Turn a musical prompt into a session using installed plugins.
 
 **Single asset, not a song:** for one preset, voice or kit, delegate to `vital-preset`, `surge-preset`, `arturia-preset` or `reza` (Quick Mode only if asked) without step 2; call `select_synth` if unnamed. Inside `pazo`, Quick Mode is never used.
 
@@ -24,7 +24,7 @@ Turn a musical prompt into a multi-track session (Trado, Reza, Casal, Vital, Sur
 
 ### 1. Setup
 
-- Call `doctor` first. For live work, inspect the connected DAW MCP’s available tools and open project, then pull Link state before composing or making changes. Follow the MCP’s own documentation; ask the user for connection help only when needed. A missing product: say so with its fix hint and build from what is installed; stop if no instrument or sequencer works.
+- Call `doctor` first. For live work, discover the DAW MCP tools and inspect the project and Link state (see LIVE-EDITING). Report missing products with fix hints and use what is installed; stop if no instrument or sequencer works.
 - Call `list_catalog` once per category needed (`reza_kits`, `casal_songs`, `vital_presets`…) with `query`; never `"all"`. Always query `pazo_sessions` once.
 
 ### 2. One question round
