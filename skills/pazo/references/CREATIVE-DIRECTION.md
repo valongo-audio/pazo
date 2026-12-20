@@ -22,7 +22,7 @@ Frontier models: use judgment beyond these tables whenever a better technical an
 
 ## 3. Best Synth per Sound
 
-Choose the synth from the sound, not from habit. When only one synth is installed, use its column; when both are, use **Best** unless the user prefers otherwise. Exact parameters come from `list_vital_parameters` / `list_surge_parameters` and each synth skill.
+Call `select_synth` for each sound when the user has not selected an instrument. It ranks supported installed Vital, Surge XT and Arturia instruments using the brief, destination, preset metadata and recent use. Honor explicit preferences and consider its ambiguity and license notes. The table below is a design reference for Vital and Surge XT, not a complete instrument ranking. Exact parameters come from `list_vital_parameters` / `list_surge_parameters` and each synth skill.
 
 | Sound family | Best | Why | Architecture sketch |
 |---|---|---|---|

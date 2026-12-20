@@ -578,8 +578,16 @@ def run_doctor(
         },
     }
 
+    from .arturia_catalog import read_arturia_catalog
+
+    arturia = read_arturia_catalog(home=resolved_home, platform_name=plat)
     report: dict[str, Any] = {
         "version": __version__,
+        "arturia": {
+            "instruments": arturia.instruments, "preset_count": len(arturia.presets),
+            "database": str(arturia.database) if arturia.database else None,
+            "warning": arturia.warning,
+        },
         "ok": missing_core_plugins == 0 and format_compat["ok"],
         "missing_plugins": missing_core_plugins,
         "available_synths": available_synths,

@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -66,11 +67,15 @@ struct BatchManifest: Decodable {
 }
 
 struct RenderJob: Decodable {
-    let state_kind: String   // "vital" | "surge" | "reza"
+    let state_kind: String   // "vital" | "surge" | "reza" | "arturia" | "aupreset"
     let state_path: String
-    let out_wav: String
-    let total_s: Double
-    let events: [[Double]]   // [t_sec, b0, b1, b2]
+    let out_wav: String?
+    let total_s: Double?
+    let events: [[Double]]?  // [t_sec, b0, b1, b2]
+    let expected_parameters: [String: Double]?
+    let out_aupreset: String?
+    let preset_name: String?
+    let skip_render: Bool?
 }
 
 struct MidiEvent {
@@ -82,6 +87,7 @@ struct MidiEvent {
     let b2: UInt8
 }
 
+func run() {
 let args = CommandLine.arguments
 guard args.count == 4 else {
     fail("usage: pazo_au_host <manu> <sub> <batch_manifest.json>")
@@ -205,14 +211,30 @@ func loadState(kind: String, path: String) {
     guard let raw = FileManager.default.contents(atPath: path) else {
         fail("cannot read state file \(path)")
     }
-    guard var state = au.fullState, state["jucePluginState"] is Data else {
-        fail("plugin AU fullState has no jucePluginState key")
+    if kind == "aupreset" {
+        var fmt = PropertyListSerialization.PropertyListFormat.xml
+        guard let parsed = try? PropertyListSerialization.propertyList(from: raw, options: [], format: &fmt) as? [String: Any] else {
+            fail("invalid .aupreset plist \(path)")
+        }
+        au.fullState = parsed
+        au.reset()
+        for _ in 0..<10 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            renderWarmup(Int(sr * 0.04))
+        }
+        lastStatePath = path
+        cachedState = parsed
+        return
     }
-    state["jucePluginState"] = raw
+    let stateKey = kind == "arturia" ? "Controller State" : "jucePluginState"
+    guard var state = au.fullState, state[stateKey] is Data else {
+        fail("plugin AU fullState has no \(stateKey) key")
+    }
+    state[stateKey] = raw
     au.fullState = state
     au.reset()
 
-    let settlePasses = (kind == "surge") ? 6 : (kind == "vital" ? 5 : 3)
+    let settlePasses = kind == "arturia" ? 10 : ((kind == "surge") ? 6 : (kind == "vital" ? 5 : 3))
     for _ in 0..<settlePasses {
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         renderWarmup(Int(sr * 0.04))
@@ -242,10 +264,41 @@ func writeWav(_ path: String, _ ch: [[Float]], _ sampleRate: Int) throws {
 
 for job in manifest.jobs {
     loadState(kind: job.state_kind, path: job.state_path)
+    if let expected = job.expected_parameters {
+        let parameters = au.parameterTree?.allParameters ?? []
+        for (address, value) in expected {
+            guard let id = AUParameterAddress(address),
+                  let parameter = parameters.first(where: { $0.address == id }),
+                  abs(Double(parameter.value) - value) < 0.0001 else {
+                fail("AU parameter \(address) did not restore expected value \(value)")
+            }
+        }
+    }
+
+    if let outAupreset = job.out_aupreset {
+        guard var exported = au.fullState else {
+            fail("plugin AU returned nil fullState for .aupreset export")
+        }
+        exported["name"] = job.preset_name ?? "Untitled"
+        do {
+            let plistData = try PropertyListSerialization.data(fromPropertyList: exported, format: .xml, options: 0)
+            try plistData.write(to: URL(fileURLWithPath: outAupreset))
+        } catch {
+            fail("cannot write .aupreset \(outAupreset): \(error)")
+        }
+    }
+
+    if job.skip_render == true {
+        continue
+    }
+
+    guard let outWav = job.out_wav, let totalSec = job.total_s, let rawEvents = job.events else {
+        fail("render job missing out_wav, total_s, or events")
+    }
 
     var events: [MidiEvent] = []
-    events.reserveCapacity(job.events.count)
-    for (idx, ev) in job.events.enumerated() {
+    events.reserveCapacity(rawEvents.count)
+    for (idx, ev) in rawEvents.enumerated() {
         guard ev.count >= 4 else { continue }
         let sample = max(0, Int(llround(ev[0] * sr)))
         let b0 = UInt8(max(0, min(255, Int(ev[1]))))
@@ -264,7 +317,7 @@ for job in manifest.jobs {
         return $0.order < $1.order
     }
 
-    let totalSamples = max(1, Int(llround(job.total_s * sr)))
+    let totalSamples = max(1, Int(llround(totalSec * sr)))
     var out: [[Float]] = [[], []]
     out[0].reserveCapacity(totalSamples)
     out[1].reserveCapacity(totalSamples)
@@ -296,13 +349,16 @@ for job in manifest.jobs {
     }
 
     do {
-        try writeWav(job.out_wav, out, Int(sr))
+        try writeWav(outWav, out, Int(sr))
     } catch {
-        fail("cannot write WAV \(job.out_wav): \(error)")
+        fail("cannot write WAV \(outWav): \(error)")
     }
 }
 
 au.deallocateRenderResources()
+}
+run()
+RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 """
 
 
@@ -624,6 +680,7 @@ def run_au_render_batch(
     *,
     sample_rate: int = DEFAULT_SAMPLE_RATE,
     platform_name: str | None = None,
+    arturia_component: tuple[str, str] | None = None,
 ) -> list[tuple[np.ndarray, np.ndarray, int]]:
     """Render a batch of jobs using one instantiated macOS AU plugin.
 
@@ -637,18 +694,26 @@ def run_au_render_batch(
     key = plugin_kind.strip().lower()
     if key in ("surge_xt", "surge-xt"):
         key = "surge"
-    if key not in AU_PLUGIN_SPECS:
-        raise ValueError(f"Unsupported AU plugin kind: {plugin_kind!r}")
-
-    avail, reason = check_au_availability(key, platform_name=platform_name)
-    if not avail:
-        raise AuUnavailableError(reason)
+    if key == "arturia" and arturia_component is not None:
+        if normalize_platform(platform_name) != "darwin":
+            raise AuUnavailableError(f"Offline AU audio validation is macOS-only (current platform: {normalize_platform(platform_name)}).")
+        name, subtype = arturia_component
+        candidates = [Path("/Library/Audio/Plug-Ins/Components"), Path.home() / "Library/Audio/Plug-Ins/Components"]
+        if not any((directory / f"{name}.component").is_dir() for directory in candidates):
+            raise AuUnavailableError(f"{name} AU component not installed.")
+        spec = {"manu": "Artu", "sub": subtype}
+    else:
+        if key not in AU_PLUGIN_SPECS:
+            raise ValueError(f"Unsupported AU plugin kind: {plugin_kind!r}")
+        avail, reason = check_au_availability(key, platform_name=platform_name)
+        if not avail:
+            raise AuUnavailableError(reason)
+        spec = AU_PLUGIN_SPECS[key]
 
     host_bin = ensure_au_host_binary(platform_name=platform_name)
     if not jobs:
         return []
 
-    spec = AU_PLUGIN_SPECS[key]
     with tempfile.TemporaryDirectory(prefix=f"pazo_au_{key}_") as td:
         td_path = Path(td)
         state_cache: dict[bytes, str] = {}
@@ -672,6 +737,7 @@ def run_au_render_batch(
                     "state_path": state_file,
                     "out_wav": str(out_wav),
                     "total_s": float(job["total_s"]),
+                    "expected_parameters": job.get("expected_parameters"),
                     "events": [
                         [float(t), int(b0) & 0xFF, int(b1) & 0x7F, int(b2) & 0x7F]
                         for t, b0, b1, b2 in job["events"]
@@ -745,3 +811,292 @@ def render_preset_note(
     left = mono + side
     right = mono - side
     return left, right, sr
+
+
+def inspect_au_component(
+    component_name: str,
+    *,
+    platform_name: str | None = None,
+) -> dict[str, str] | None:
+    """Read AudioComponents metadata from an installed macOS `.component` bundle."""
+    if normalize_platform(platform_name) != "darwin":
+        return None
+    stem = component_name[:-10] if component_name.endswith(".component") else component_name
+    candidates = [
+        Path("/Library/Audio/Plug-Ins/Components") / f"{stem}.component",
+        Path.home() / "Library/Audio/Plug-Ins/Components" / f"{stem}.component",
+    ]
+    bundle = next((c for c in candidates if c.is_dir()), None)
+    if bundle is None:
+        return None
+    plist_path = bundle / "Contents/Info.plist"
+    if not plist_path.is_file():
+        return None
+    try:
+        info = plistlib.loads(plist_path.read_bytes())
+    except Exception:
+        return None
+    components = info.get("AudioComponents")
+    if not isinstance(components, list):
+        return None
+    chosen = next(
+        (c for c in components if isinstance(c, dict) and c.get("type") == "aumu"),
+        None,
+    )
+    if chosen is None:
+        return None
+    manu = str(chosen.get("manufacturer", ""))
+    sub = str(chosen.get("subtype", ""))
+    if len(manu) != 4 or len(sub) != 4:
+        return None
+    raw_name = str(chosen.get("name", stem))
+    if ": " in raw_name:
+        vendor_name, plugin_name = raw_name.split(": ", 1)
+    else:
+        vendor_name, plugin_name = manu, raw_name
+    preset_folder = str(Path.home() / "Library/Audio/Presets" / vendor_name / plugin_name)
+    return {
+        "bundle_path": str(bundle),
+        "manufacturer": manu,
+        "subtype": sub,
+        "type": str(chosen.get("type", "aumu")),
+        "name": raw_name,
+        "vendor_name": vendor_name,
+        "plugin_name": plugin_name,
+        "preset_folder_hint": preset_folder,
+    }
+
+
+def _resolve_au_target(
+    plugin_kind: str,
+    *,
+    arturia_component: tuple[str, str] | None = None,
+    instrument: str | None = None,
+    platform_name: str | None = None,
+) -> tuple[str, dict[str, str], str | None]:
+    """Return `(normalized_kind, {'manu', 'sub'}, preset_folder_hint)` for a supported AU."""
+    key = plugin_kind.strip().lower()
+    if key in ("surge_xt", "surge-xt"):
+        key = "surge"
+    if key == "arturia":
+        if arturia_component is not None:
+            comp_name, subtype = arturia_component
+            meta = inspect_au_component(comp_name, platform_name=platform_name)
+            if meta is None:
+                raise AuUnavailableError(f"{comp_name} AU component not installed.")
+            return key, {"manu": meta["manufacturer"], "sub": subtype or meta["subtype"]}, meta["preset_folder_hint"]
+        if not instrument or not instrument.strip():
+            raise ValueError("instrument name is required for Arturia .aupreset export")
+        meta = inspect_au_component(instrument.strip(), platform_name=platform_name)
+        if meta is None:
+            raise AuUnavailableError(f"{instrument} AU component not installed.")
+        return key, {"manu": meta["manufacturer"], "sub": meta["subtype"]}, meta["preset_folder_hint"]
+    if key not in AU_PLUGIN_SPECS:
+        raise ValueError(f"Unsupported AU plugin kind: {plugin_kind!r}")
+    avail, reason = check_au_availability(key, platform_name=platform_name)
+    if not avail:
+        raise AuUnavailableError(reason)
+    spec = AU_PLUGIN_SPECS[key]
+    comp_map = {"vital": "Vital", "surge": "Surge XT", "reza": "Reza"}
+    meta = inspect_au_component(comp_map[key], platform_name=platform_name)
+    hint = meta["preset_folder_hint"] if meta else None
+    return key, {"manu": spec["manu"], "sub": spec["sub"]}, hint
+
+
+def export_aupreset(
+    plugin_kind: str,
+    state_bytes: bytes,
+    output_path: str | Path,
+    *,
+    preset_name: str,
+    arturia_component: tuple[str, str] | None = None,
+    instrument: str | None = None,
+    expected_parameters: dict[str, float] | None = None,
+    overwrite: bool = False,
+    verify_reload: bool = True,
+    platform_name: str | None = None,
+) -> dict[str, Any]:
+    """Export plugin state bytes as a verified macOS Audio Unit `.aupreset` XML plist.
+
+    Loads `state_bytes` into the installed Audio Unit, serializes `au.fullState` to XML
+    plist with `name = preset_name`, and (by default) reloads the resulting `.aupreset`
+    in a fresh AU subprocess before writing `output_path` atomically.
+    """
+    if normalize_platform(platform_name) != "darwin":
+        raise AuUnavailableError(".aupreset export is only supported on macOS.")
+    target = Path(output_path).expanduser().resolve()
+    if target.suffix.lower() != ".aupreset":
+        raise ValueError("Output path must end with .aupreset")
+    if target.exists() and not overwrite:
+        raise FileExistsError(f"Output already exists: {target}")
+    clean_name = (preset_name or "").strip() or target.stem
+
+    key, spec, preset_folder_hint = _resolve_au_target(
+        plugin_kind,
+        arturia_component=arturia_component,
+        instrument=instrument,
+        platform_name=platform_name,
+    )
+    host_bin = ensure_au_host_binary(platform_name=platform_name)
+
+    with tempfile.TemporaryDirectory(prefix=f"pazo_aupreset_{key}_") as td:
+        td_path = Path(td)
+        state_file = td_path / "state.bin"
+        state_file.write_bytes(state_bytes)
+        tmp_out = td_path / "out.aupreset"
+
+        export_manifest = td_path / "export.json"
+        export_manifest.write_text(
+            json.dumps(
+                {
+                    "sample_rate": float(DEFAULT_SAMPLE_RATE),
+                    "jobs": [
+                        {
+                            "state_kind": key,
+                            "state_path": str(state_file),
+                            "out_aupreset": str(tmp_out),
+                            "preset_name": clean_name,
+                            "expected_parameters": expected_parameters,
+                            "skip_render": True,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        proc = subprocess.run(
+            [str(host_bin), spec["manu"], spec["sub"], str(export_manifest)],
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+        if proc.returncode != 0 or not tmp_out.is_file():
+            detail = (proc.stderr or proc.stdout or "").strip()[:500]
+            raise AuRenderError(f"AU .aupreset export failed for {key} (exit {proc.returncode}): {detail}")
+
+        plist_bytes = tmp_out.read_bytes()
+        try:
+            parsed = plistlib.loads(plist_bytes)
+        except Exception as exc:
+            raise AuRenderError(f"Exported .aupreset is not valid XML plist: {exc}") from exc
+        if not isinstance(parsed, dict) or not {"type", "subtype", "manufacturer", "version", "name"}.issubset(parsed):
+            raise AuRenderError("Exported .aupreset is missing required Audio Unit plist keys")
+
+        if verify_reload:
+            verify_manifest = td_path / "verify.json"
+            verify_manifest.write_text(
+                json.dumps(
+                    {
+                        "sample_rate": float(DEFAULT_SAMPLE_RATE),
+                        "jobs": [
+                            {
+                                "state_kind": "aupreset",
+                                "state_path": str(tmp_out),
+                                "expected_parameters": expected_parameters,
+                                "skip_render": True,
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            vproc = subprocess.run(
+                [str(host_bin), spec["manu"], spec["sub"], str(verify_manifest)],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=False,
+            )
+            if vproc.returncode != 0:
+                detail = (vproc.stderr or vproc.stdout or "").strip()[:500]
+                raise AuRenderError(f"Exported .aupreset failed fresh AU reload (exit {vproc.returncode}): {detail}")
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if overwrite:
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
+            temp = Path(handle.name)
+            handle.write(plist_bytes)
+        try:
+            os.replace(temp, target)
+        finally:
+            temp.unlink(missing_ok=True)
+    else:
+        with target.open("xb") as handle:
+            handle.write(plist_bytes)
+
+    return {
+        "ok": True,
+        "format": "aupreset",
+        "plugin_kind": key,
+        "instrument": instrument or (arturia_component[0] if arturia_component else key),
+        "path": str(target),
+        "name": clean_name,
+        "manufacturer": spec["manu"],
+        "subtype": spec["sub"],
+        "reload_verified": bool(verify_reload),
+        "preset_folder_hint": preset_folder_hint,
+    }
+
+
+def export_preset_to_aupreset(
+    plugin_kind: str,
+    source_path: str | Path,
+    output_path: str | Path,
+    *,
+    preset_name: str | None = None,
+    instrument: str | None = None,
+    overwrite: bool = False,
+    verify_reload: bool = True,
+    platform_name: str | None = None,
+) -> dict[str, Any]:
+    """Convert any Pazo-supported synth preset (`.vital`, `.fxp`, `.rezakit`, `.rezavoice`, or Arturia `.vstpreset`) into a verified macOS `.aupreset`."""
+    src = Path(source_path).expanduser().resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"Source preset not found: {src}")
+    key = plugin_kind.strip().lower()
+    if key in ("surge_xt", "surge-xt"):
+        key = "surge"
+
+    if key == "vital":
+        state_bytes = prepare_vital_au_state(src, deterministic_render=False)
+    elif key == "surge":
+        state_bytes = prepare_surge_au_state(src, deterministic_render=False)
+    elif key == "reza":
+        text = src.read_text(encoding="utf-8", errors="ignore")
+        if text.lstrip().startswith("<REZA_VOICE"):
+            state_bytes, _ = prepare_reza_voice_au_state(src, deterministic_render=False)
+        elif text.lstrip().startswith("<REZA"):
+            state_bytes, _ = prepare_reza_kit_au_state(src, deterministic_render=False)
+        else:
+            raise ValueError(f"Expected a <REZA> or <REZA_VOICE> file, got {src.name}")
+    elif key == "arturia":
+        if not instrument or not instrument.strip():
+            raise ValueError("instrument is required when exporting an Arturia preset to .aupreset")
+        raw = src.read_bytes()
+        if src.suffix.lower() == ".vstpreset":
+            from .state_packers import unpack_vst3_preset_raw
+
+            _cid, comp_chunk = unpack_vst3_preset_raw(raw)
+            state_bytes = comp_chunk
+        elif src.suffix.lower() == ".aupreset":
+            parsed = plistlib.loads(raw)
+            ctrl = parsed.get("Controller State") if isinstance(parsed, dict) else None
+            if not isinstance(ctrl, (bytes, bytearray)):
+                raise ValueError(f"Source .aupreset has no Arturia Controller State: {src}")
+            state_bytes = bytes(ctrl)
+        else:
+            state_bytes = raw
+    else:
+        raise ValueError(f"Unsupported plugin_kind {plugin_kind!r}; choose from vital, surge, reza, arturia")
+
+    return export_aupreset(
+        key,
+        state_bytes,
+        output_path,
+        preset_name=preset_name or src.stem,
+        instrument=instrument,
+        overwrite=overwrite,
+        verify_reload=verify_reload,
+        platform_name=platform_name,
+    )

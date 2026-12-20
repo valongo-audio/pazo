@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SKILLS_ROOT = REPO_ROOT / "skills"
 VITAL_SKILL = SKILLS_ROOT / "vital-preset/SKILL.md"
 SURGE_SKILL = SKILLS_ROOT / "surge-preset/SKILL.md"
-DOMAIN_SKILLS = ("trado", "casal", "reza", "vital-preset", "surge-preset", "mix")
+DOMAIN_SKILLS = ("trado", "casal", "reza", "vital-preset", "surge-preset", "arturia-preset", "mix")
 LIVE_EDIT_SKILLS = ("trado", "casal", "reza")
 ALL_SKILLS = ("pazo", *DOMAIN_SKILLS)
 COMMON_HEADINGS = ("Prerequisites", "Brief & Questions", "Output Destination", "Validation")
@@ -38,6 +38,7 @@ SKILL_MAX_BYTES = {
     "pazo": 8_500,
     "vital-preset": 10_000,
     "surge-preset": 10_000,
+    "arturia-preset": 6_000,
     "reza": 8_000,
     "casal": 7_500,
     "trado": 6_000,
@@ -47,7 +48,7 @@ DESCRIPTION_MAX_CHARS = 350
 
 # Pattern matching snake_case tool names like `create_vital_preset(...)` or `validate_audio`
 _TOOL_TOKEN_RE = re.compile(
-    r"`((?:create|edit|describe|list|validate|compare|build|init|read|apply|revert|write|format)_[a-z0-9_]+|doctor)(?:\([^`]*\))?`"
+    r"`((?:create|edit|describe|list|select|validate|compare|build|init|read|apply|revert|write|format)_[a-z0-9_]+|doctor)(?:\([^`]*\))?`"
 )
 _NON_TOOL_FIELD_TOKENS = frozenset({"edit_id", "edit_rev", "format_compatibility"})
 
@@ -258,7 +259,7 @@ class SkillsParityTests(unittest.TestCase):
             refs = sorted(p.name for p in (skill_dir / "references").glob("*.md"))
             self.assertEqual(refs, ["AUTHORING.md", "CONTRACT.md", "QUICK-MODE.md", "REFERENCE-MATCHING.md"], f"Unexpected refs in {skill_dir}")
 
-        for kind in ("vital", "surge", "reza", "mix"):
+        for kind in ("vital", "surge", "arturia", "reza", "mix"):
             guide = tool_format_guide(kind)
             self.assertTrue(guide["ok"], f"format_guide({kind!r}) failed: {guide}")
             self.assertGreater(guide["bytes"], 1000)

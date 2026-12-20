@@ -5,22 +5,28 @@ Trado. Pazo never ships or hardcodes third-party identifiers: the class ID is re
 build time from the machine, in this order:
 
 1. REAPER's `reaper-vstplugins64.ini` (file name, hash and class ID of every scanned VST3);
-2. each `.vst3` bundle's `Contents/Resources/moduleinfo.json` (class ID, name, vendor).
+2. each `.vst3` bundle's `Contents/Resources/moduleinfo.json` (class ID, name, vendor);
+3. on macOS, a cached isolated VST3 factory inspection for Arturia bundles lacking
+   `moduleinfo.json`.
 
-Pazo does not know the plugin's state format, so the plugin is referenced without a
-state and loads with its own defaults. The musician picks the kit inside the plugin.
+Pazo does not know arbitrary plugins' state formats, so an unstated plugin loads with
+its own defaults unless an `instrument.state` `.vstpreset` is provided.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import plistlib
 import re
+import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .manifest import SessionManifest
-from .paths import normalize_platform
+from .paths import normalize_platform, valongo_app_support_dir
 
 _INI_LINE_RE = re.compile(
     r"^\s*([^=\r\n]+?)\s*=\s*[^,\r\n]+,(\d+)\{([0-9A-Fa-f]{32})\}?(?:,(.*))?$"
@@ -192,6 +198,193 @@ def _scan_moduleinfo(dirs: list[Path]) -> list[ExternalInstrument]:
     return found
 
 
+def _arturia_factory_cache_path() -> Path:
+    override = os.environ.get("PAZO_ARTURIA_CACHE_PATH", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return valongo_app_support_dir(Path.home()) / "Pazo/arturia_vst3_cache.json"
+
+
+def _load_arturia_factory_cache(path: Path) -> dict[str, dict]:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if isinstance(raw, dict) and raw.get("schema") == 1 and isinstance(raw.get("bundles"), dict):
+        return raw["bundles"]
+    return {}
+
+
+def _save_arturia_factory_cache(path: Path, bundles: dict[str, dict]) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps({"schema": 1, "bundles": bundles}, sort_keys=True, separators=(",", ":"))
+        with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as handle:
+            tmp = Path(handle.name)
+            handle.write(payload)
+        try:
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    except OSError:
+        return
+
+
+def _arturia_bundle_signature(bundle: Path) -> dict[str, object] | None:
+    """Signature for a macOS Arturia VST3 bundle that lacks moduleinfo.json."""
+    if (bundle / "Contents/Resources/moduleinfo.json").is_file():
+        return None
+    try:
+        info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+        identifier = str(info.get("CFBundleIdentifier", ""))
+        if not identifier.lower().startswith("com.arturia."):
+            return None
+        executable = info.get("CFBundleExecutable")
+        if not isinstance(executable, str) or not executable:
+            return None
+        exe_path = bundle / "Contents/MacOS" / executable
+        if not exe_path.is_file():
+            return None
+        st = exe_path.stat()
+        return {
+            "version": str(info.get("CFBundleShortVersionString", "")),
+            "mtime_ns": int(st.st_mtime_ns),
+            "size": int(st.st_size),
+        }
+    except (OSError, ValueError, TypeError, AttributeError, plistlib.InvalidFileException):
+        return None
+
+
+def _signature_matches(entry: dict, sig: dict[str, object]) -> bool:
+    return (
+        isinstance(entry, dict)
+        and entry.get("version") == sig["version"]
+        and entry.get("mtime_ns") == sig["mtime_ns"]
+        and entry.get("size") == sig["size"]
+        and isinstance(entry.get("classes"), list)
+    )
+
+
+def _cached_entry_to_instruments(bundle: Path, entry: dict) -> list[ExternalInstrument]:
+    found: list[ExternalInstrument] = []
+    for cls in entry.get("classes") or []:
+        if not isinstance(cls, dict) or not cls.get("is_instrument"):
+            continue
+        cid = cls.get("class_id")
+        if not isinstance(cid, str) or not _CID_RE.match(cid):
+            continue
+        name = cls.get("name") if isinstance(cls.get("name"), str) and cls.get("name").strip() else bundle.stem
+        vendor = cls.get("vendor") if isinstance(cls.get("vendor"), str) else ""
+        found.append(
+            ExternalInstrument(
+                query="",
+                name=name.strip(),
+                vendor=vendor.strip(),
+                class_id=cid.upper(),
+                filename=bundle.name,
+            )
+        )
+    return found
+
+
+def _inspect_arturia_bundle(bundle: Path) -> list[dict] | None:
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("_arturia_vst3.py")), "--inspect", str(bundle)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        payload = json.loads(proc.stdout)
+    except ValueError:
+        return None
+    classes = payload.get("classes") if isinstance(payload, dict) else None
+    return classes if isinstance(classes, list) else None
+
+
+def _scan_cached_arturia_factories(dirs: list[Path]) -> list[ExternalInstrument]:
+    if normalize_platform() != "darwin":
+        return []
+    cache_path = _arturia_factory_cache_path()
+    cache = _load_arturia_factory_cache(cache_path)
+    if not cache:
+        return []
+    found: list[ExternalInstrument] = []
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        try:
+            bundles = sorted(p for p in d.iterdir() if p.suffix.lower() == ".vst3")
+        except OSError:
+            continue
+        for bundle in bundles:
+            key = str(bundle.resolve())
+            entry = cache.get(key)
+            if not isinstance(entry, dict):
+                continue
+            sig = _arturia_bundle_signature(bundle)
+            if sig is None or not _signature_matches(entry, sig):
+                continue
+            found.extend(_cached_entry_to_instruments(bundle, entry))
+    return found
+
+
+def _probe_arturia_candidates(
+    query_norm: str,
+    dirs: list[Path],
+    already_known_filenames: set[str],
+) -> list[ExternalInstrument]:
+    """Inspect only matching macOS Arturia VST3 bundles missing moduleinfo.json and cache the result."""
+    if normalize_platform() != "darwin":
+        return []
+    candidates: list[tuple[Path, dict[str, object], set[str]]] = []
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        try:
+            bundles = sorted(p for p in d.iterdir() if p.suffix.lower() == ".vst3")
+        except OSError:
+            continue
+        for bundle in bundles:
+            if bundle.name.casefold() in already_known_filenames:
+                continue
+            sig = _arturia_bundle_signature(bundle)
+            if sig is None:
+                continue
+            ks = {_norm(bundle.stem), _norm(f"{bundle.stem} Arturia")}
+            ks.discard("")
+            candidates.append((bundle, sig, ks))
+    if not candidates:
+        return []
+    exact = [item for item in candidates if query_norm in item[2]]
+    selected = exact or [item for item in candidates if any(query_norm in k for k in item[2])]
+    if not selected:
+        return []
+    cache_path = _arturia_factory_cache_path()
+    cache = _load_arturia_factory_cache(cache_path)
+    dirty = False
+    found: list[ExternalInstrument] = []
+    for bundle, sig, _ in selected:
+        key = str(bundle.resolve())
+        entry = cache.get(key)
+        if not (isinstance(entry, dict) and _signature_matches(entry, sig)):
+            classes = _inspect_arturia_bundle(bundle)
+            if classes is None:
+                continue
+            entry = {**sig, "classes": classes}
+            cache[key] = entry
+            dirty = True
+        found.extend(_cached_entry_to_instruments(bundle, entry))
+    if dirty:
+        _save_arturia_factory_cache(cache_path, cache)
+    return found
+
+
 def _real_bundle_name(key: str | None, dirs: list[Path]) -> str | None:
     """The on-disk bundle name for REAPER's scan key ("MY_DRUM_CORE.vst3" -> "MY DRUM CORE.vst3")."""
     if not key:
@@ -220,12 +413,15 @@ def installed_instruments(
         ini = default_reaper_ini_path()
     else:
         ini = Path(reaper_ini_path).expanduser()
+    dirs = vst3_dirs if vst3_dirs is not None else default_vst3_dirs()
     merged: dict[str, ExternalInstrument] = {}
-    for inst in _scan_moduleinfo(vst3_dirs if vst3_dirs is not None else default_vst3_dirs()):
+    for inst in _scan_cached_arturia_factories(dirs):
+        merged[inst.class_id] = inst
+    for inst in _scan_moduleinfo(dirs):
         merged[inst.class_id] = inst
     for inst in _scan_reaper_ini(ini):  # REAPER data wins: it carries hash and label
         bundle = merged.get(inst.class_id)
-        real = _real_bundle_name(inst.filename, vst3_dirs if vst3_dirs is not None else default_vst3_dirs())
+        real = _real_bundle_name(inst.filename, dirs)
         if real:
             inst = replace(inst, filename=real)
         elif bundle is not None and bundle.filename:
@@ -246,12 +442,8 @@ def resolve_external_instrument(
     q = _norm(query)
     if not q:
         raise ExternalPluginError("instrument name is empty")
-    pool = installed_instruments(reaper_ini_path=reaper_ini_path, vst3_dirs=vst3_dirs)
-    if not pool:
-        raise ExternalPluginError(
-            f"no VST3 instruments found to match {query!r} (open REAPER once so it scans your plugins, "
-            "or install the plugin as VST3)"
-        )
+    dirs = vst3_dirs if vst3_dirs is not None else default_vst3_dirs()
+    pool = installed_instruments(reaper_ini_path=reaper_ini_path, vst3_dirs=dirs)
 
     def keys(inst: ExternalInstrument) -> set[str]:
         ks = {_norm(inst.name), _norm(f"{inst.name} {inst.vendor}")}
@@ -259,6 +451,21 @@ def resolve_external_instrument(
             ks.add(_norm(Path(inst.filename).stem))
         ks.discard("")
         return ks
+
+    known_filenames = {i.filename.casefold() for i in pool if i.filename}
+    if not any(q in keys(i) for i in pool):
+        discovered = _probe_arturia_candidates(q, dirs, known_filenames)
+        if discovered:
+            merged = {i.class_id: i for i in pool}
+            for inst in discovered:
+                merged.setdefault(inst.class_id, inst)
+            pool = sorted(merged.values(), key=lambda i: (_norm(i.name), i.class_id))
+
+    if not pool:
+        raise ExternalPluginError(
+            f"no VST3 instruments found to match {query!r} (open REAPER once so it scans your plugins, "
+            "or install the plugin as VST3)"
+        )
 
     exact = [i for i in pool if q in keys(i)]
     partial = [i for i in pool if any(q in k for k in keys(i))] if not exact else []

@@ -27,6 +27,13 @@ except ImportError:  # The direct tool functions do not require the MCP SDK.
     StrictInt = int
 
 from . import __version__
+from .arturia_catalog import read_arturia_catalog
+from .arturia_author import (
+    create_arturia_preset,
+    describe_arturia_preset,
+    export_arturia_preset,
+    list_arturia_parameters,
+)
 from .audio_match import compare_wavs as _compare_wavs
 from .audio_validate import (
     compare_preset_to_reference_wav as _compare_preset_to_reference_wav,
@@ -65,6 +72,7 @@ from .surge_author import (
     edit_surge_preset as _edit_surge_preset,
     list_surge_parameters as _list_surge_parameters,
 )
+from .synth_selector import select_synth as _select_synth
 from .trado_author import (
     TRADO_ASSET_SUFFIXES,
     check_trado_output,
@@ -95,6 +103,7 @@ FormatGuideKind = Literal[
     "reza",
     "vital",
     "surge",
+    "arturia",
     "mix",
 ]
 
@@ -130,6 +139,10 @@ _FORMAT_GUIDE_MAP: dict[str, tuple[str, ...]] = {
         "skills/surge-preset/references/CONTRACT.md",
         "skills/surge-preset/references/AUTHORING.md",
     ),
+    "arturia": (
+        "skills/arturia-preset/SKILL.md",
+        "skills/arturia-preset/references/AUTHORING.md",
+    ),
     "mix": (
         "skills/mix/SKILL.md",
         "skills/mix/references/MIXING-STOCK-FX.md",
@@ -148,6 +161,7 @@ _ALLOWED_WORKSPACE_SUFFIXES: frozenset[str] = frozenset(
         ".rezavoice",
         ".vital",
         ".fxp",
+        ".vstpreset",
         ".xml",
         ".md",
         ".txt",
@@ -199,6 +213,34 @@ def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
 def tool_doctor() -> dict[str, Any]:
     """Inspect installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
     return _run_doctor()
+
+
+def tool_select_synth(
+    role: str = "",
+    sound: str = "",
+    genre: str = "",
+    daw: str = "standalone",
+    strategy: str = "auto",
+    preference: str = "auto",
+    exclude: list[str] | None = None,
+    recent_synths: list[str] | None = None,
+    limit: int = 5,
+) -> dict[str, Any]:
+    """Rank installed synths (Vital, Surge XT, and Arturia) for a sound brief and target DAW."""
+    return _select_synth(
+        role=role,
+        sound=sound,
+        genre=genre,
+        daw=daw,
+        strategy=strategy,
+        preference=preference,
+        exclude=exclude,
+        recent_synths=recent_synths,
+        limit=limit,
+    )
+
+
+select_synth = tool_select_synth
 
 
 def _safe_json_meta(path: Path) -> dict[str, Any]:
@@ -277,6 +319,8 @@ def tool_list_catalog(
         "vital_presets",
         "surge_presets",
         "surge_wavetables",
+        "arturia_instruments",
+        "arturia_presets",
         "pazo_sessions",
     )
     if trado:
@@ -565,6 +609,15 @@ def tool_list_catalog(
                 if matches(item):
                     entries.append(item)
         record_category("surge_wavetables", entries, installed_n, swt_root)
+
+    if any(key in selected for key in ("arturia_instruments", "arturia_presets")):
+        catalog = read_arturia_catalog(home=home)
+        for key, items in (("arturia_instruments", catalog.instruments), ("arturia_presets", catalog.presets)):
+            if key in selected:
+                record_category(key, [item for item in items if matches(item)], len(items), catalog.database or "this platform")
+                if catalog.warning:
+                    empty_categories[key] = catalog.warning
+        result["arturia_license_status"] = "unchecked"
 
     if cat == "pazo_sessions":
         # Earlier sessions in the Pazo workspace (never part of "all": ask for them explicitly).
@@ -1023,6 +1076,113 @@ def tool_describe_vital_preset(
 def tool_list_vital_parameters() -> dict[str, Any]:
     """List curated Vital musical parameters, display-unit suffixes (_hz/_ms/_s/_pct/_db), and synthesized wavetables."""
     return _list_vital_parameters()
+
+
+_ARTURIA_EXPERIMENTAL = (
+    "Experimental. Loading generated presets in a DAW or the Arturia "
+    "browser, and changing the preset of a running instance, are not verified/supported. "
+    "An isolated render or state reload does not establish DAW compatibility."
+)
+
+
+def _mark_arturia_experimental(result: dict[str, Any]) -> dict[str, Any]:
+    return {**result, "experimental": True, "experimental_notice": _ARTURIA_EXPERIMENTAL}
+
+
+_PROJECT_EXPERIMENTAL = "Experimental: DAW project creation."
+
+
+def _mark_project_experimental(result: dict[str, Any]) -> dict[str, Any]:
+    marked = {**result, "experimental": True, "experimental_notice": _PROJECT_EXPERIMENTAL}
+    if isinstance(result.get("report"), str):
+        marked["report"] = result["report"] + "\n\n" + _PROJECT_EXPERIMENTAL
+    return marked
+
+
+_AUPRESET_EXPERIMENTAL = (
+    "Experimental: macOS Audio Unit .aupreset export. Isolated AU reload verifies plist structure, "
+    "not DAW playback or listening acceptance."
+)
+
+
+def _mark_aupreset_experimental(result: dict[str, Any]) -> dict[str, Any]:
+    return {**result, "experimental": True, "experimental_notice": _AUPRESET_EXPERIMENTAL}
+
+
+def tool_export_aupreset(
+    kind: str,
+    source_path: str,
+    output_path: str,
+    preset_name: str | None = None,
+    instrument: str | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    try:
+        from .au_render import AuRenderError, AuUnavailableError, export_preset_to_aupreset
+
+        res = export_preset_to_aupreset(
+            kind,
+            _resolve_vital_tool_path(source_path),
+            _resolve_vital_tool_path(output_path),
+            preset_name=preset_name,
+            instrument=instrument,
+            overwrite=overwrite,
+        )
+    except (AuUnavailableError, AuRenderError, ValueError, OSError) as exc:
+        res = {"ok": False, "error": str(exc)}
+    return _mark_aupreset_experimental(res)
+
+
+def tool_create_arturia_preset(
+    instrument: str, output_path: str, preset_name: str, params: dict[str, Any],
+    source_path: str | None = None, overwrite: bool = False,
+) -> dict[str, Any]:
+    try:
+        res = create_arturia_preset(
+            instrument, _resolve_vital_tool_path(output_path), preset_name, params,
+            source_path=_resolve_vital_tool_path(source_path) if source_path else None, overwrite=overwrite,
+        )
+    except (ValueError, OSError) as exc:
+        res = {"ok": False, "error": str(exc)}
+    return _mark_arturia_experimental(res)
+
+
+def tool_describe_arturia_preset(instrument: str, preset_path: str) -> dict[str, Any]:
+    try:
+        res = describe_arturia_preset(instrument, _resolve_vital_tool_path(preset_path))
+    except (ValueError, OSError) as exc:
+        res = {"ok": False, "error": str(exc)}
+    return _mark_arturia_experimental(res)
+
+
+def tool_list_arturia_parameters(instrument: str) -> dict[str, Any]:
+    try:
+        res = list_arturia_parameters(instrument)
+    except ValueError as exc:
+        res = {"ok": False, "error": str(exc)}
+    return _mark_arturia_experimental(res)
+
+
+def tool_export_arturia_preset(
+    instrument: str,
+    output_path: str,
+    preset_id: int | None = None,
+    preset_name: str | None = None,
+    preset_path: str | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    try:
+        res = export_arturia_preset(
+            instrument,
+            _resolve_vital_tool_path(output_path),
+            preset_id=preset_id,
+            preset_name=preset_name,
+            preset_path=preset_path,
+            overwrite=overwrite,
+        )
+    except (ValueError, OSError) as exc:
+        res = {"ok": False, "error": str(exc)}
+    return _mark_arturia_experimental(res)
 
 
 def tool_create_surge_preset(
@@ -1578,8 +1738,33 @@ def create_mcp_server(profile: str = "full") -> Any:
 
     @mcp.tool()
     def doctor() -> dict[str, Any]:
-        """Inspect installed products (Trado, Casal, Reza, Vital, Surge XT), AI schema compatibility, audio validation status, and live bridge."""
+        """Inspect installed products (Trado, Casal, Reza, Vital, Surge XT, Arturia), AI schema compatibility, audio validation status, and live bridge."""
         return tool_doctor()
+
+    @mcp.tool()
+    def select_synth(
+        role: str = "",
+        sound: str = "",
+        genre: str = "",
+        daw: str = "standalone",
+        strategy: str = "auto",
+        preference: str = "auto",
+        exclude: list[str] | None = None,
+        recent_synths: list[str] | None = None,
+        limit: int = 5,
+    ) -> dict[str, Any]:
+        """Rank installed Vital, Surge XT and Arturia synths (verified authoring and catalog-exportable) when the user did not choose one. Weighs sound/architecture fit (English or Spanish brief), installed catalog preset quality vs. fresh authoring, DAW/plugin-format compatibility (Bitwig CLAP + experimental Arturia .vstpreset on macOS; REAPER/MorningDAW/Cubase/Studio Pro VST3), and diversity (`exclude`, `recent_synths`). Strategies: auto, author, catalog, hero, supporting. Honor explicit preferences; ask the user whenever `needs_user_choice` is true. Recommendations are metadata-based, not listening or DAW playback evidence."""
+        return tool_select_synth(
+            role=role,
+            sound=sound,
+            genre=genre,
+            daw=daw,
+            strategy=strategy,
+            preference=preference,
+            exclude=exclude,
+            recent_synths=recent_synths,
+            limit=limit,
+        )
 
     @mcp.tool()
     def list_catalog(
@@ -1589,7 +1774,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         summary: bool | None = None,
         id: str = "",
     ) -> dict[str, Any]:
-        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, and Surge XT user patches & wavetables (compact summary by default). category="pazo_sessions" lists earlier Pazo sessions (title, synth and architecture per track, kit engines, grooves, progressions) plus a `history` digest of what to avoid repeating."""
+        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, Surge XT user patches & wavetables, and Arturia installed instruments / preset metadata (`arturia_instruments`, `arturia_presets`; licenses unchecked). Compact summary by default. category="pazo_sessions" lists earlier Pazo sessions (title, synth and architecture per track, kit engines, grooves, progressions) plus a `history` digest of what to avoid repeating."""
         return tool_list_catalog(category=category, query=query, limit=limit, summary=summary, id=id)
 
     @mcp.tool()
@@ -1743,6 +1928,48 @@ def create_mcp_server(profile: str = "full") -> Any:
         return tool_list_vital_parameters()
 
     @mcp.tool()
+    def list_arturia_parameters(instrument: str) -> dict[str, Any]:
+        """EXPERIMENTAL: list normalized Arturia controls and MIDI CC mappings. This does not read or edit an open synth instance; DAW loading is not verified."""
+        return tool_list_arturia_parameters(instrument)
+
+    @mcp.tool()
+    def create_arturia_preset(
+        instrument: str, output_path: str, preset_name: str, params: dict[str, Any],
+        source_path: str | None = None, overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """EXPERIMENTAL: author an Arturia preset offline (.vstpreset or macOS AU .aupreset). An isolated reload/render does not verify DAW or Arturia browser loading; cannot change an open synth's preset."""
+        return tool_create_arturia_preset(instrument, output_path, preset_name, params, source_path, overwrite)
+
+    @mcp.tool()
+    def describe_arturia_preset(instrument: str, preset_path: str) -> dict[str, Any]:
+        """EXPERIMENTAL: inspect an Arturia .vstpreset or .aupreset offline. This does not read an open synth instance."""
+        return tool_describe_arturia_preset(instrument, preset_path)
+
+    @mcp.tool()
+    def export_arturia_preset(
+        instrument: str,
+        output_path: str,
+        preset_id: int | None = None,
+        preset_name: str | None = None,
+        preset_path: str | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """EXPERIMENTAL: export an indexed Arturia preset offline (.vstpreset or macOS AU .aupreset). DAW and Arturia browser loading are not verified; cannot change an open synth's preset. License status unchecked."""
+        return tool_export_arturia_preset(instrument, output_path, preset_id, preset_name, preset_path, overwrite)
+
+    @mcp.tool()
+    def export_aupreset(
+        kind: str,
+        source_path: str,
+        output_path: str,
+        preset_name: str | None = None,
+        instrument: str | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """EXPERIMENTAL (macOS AU): convert a Vital (.vital), Surge XT (.fxp), Reza (.rezakit/.rezavoice), or Arturia (.vstpreset) preset into a reload-verified Apple .aupreset plist for Audio Unit hosts."""
+        return tool_export_aupreset(kind, source_path, output_path, preset_name, instrument, overwrite)
+
+    @mcp.tool()
     def create_surge_preset(
         output_path: str,
         preset_name: str,
@@ -1826,7 +2053,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         sync_user_folders: bool = False,
         sync_vstpresets: bool = False,
     ) -> dict[str, Any]:
-        """Compile a session.pazo.json (by path or inline dict) into a validated .dawproject archive.
+        """EXPERIMENTAL. Compile a session.pazo.json (by path or inline dict) into a validated .dawproject archive.
 
         daw: 'bitwig' (CLAP Vital/Surge XT, Trado/Casal chained before the instrument), 'cubase', or
         'studiopro' (alias 'fender'): all-VST3 with Trado/Casal as audioFX devices on the same track (before the instrument in Studio Pro, after it in Cubase).
@@ -1836,14 +2063,14 @@ def create_mcp_server(profile: str = "full") -> Any:
         warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing
         sounds) and `warnings` grouped by code ([{code, tracks, message}]).
         """
-        return tool_build_dawproject(
+        return _mark_project_experimental(tool_build_dawproject(
             output_path=output_path,
             manifest_path=manifest_path,
             manifest=manifest,
             daw=daw,
             sync_user_folders=sync_user_folders,
             sync_vstpresets=sync_vstpresets,
-        )
+        ))
 
     @mcp.tool()
     def build_reaper_project(
@@ -1853,14 +2080,14 @@ def create_mcp_server(profile: str = "full") -> Any:
         sync_vstpresets: bool = False,
         manifest: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Compile a session.pazo.json (by path or inline dict) into a validated REAPER .rpp project with same-track VST3 FX chains (Trado in front of the drum instrument, Casal->Vital/Surge XT), cue markers and one MIDI item per `midi_clips` clip. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
-        return tool_build_reaper_project(
+        """EXPERIMENTAL. Compile a session.pazo.json (by path or inline dict) into a validated REAPER .rpp project with same-track VST3 FX chains (Trado in front of the drum instrument, Casal->Vital/Surge XT), cue markers and one MIDI item per `midi_clips` clip. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
+        return _mark_project_experimental(tool_build_reaper_project(
             manifest_path=manifest_path,
             output_path=output_path,
             sync_presets=sync_presets,
             sync_vstpresets=sync_vstpresets,
             manifest=manifest,
-        )
+        ))
 
     @mcp.tool()
     def build_session_bundle(
@@ -1880,15 +2107,15 @@ def create_mcp_server(profile: str = "full") -> Any:
         manifest: dict[str, Any] | None = None,
         layout: str = "linear",
     ) -> dict[str, Any]:
-        """Compile a session.pazo.json (by path or inline dict) into a validated MorningDAW .mdproject (v4 JSON) with same-track VST3 RDV3 chains (Trado in front of the drum instrument, Casal->Vital/Surge XT) and section markers. layout="scenes" (only when the user asks for scenes) adds one scene per section with the Trado/Casal MIDI and bypasses them; it needs pazo-midi. Linear writes `midi_clips` on the timeline. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
-        return tool_build_morningdaw_project(
+        """EXPERIMENTAL. Compile a session.pazo.json (by path or inline dict) into a validated MorningDAW .mdproject (v4 JSON) with same-track VST3 RDV3 chains (Trado in front of the drum instrument, Casal->Vital/Surge XT) and section markers. layout="scenes" (only when the user asks for scenes) adds one scene per section with the Trado/Casal MIDI and bypasses them; it needs pazo-midi. Linear writes `midi_clips` on the timeline. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
+        return _mark_project_experimental(tool_build_morningdaw_project(
             manifest_path=manifest_path,
             output_path=output_path,
             sync_presets=sync_presets,
             sync_vstpresets=sync_vstpresets,
             manifest=manifest,
             layout=layout,
-        )
+        ))
 
     @mcp.tool(**text_result)
     def read_live_session() -> str:
