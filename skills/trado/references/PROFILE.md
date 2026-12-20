@@ -1,6 +1,6 @@
 # Trado profile authoring
 
-Use `list_catalog` for reference songs and styles. Select a verified map in the workspace or use `create_trado_note_map` to build one. An installed song or a product name does not establish a kit's note numbers.
+Use `list_catalog` for reference songs and styles. Select a verified map in the workspace or use `create_trado_note_map` to build one. An installed song or a product name does not establish a kit's note numbers. Trado embeds **10 built-in factory note maps** inside the plugin binary (do not scan `Application Support/Valongo Audio/Trado` with `find` looking for factory `.xml` files, and never probe Trado's VST3 FX parameters via a DAW MCP): `General MIDI`, `BFD (BFD Player)`, `Drumazon 2 / TR-909`, `Groove Agent`, `Logic Drum Kit Designer`, `MODO DRUM`, `MY DRUM CORE`, `Reza`, `Tekno`, `TR-808`. Over Link, switch a factory or user note map via `{"op": "set", "path": "note_map", "value": "<Map Name>"}` (and `song_mode` via `true|false`). If a drum instrument is outside those 10 factory maps and has no verified user map, ask the user for its note map or whether it uses `General MIDI` before authoring.
 
 ## Note map evidence
 
@@ -24,10 +24,9 @@ Use `validate_asset` for standalone map, song or style validation. Song results 
 
 ## Never operate the DAW or plug-in UI
 
-**NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI**: no Computer Use, screenshots with clicks, AppleScript or `osascript`, Accessibility clicks or keystrokes, and no stopping, starting or scrubbing transport, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any plug-in window (Trado, Casal, Reza, Vital, Surge XT).
+**NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI**: no Computer Use, screenshots with clicks, AppleScript or `osascript`, Accessibility clicks or keystrokes, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any plug-in window (Trado, Casal, Reza, Vital, Surge XT).
 
-- Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>` and `<part>/recipe`, `revert_live_edit`) or through validated files on disk.
-- If a Link tool cannot do what is asked, say which limit you hit; never fall back to the UI. Do not stop playback to make an edit: a playing part's edit is queued for its boundary.
+- Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>`, `<part>/recipe`, `note_map`, `song_mode`, `revert_live_edit`), validated files on disk, or an optional DAW MCP already connected in the client. Never stop or start transport on your own initiative to make an edit: a playing part's edit is queued for its boundary.
 - If something truly needs a human action in the DAW (press *Reload* in Trado's Drummer browser to see a saved file, change the BPM, load a preset, insert a plug-in), **stop and ask the user for it in one short sentence**.
 
 An open song changes only through `apply_live_edit` (`format_guide("live")`): a recipe by `<part>/recipe`, a style by `styles/<id>`. `validate_asset` parses a standalone `.style` (or `.json` with `"type": "style"`) with Trado's own loader when the installed `pazo-midi` supports it; without it, the result carries a warning, never an error.

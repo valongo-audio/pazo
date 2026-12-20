@@ -1562,17 +1562,20 @@ def _register_trado_maps(mcp: Any, *, trado: bool) -> None:
 # skills (a model with UI automation once stopped the DAW and clicked Trado).
 _UI_RULE = (
     "NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI: no Computer Use, "
-    "AppleScript or osascript, Accessibility clicks, and no stopping or starting transport, in Logic Pro, LUNA, "
-    "REAPER, Bitwig, Cubase, Studio Pro or any plug-in window. Change a live session only with the Link tools "
-    "(read_live_session, read_live_part, apply_live_edit, revert_live_edit) or with validated files. If a step "
-    "needs a human action in the DAW (press Reload in Trado's Drummer browser, change the BPM, load a preset, "
-    "insert a plug-in), stop and ask the user for it in one short sentence."
+    "AppleScript or osascript, Accessibility clicks, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any "
+    "plug-in window. Change a live session only with the Link tools (read_live_session, read_live_part, "
+    "apply_live_edit, revert_live_edit), validated files, or an optional connected DAW MCP (never bypass Trado/Casal "
+    "with DAW MIDI clips, never tweak Trado/Casal/Reza internal FX params via DAW MCP, and never stop or start "
+    "transport on your own initiative). If a step needs a human action in the DAW (press Reload in Trado's Drummer "
+    "browser, pick a preset in a synth browser, change the BPM without a DAW MCP, insert a plug-in), stop and ask "
+    "the user for it in one short sentence."
 )
 _LIVE_PATHS = (
-    "A recipe changes by path ('<part>/recipe', e.g. '2/recipe/x' or '2/fillsWheel'; Pazo drops the part's old steps so the "
-    "plugin regenerates them, keeping Trado locks) and a style by 'styles/<id>': "
-    "{\"op\": \"set\", \"path\": \"styles/<id>\", \"value\": <style with that id>} adds or replaces it, "
-    "{\"op\": \"clear\", \"path\": \"styles/<id>\"} removes it."
+    "Instance settings change by path ('note_map' and 'song_mode' on Trado; 'track/name', 'song_mode' and "
+    "'synth_profile' on Casal). A recipe changes by path ('<part>/recipe', e.g. '2/recipe/x' or '2/fillsWheel'; "
+    "Pazo drops the part's old steps so the plugin regenerates them, keeping Trado locks) and a style by "
+    "'styles/<id>': {\"op\": \"set\", \"path\": \"styles/<id>\", \"value\": <style with that id>} adds or replaces "
+    "it, {\"op\": \"clear\", \"path\": \"styles/<id>\"} removes it."
 )
 def _described(text: str) -> Any:
     """Give a tool its description from constants shared with the instructions: a docstring cannot be built."""
@@ -1589,9 +1592,10 @@ _TRADO_INSTRUCTIONS = (
     ".json) and note maps, and edit the open song over Link. " + _UI_RULE
 )
 _SUITE_INSTRUCTIONS = (
-    "Pazo orchestrates Trado, Reza, Casal, Vital and Surge XT: authoring, validation, DAW projects and live "
-    "editing of open sessions over Link. Use what is installed (see doctor): if a request needs a plug-in or "
-    "helper that is missing, say so and continue with the rest. " + _UI_RULE
+    "Pazo orchestrates Trado, Reza, Casal, Vital, Surge XT and macOS Arturia: authoring, validation, DAW projects "
+    "and live editing of open sessions over Link (plus optional REAPER/Ableton/Bitwig DAW MCPs). Use what is "
+    "installed (see doctor): if a request needs a plug-in or helper that is missing, say so and continue with the "
+    "rest. " + _UI_RULE
 )
 
 
@@ -2132,7 +2136,8 @@ def create_mcp_server(profile: str = "full") -> Any:
         'Edit live instances in one all-or-nothing push: [{"id", "ops": [...]}]. Ops: {"op":"set","path","value"}, '
         '{"op":"copy","from","path"}, {"op":"clear","path"}, {"op":"add_part","from":"2","name"?} (copy appended at the end), '
         '{"op":"remove_part","path":"2"}, with the paths of the views ("2/lanes/gate/3", "1/kick", "voice/0/tune", '
-        '"master/<attr>", "styles/<id>"). For a whole new song or kit send {"id","payload"} instead; add "replace_all": true '
+        '"master/<attr>", "styles/<id>", "note_map"/"song_mode" on Trado, "track/name"/"song_mode"/"synth_profile" on Casal). '
+        'For a whole new song or kit send {"id","payload"} instead; add "replace_all": true '
         "when it drops live content. Returns edit_id, changes and the views of the touched parts. "
         + _LIVE_PATHS + " " + _UI_RULE
     )

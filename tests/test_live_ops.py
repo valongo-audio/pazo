@@ -617,3 +617,21 @@ class CasalRecipeOpsTest(unittest.TestCase):
     def test_the_bass_fixture_without_recipes_is_untouched_by_all_this(self) -> None:
         result = apply_ops("casal", BASS, [_set("1/lanes/gate/3", 1)])
         self.assertEqual((result.regenerated, result.touched), ([], ["1"]))
+
+    def test_casal_track_name_can_be_set_and_validates_bounds(self) -> None:
+        result = apply_ops("casal", self.song, [_set("track/name", "Acid Bass")])
+        self.assertEqual(result.payload["tracks"][0]["name"], "Acid Bass")
+        self.assertEqual(result.changes, [{"path": "track/name", "before": self.song["tracks"][0]["name"], "after": "Acid Bass"}])
+        self.assertEqual(result.touched, ["track/name"])
+        self.assertEqual(validate_live_payload("casal", result.payload), [])
+
+        renamed = apply_ops("casal", BASS, [_set("track/name", "Sub Bass")])
+        self.assertEqual(renamed.payload["tracks"][0]["name"], "Sub Bass")
+        self.assertEqual(renamed.changes, [{"path": "track/name", "before": BASS["tracks"][0]["name"], "after": "Sub Bass"}])
+
+        with self.assertRaises(LiveOpError):
+            apply_ops("casal", BASS, [_set("track/name", "   ")])
+        with self.assertRaises(LiveOpError):
+            apply_ops("casal", BASS, [_set("track/name", "x" * 33)])
+        with self.assertRaises(LiveOpError):
+            apply_ops("casal", BASS, [_clear("track/name")])

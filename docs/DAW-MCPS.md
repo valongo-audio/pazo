@@ -74,6 +74,16 @@ Then in **Bitwig Studio**:
 3. **How to use with Pazo:** Select the target track/device and ask your assistant to inspect parameters before making small adjustments (*"read the current device parameters on my selected Lead synth in Bitwig and soften the attack"*).
 4. **Docs:** [Bitwig Support — Where do I install Controller Scripts or Extensions?](https://www.bitwig.com/support/technical_support/where-do-i-install-controller-scripts-or-extensions-12/) · [Bitwig Studio User Guide](https://www.bitwig.com/userguide/latest/).
 
+## Prompts that use a DAW integration
+
+REAPER is the integration we have tested most, with very good results.
+
+- *“Build my 6-track template in REAPER with Trado, Casal and Vital, then fill it with a 112 BPM indie pop verse and chorus.”*
+- *“List the FX parameters on the Bass track in REAPER, then lower the filter cutoff slightly and add a touch of resonance.”*
+- *“Add a sidechain in REAPER so the bass ducks under the kick.”*
+- *“Read the configured parameters on the Chords synth in Ableton and open the filter cutoff slightly.”*
+- *“Read the current device parameters on my selected Lead synth in Bitwig and soften the attack.”*
+
 ## Important notes & limitations
 
 - **Experimental:** live DAW MCP parameter editing is optional and experimental. Installation or configuration does **not** certify DAW playback, plug-in compatibility, or listening acceptance.

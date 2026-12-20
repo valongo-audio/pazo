@@ -250,6 +250,17 @@ def _casal_owner(
     return pattern
 
 
+def _casal_set_track_name(payload: dict[str, Any], value: Any, path: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise LiveOpError(f"{path!r}: expected a non-empty track name string")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value) or len(value.encode("utf-8")) > 32:
+        raise LiveOpError(f"{path!r}: track name must be at most 32 UTF-8 bytes without control characters")
+    tracks = payload.get("tracks")
+    if not isinstance(tracks, list) or not tracks or not isinstance(tracks[0], dict):
+        raise LivePathError(f"{path!r}: the song has no track")
+    tracks[0]["name"] = value
+
+
 def _casal_set(payload: dict[str, Any], p: LivePath, value: Any, path: str) -> None:
     if p.level == "part":
         _casal_set_part(payload, p.part, value, path)
@@ -985,6 +996,10 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
                     regen.styles.add(target.key or "")
                 touched[text] = None
                 continue
+            if target.level == "track":
+                _casal_set_track_name(result, op["value"], text)
+                touched[text] = None
+                continue
             before = _audible(kind, result, target.part)
             recipe_before = _recipe_state(kind, result, target.part)
             if kind == "casal":
@@ -1023,6 +1038,13 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
         touched.update(dict.fromkeys(str(n) for n in regenerated_at))
         changes = (_casal_changes if kind == "casal" else _trado_changes)(payload, result)
         changes.extend(_style_changes(kind, payload, result))
+        if kind == "casal":
+            old_tracks = payload.get("tracks")
+            new_tracks = result.get("tracks")
+            old_t = old_tracks[0].get("name") if isinstance(old_tracks, list) and old_tracks and isinstance(old_tracks[0], dict) else None
+            new_t = new_tracks[0].get("name") if isinstance(new_tracks, list) and new_tracks and isinstance(new_tracks[0], dict) else None
+            if old_t != new_t:
+                changes.insert(0, {"path": "track/name", "before": old_t, "after": new_t})
         revealed = _revealed(kind, result, found)
         counts = [len(x.get("parts") or []) for x in (payload, result)]
         if counts[0] != counts[1]:

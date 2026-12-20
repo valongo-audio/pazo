@@ -9,18 +9,14 @@ Shape clarity, headroom, punch, stereo balance and optional master polish in an 
 
 ## Prerequisites
 
-Call `doctor` and inspect the target `session.pazo.json` unless already done.
+Call `doctor` and inspect `session.pazo.json` unless already done.
 
-- Required: an existing `session.pazo.json` (not other DAW projects) and the plugins its tracks reference.
-- If the session or a referenced plugin is missing, tell the user and stop (or ask which Pazo session to mix); never mix blind.
+- **Offline `.dawproject` mix:** requires an existing `session.pazo.json` and its plugins; if missing, tell the user and stop (never mix blind offline).
+- **Live DAW MCP mix (`reaper-mcp`):** do **not** require `session.pazo.json` or refuse behind *"never mix blind"*. State honestly you cannot hear live audio, measure first with `measure_tracks(start_time=0, end_time=<seconds>, spectrum=True)` + Master `measure_loudness`/`measure_spectrum` (explicit range required when Trado/Casal play live with no MIDI items), flag any `silent: true` track, adjust live volume/pan/EQ/comp/sidechain/limiter from those numbers, and re-measure. Without metering (Ableton/Bitwig), say so and mix from user feedback.
 
 ## Brief & Questions
 
-Read the session (`daw`, `genre`, instrumentation, track roles, current `volume_db` / `pan` / `insert_fx` / `master`) and confirm the mix depth (rule 3) and the master chain (Master Pass).
-
-- Called by another agent (such as `pazo`): ask that agent if mix depth or master chain is missing. Inside `/pazo`, Pazo's intake rule governs user questions.
-- Called by a person: if depth or mastering style is unclear, ask 1–3 closed questions in one round, each with a recommended option, before editing `session.pazo.json`.
-- Minor defaults (output `.dawproject` filename, subtle pan offsets, a conservative `-1.0 dB` limiter ceiling) need no question; state them in the summary.
+Read the session (`daw`, `genre`, instrumentation, track roles, current mix) and confirm mix depth (rule 3) and Master Pass. Called by `pazo`, ask that agent (`pazo`'s intake rule governs). Called by a person, ask 1–3 closed questions (recommended first); state minor defaults in the summary.
 
 ## Hard Scope, Portability & User Control
 
@@ -65,6 +61,5 @@ Update the session's `session.pazo.json` in place (typically `~/Music/Pazo/<slug
 
 ## Validation
 
-1. Recompile with `build_dawproject(manifest_path=..., output_path=".../<Title>.dawproject", daw=<manifest.daw>)`. It validates the manifest and the compiled archive and returns warnings and errors; call `validate_asset` only to diagnose a specific error.
-2. Pazo writes static parameters and renders no full-mix audio (`validate_audio` covers single presets and kits, not mixes). Tell the user the mix and master are a calibrated starting point, to be checked on the DAW's balance, gain-reduction and loudness meters.
-3. Summarize gain staging, stereo placement, per-track `insert_fx` and the `master` pass applied, or why the master bus stays clean.
+1. Recompile with `build_dawproject(manifest_path=..., output_path=".../<Title>.dawproject", daw=<manifest.daw>)` (validates internally; call `validate_asset` only on error).
+2. Pazo writes static parameters and renders no full-mix audio (`validate_audio` covers presets/kits only). Present the mix/master as a calibrated starting point to check on DAW meters (except when measured live via REAPER MCP), and summarize levels, pan, `insert_fx` and `master`.

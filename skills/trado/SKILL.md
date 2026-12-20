@@ -16,11 +16,7 @@ Call `doctor` first unless the environment was already checked in this conversat
 
 ## Brief & Questions
 
-Before writing a file, get the brief: groove/subgenre, tempo and time signature, sections (`parts` and `bars`), feel (machine-tight or humanized/swung), and whether to start from scratch or reuse an installed style or song.
-
-- Called by another agent (such as `pazo`): ask that agent for any missing field that changes the result. Inside `/pazo`, Pazo's intake rule governs user questions.
-- Called by a person: if genre/feel, structure or meter is missing, ask 1–3 closed questions in one round, each with a recommended option, before writing files.
-- Minor defaults (filename, default folder, subtle ghost/humanize tuning) need no question; state them in the summary.
+Get groove/subgenre, tempo, meter, sections (`parts` + `bars`), feel (tight or humanized/swung) and reuse-vs-scratch. Called by `pazo`, ask that agent (`pazo`'s intake rule governs). Called by a person, ask 1–3 closed questions (recommended first); state minor defaults in the summary.
 
 ## Quick Decision Rules
 
@@ -64,6 +60,6 @@ Read before authoring (also `format_guide("trado")`):
 
 ## Live Editing
 
-To change an open Trado instance over Link: `read_live_session()`, `read_live_part` only if needed, `apply_live_edit` with `ops` on the view's paths (`<part>/recipe`, `styles/<id>`); `payload` only for a whole new song. The playing part waits for its boundary. Follow `format_guide("live")`.
+Edit open Trado over Link: `read_live_session()` (`note_map`, `song_mode`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `note_map`, `song_mode`); `payload` only for a new song. The 10 factory maps (`General MIDI`, `BFD (BFD Player)`, `Drumazon 2 / TR-909`, `Groove Agent`, `Logic Drum Kit Designer`, `MODO DRUM`, `MY DRUM CORE`, `Reza`, `Tekno`, `TR-808`) are embedded — never `find` in `Application Support` or probe Trado VST3 params via DAW MCP. Never bypass Trado with DAW MIDI clips; use manual `rows` outside `4/4`. Follow `format_guide("live")`.
 
-**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks, no stopping or starting transport): use Link or files; if a human click is needed (*Reload* in Drummer, BPM, preset, plug-in), ask in one short sentence.
+**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks; never touch transport on your own): use Link, files, or an optional DAW MCP; if a click is needed (*Reload* in Drummer, BPM, preset, plug-in), ask in one short sentence.

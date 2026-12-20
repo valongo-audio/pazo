@@ -11,10 +11,9 @@ Design original `.fxp` presets from scratch with `pazo-mcp` (`create_surge_prese
 
 Call `doctor` first unless the environment was already checked in this conversation.
 
-- Required: Surge XT (`"surge"` in `doctor().available_synths`). If it is missing, tell the user with `doctor`'s fix hint and stop.
-- Recommended: `Surge XT AU` on macOS for offline audio checks in `validate_audio` and `compare_preset_audio` (on Linux and Windows audio checks report `status: "unavailable"`; static checks still run), and `Surge XT User Patches` for reuse via `list_catalog(category="surge_presets")`.
-- Optional: Additional Content for `list_catalog(category="surge_wavetables")`, installed on request (`pazo install-surge-content` or `pazo setup --surge-extra-content`) into Surge XT's user data folder. Pazo works without it (built-in `.wt` wavetables).
-- On an audio-validation notice from `doctor`, note whether audio validation is available.
+- Required: Surge XT (`"surge"` in `doctor().available_synths`); if missing, give `doctor`'s fix hint and stop.
+- Recommended: `Surge XT AU` on macOS for offline `validate_audio`/`compare_preset_audio` (Linux/Windows report `status: "unavailable"`; static checks still run), and `Surge XT User Patches` for `list_catalog(category="surge_presets")`.
+- Optional: Additional Content (`list_catalog(category="surge_wavetables")`, installed via `pazo install-surge-content` or `pazo setup --surge-extra-content`); built-in `.wt` wavetables work without it. Note any `doctor` audio-validation notice.
 
 ## Brief & Questions
 
@@ -29,7 +28,7 @@ Before any parameter or file, get from the request:
 - Reference: none, a WAV path, a local AU synth (only on macOS, through `pazo au-render`), or a described hardware family.
 - Destination and count (one patch, a pack, or one per `.casalsong` track).
 
-If role, character, or description-vs-reference is unclear, clarify before writing files. Called by another agent (such as `pazo`), ask that agent: it holds the session context, and inside `/pazo` Pazo's intake rule governs user questions. Called by a person, ask one round of 1–3 closed questions, each with a recommended option. Minor defaults (destination folder, filename, preset name) need no question; state them in the summary.
+If role, character, or description-vs-reference is unclear, clarify before writing files. Called by `pazo`, ask that agent (`pazo`'s intake rule governs user questions). Called by a person, ask one round of 1–3 closed questions (recommended option first); state minor defaults in the summary.
 
 ## Three Modes
 
@@ -103,8 +102,10 @@ Read before authoring or troubleshooting (also `format_guide("surge")`):
 - `references/AUTHORING.md`: parameter scales, `a_vca_velsense` polarity, `CC 74 → Macro 3`, headroom and gain staging, the synthesis palette, mix frequency rules.
 - `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family (it holds the hardware-family DNA tables).
 
+## Live Editing
+
+With an optional DAW MCP (`reaper-mcp`, `ableton-mcp`, `wigai`), prefer live VST3 parameter sculpting on an open Surge XT (read params first) over writing disk files. Live tweaks edit memory only; `create_surge_preset`/`edit_surge_preset` writes `.fxp` to disk without hot-reloading (never use REAPER `set_fx_preset` for Surge XT patches).
+
 ## Quick Mode
 
-An opt-in shortcut for a single asset. It applies only on an explicit request (*quick*, *fast*, *rápido*, *sin validar*, or a calling agent passing `mode=quick`); never inside a `pazo` skill session, never for factory banks, and never when audio validation is asked.
-
-Read `references/QUICK-MODE.md` and follow it; it replaces the questions, validation and iteration steps above.
+Opt-in shortcut for a single asset, only on explicit request (*quick*, *fast*, *rápido*, *sin validar*, or `mode=quick`); never inside a `pazo` skill session, factory banks, or when audio validation is asked. Read `references/QUICK-MODE.md`; it replaces the questions, validation and iteration steps above.

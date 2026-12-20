@@ -16,12 +16,7 @@ Call `doctor` first, once per conversation.
 
 ## Brief & Questions
 
-First get the brief: key and scale, tempo, sections (`parts` and `bars`), chord progression(s), tracks and roles, target instrument(s) (any), and rhythmic/dynamic mood.
-
-- Called by another agent (such as `pazo`): ask that agent for any missing field that changes the result. Inside `/pazo`, Pazo's intake rule governs user questions.
-- Called by a person: if tracks/roles, key/mood or structure is missing, ask 1–3 closed questions in one round, each with a recommended option.
-- Minor defaults (filename, default folder, seeds) need no question; state them in the summary.
-- Scale: the asked one or an existing one; if the asked one doesn't exist, say so.
+Get key/scale, tempo, sections (`parts` + `bars`), progressions, tracks/roles, target instrument(s) and mood. Called by `pazo`, ask that agent (`pazo`'s intake rule governs user questions). Called by a person, ask 1–3 closed questions (recommended option first); state minor defaults in the summary. Use the requested scale or say if it does not exist.
 
 ## Musical & Structural Rules
 
@@ -80,6 +75,6 @@ Read before authoring (also `format_guide("casal")`):
 
 ## Live Editing
 
-To change an open Casal instance over Link: `read_live_session()` (views, no *Save*), `read_live_part` only if needed, `apply_live_edit` with `ops` on the view's paths (`<part>/recipe`, `styles/<id>`); `payload` only for a whole new song. Pair with Trado by part position. Follow `format_guide("live")`.
+Edit open Casal over Link: `read_live_session()` (`track`, `song_mode`, `synth_profile`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `track/name`, `song_mode`, `synth_profile`); `payload` only for a new song. Pair with Trado by position; sync `track/name`/`synth_profile`/`song_mode` and harmony/bars/register when adding tracks via DAW MCP; never tweak Casal FX params via DAW MCP or bypass Casal with DAW MIDI clips (stop and report if Link fails). See `format_guide("live")`.
 
-**Never operate the DAW or plug-in UI** (Computer Use, `osascript`, Accessibility, transport): use Link or files; if a click is needed (*Reload*, BPM, preset, plug-in), ask in one sentence.
+**Never operate the DAW or plug-in UI** (Computer Use, `osascript`, Accessibility; never touch transport on your own): use Link, files, or an optional DAW MCP; if a click is needed (*Reload*, BPM, preset, plug-in), ask in one short sentence.

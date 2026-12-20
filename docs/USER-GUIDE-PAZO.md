@@ -89,7 +89,7 @@ brew install uv
 #### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.12/pazo-1.0.0b12-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.13/pazo-1.0.0b13-py3-none-any.whl"
 pazo setup --profile full
 ```
 
@@ -105,7 +105,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.12 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.13 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh --profile full
 ```
@@ -399,6 +399,16 @@ Load the `.aupreset` from the Audio Unit header preset menu (**Load…**) in Log
 ## MIDI files
 
 Trado and Casal export `.mid` themselves (drag the **.mid** handle into your DAW). When you want files from a whole session without opening a DAW, ask Pazo for MIDI files: it writes `midi/song.mid` plus one file per track and per part, using the plug-ins' own engines through `pazo-midi`, so the notes match what Trado and Casal play.
+
+### Prompts that use a DAW integration
+
+REAPER is the integration we have tested most, with very good results.
+
+- *“Build my 6-track template in REAPER with Trado, Casal and Vital, then fill it with a 112 BPM indie pop verse and chorus.”*
+- *“List the FX parameters on the Bass track in REAPER, then lower the filter cutoff slightly and add a touch of resonance.”*
+- *“Add a sidechain in REAPER so the bass ducks under the kick.”*
+- *“Read the configured parameters on the Chords synth in Ableton and open the filter cutoff slightly.”*
+- *“Read the current device parameters on my selected Lead synth in Bitwig and soften the attack.”*
 
 ## Example prompts
 

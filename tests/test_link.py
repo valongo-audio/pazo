@@ -207,6 +207,10 @@ if cmd == "pull":
                 "playing": inst.get("playing", False),
                 "payload": inst["payload"],
             }
+            if inst.get("note_map") is not None:
+                doc["note_map"] = inst["note_map"]
+            if inst.get("synth_profile") is not None:
+                doc["synth_profile"] = inst["synth_profile"]
             if inst.get("last_patch_cancelled") is not None:
                 doc["last_patch_cancelled"] = inst["last_patch_cancelled"]
             (live_dir / fname).write_text(json.dumps(doc), encoding="utf-8")
@@ -250,6 +254,7 @@ if cmd == "push":
             root = ET.fromstring(patch_file.read_text(encoding="utf-8"))
             expected_rev = int(root.attrib["edit_rev"])
             new_payload = ET.tostring(root.find("REZA"), encoding="unicode")
+            pdoc = {}
         else:
             pdoc = json.loads(patch_file.read_text(encoding="utf-8"))
             expected_rev = int(pdoc["edit_rev"])
@@ -265,6 +270,9 @@ if cmd == "push":
             continue
 
         inst["payload"] = new_payload
+        for sk in ("song_mode", "note_map", "synth_profile"):
+            if sk in pdoc:
+                inst[sk] = pdoc[sk]
         # Seen on a real host: replacing a still queued patch keeps the same revision
         if not (inst.get("sticky_queued_rev") and inst.get("queued")):
             inst["edit_rev"] += 1
@@ -759,6 +767,82 @@ class LinkBridgeUnitTest(unittest.TestCase):
             self.assertEqual(res["results"]["trado-1"]["status"], "timeout")
             self.assertEqual(res["rollback"]["casal-1"]["status"], "applied")
             self.assertEqual(fake.read_state()["instances"]["casal-1"]["payload"]["key"]["root"], "A")
+
+    def test_instance_setting_ops_apply_validate_and_revert(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            st = _base_state()
+            st["instances"]["trado-1"]["note_map"] = "Reza"
+            st["instances"]["trado-1"]["song_mode"] = False
+            st["instances"]["casal-1"]["synth_profile"] = ""
+            st["instances"]["casal-1"]["song_mode"] = False
+            fake = FakeLinkEnv(Path(tmp), st)
+            mgr = self._activate(fake)
+
+            read = mgr.read_session()
+            by_id = {i["id"]: i for i in read["instances"]}
+            self.assertEqual(by_id["trado-1"]["note_map"], "Reza")
+            self.assertFalse(by_id["trado-1"]["song_mode"])
+            self.assertEqual(by_id["casal-1"]["synth_profile"], "")
+            self.assertFalse(by_id["casal-1"]["song_mode"])
+
+            # Invalid value or op fails validation without pushing.
+            bad = mgr.apply_edit(
+                [
+                    {"id": "trado-1", "ops": [{"op": "clear", "path": "note_map"}]},
+                    {"id": "casal-1", "ops": [{"op": "set", "path": "song_mode", "value": "yes"}]},
+                ]
+            )
+            self.assertFalse(bad["ok"])
+            self.assertEqual(bad["status"], "validation_failed")
+            self.assertIn("trado-1", bad["validation_errors"])
+            self.assertIn("casal-1", bad["validation_errors"])
+
+            # Unchanged setting-only edit does not push.
+            noop = mgr.apply_edit(
+                [{"id": "trado-1", "ops": [{"op": "set", "path": "note_map", "value": "Reza"}]}]
+            )
+            self.assertTrue(noop["ok"])
+            self.assertEqual(noop["status"], "unchanged")
+
+            # Apply note_map + song_mode on Trado and synth_profile + song_mode + track/name on Casal.
+            res = mgr.apply_edit(
+                [
+                    {
+                        "id": "trado-1",
+                        "ops": [
+                            {"op": "set", "path": "note_map", "value": "MY DRUM CORE"},
+                            {"op": "set", "path": "song_mode", "value": True},
+                        ],
+                    },
+                    {
+                        "id": "casal-1",
+                        "ops": [
+                            {"op": "set", "path": "synth_profile", "value": "arturia"},
+                            {"op": "set", "path": "song_mode", "value": True},
+                            {"op": "set", "path": "1/name", "value": "Drop"},
+                        ],
+                    },
+                ]
+            )
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["results"]["trado-1"]["note_map"], "MY DRUM CORE")
+            self.assertTrue(res["results"]["trado-1"]["song_mode"])
+            self.assertEqual(res["results"]["casal-1"]["synth_profile"], "arturia")
+            self.assertTrue(res["results"]["casal-1"]["song_mode"])
+            after = fake.read_state()["instances"]
+            self.assertEqual(after["trado-1"]["note_map"], "MY DRUM CORE")
+            self.assertTrue(after["trado-1"]["song_mode"])
+            self.assertEqual(after["casal-1"]["synth_profile"], "arturia")
+            self.assertTrue(after["casal-1"]["song_mode"])
+
+            # Revert restores note_map, song_mode and synth_profile on both instances.
+            rev = mgr.revert_edit(res["edit_id"])
+            self.assertTrue(rev["ok"], rev)
+            reverted = fake.read_state()["instances"]
+            self.assertEqual(reverted["trado-1"]["note_map"], "Reza")
+            self.assertFalse(reverted["trado-1"]["song_mode"])
+            self.assertEqual(reverted["casal-1"]["synth_profile"], "")
+            self.assertFalse(reverted["casal-1"]["song_mode"])
 
 
 if __name__ == "__main__":

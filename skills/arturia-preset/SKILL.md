@@ -5,7 +5,7 @@ description: "Design and validate original VST3 presets (.vstpreset) for ten ver
 
 # Arturia Preset Authoring
 
-**Experimental.** Do not offer this workflow as a supported way to load a preset in a DAW or change an open synth. Native browser import, DAW loading and runtime preset changes are not verified; an offline render or state reload does not establish DAW compatibility. Explain these limits before generating files.
+**Experimental.** Do not offer `.vstpreset`/`.aupreset` authoring as a verified DAW/browser load path: native Arturia browser import, DAW loading and runtime Program Change are unverified; offline validation does not establish DAW compatibility. (Live tweaks to exposed VST3 params of an open Arturia synth via an optional DAW MCP are separate — see Validation §5.)
 
 Design original `.vstpreset` patches from Arturia's neutral `Default` init templates or export indexed catalog presets with `pazo-mcp` (`list_catalog`, `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset`), standalone or for a Bitwig Pazo session.
 
@@ -47,4 +47,4 @@ Write `.aupreset` (preferred for macOS AU hosts: Logic, Ableton AU, LUNA, Studio
 2. `export_arturia_preset` reloads state in a fresh host before writing and reports `license_status: "unchecked"`.
 3. Report verified `parameters` and `audio` metrics (`rms`, `peak`, `parameters_verified`), or explicitly **"audio not checked"** with the reason.
 4. For an experimental Bitwig session, place `manifest_instrument` on a `chain: "casal"` track with `casal.synth_profile: "arturia"`. State honestly that DAW playback, Arturia browser import, and runtime Program Change are unverified.
-5. **Live editing & macOS AU:** With an optional DAW MCP connected, prefer live VST3 parameter edits (read first). For full preset files on macOS AU hosts, prefer `.aupreset` (`create_arturia_preset`, `export_arturia_preset`, `describe_arturia_preset`, `export_aupreset`) over `.vstpreset`, which Arturia's browser rejects.
+5. **Live editing & macOS AU:** With an optional DAW MCP (`reaper-mcp`, `ableton-mcp`, `wigai`), prefer **live VST3 parameter sculpting** on the open Arturia synth (read params first) — especially when the user dislikes the sound — or offer swapping the synth, rather than only suggesting manual browser presets. Never pass Arturia browser preset names to REAPER's `set_fx_preset`. For AU hosts, prefer `.aupreset` (`export_aupreset`) over `.vstpreset`, which Arturia's browser rejects.

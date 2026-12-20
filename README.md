@@ -33,7 +33,7 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 
 ### Prerequisites
 
-1. Install **[Trado & Casal for macOS](https://github.com/valongo-audio/trado-casal/releases/download/v1.0.0-beta.10/Trado-Casal-macOS-beta10.pkg)** (one signed installer that also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory Vital presets). Match the Pazo release to your Trado & Casal installer. On macOS, leave **Pazo — AI assistant** selected in that installer and it installs and registers Pazo for you: skip the install command below.
+1. Install **[Trado & Casal for macOS](https://github.com/valongo-audio/trado-casal/releases/download/v1.0.0-beta.11/Trado-Casal-macOS-beta11.pkg)** (one signed installer that also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory Vital presets). Match the Pazo release to your Trado & Casal installer. On macOS, leave **Pazo — AI assistant** selected in that installer and it installs and registers Pazo for you: skip the install command below.
 2. Have Python 3.12+ (or [uv](https://docs.astral.sh/uv/getting-started/installation/)) and an MCP-compatible AI app (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode, or LM Studio).
 3. Optional instruments for full multi-track sessions: a drum plug-in of your choice for Trado, plus **Vital** and/or **Surge XT** for Casal synth tracks and preset design.
 
@@ -42,7 +42,7 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.12/pazo-1.0.0b12-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.13/pazo-1.0.0b13-py3-none-any.whl"
 pazo setup
 ```
 
@@ -67,6 +67,16 @@ Pazo has **zero internal dependency** on external DAW MCPs and works standalone 
 - **REAPER — [TwelveTake Studios REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp)** by **TwelveTake Studios LLC** (`MIT`): `pazo setup --reaper-mcp` (see [docs/REAPER-MCP.md](docs/REAPER-MCP.md)).
 - **Ableton Live — [AbletonMCP](https://github.com/ahujasid/ableton-mcp)** by **Siddharth Ahuja (`ahujasid`)** (`MIT`): `pazo setup --ableton-mcp` (installs the SHA-256-verified Remote Script and registers `ableton-mcp`).
 - **Bitwig Studio — [WigAI](https://github.com/fabb/WigAI)** by **fabb** (`MIT`): `pazo setup --bitwig-mcp` (installs the SHA-256-verified `WigAI.bwextension` and registers `http://localhost:61169/mcp`).
+
+### Prompts that use a DAW integration
+
+REAPER is the integration we have tested most, with very good results.
+
+- *“Build my 6-track template in REAPER with Trado, Casal and Vital, then fill it with a 112 BPM indie pop verse and chorus.”*
+- *“List the FX parameters on the Bass track in REAPER, then lower the filter cutoff slightly and add a touch of resonance.”*
+- *“Add a sidechain in REAPER so the bass ducks under the kick.”*
+- *“Read the configured parameters on the Chords synth in Ableton and open the filter cutoff slightly.”*
+- *“Read the current device parameters on my selected Lead synth in Bitwig and soften the attack.”*
 
 See [docs/DAW-MCPS.md](docs/DAW-MCPS.md) for in-DAW activation steps, VST3 parameter caveats, and limitations. These projects are separate third-party open-source tools (not bundled or required by Pazo), and setup does not certify DAW playback or plug-in compatibility.
 
