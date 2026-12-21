@@ -89,7 +89,7 @@ def test_wheel_packaged_guides_and_setup(tmp_path):
         assert resolve_repo_root() == package_root
         assert "Valongo Audio" in (package_root / "rules/AGENTS.md").read_text(encoding="utf-8")
         for trado, expected in (
-            (False, {"pazo", "manifest", "template", "live", "trado", "casal", "reza", "vital", "surge", "mix"}),
+            (False, {"pazo", "manifest", "template", "live", "trado", "casal", "reza", "vital", "surge", "arturia", "mix"}),
             (True, {"trado", "live"}),
         ):
             listing = tool_format_guide("list", trado=trado)["guides"]

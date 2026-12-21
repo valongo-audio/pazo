@@ -367,6 +367,18 @@ def casal_packaged_vital_presets_dir(
     return None
 
 
+def casal_packaged_surge_presets_dir(
+    *, platform_name: str | None = None, env: dict[str, str] | None = None,
+) -> Path | None:
+    """Find Casal's installer-provided Surge XT presets."""
+    override = (env if env is not None else os.environ).get("PAZO_CASAL_SURGE_PRESETS_DIR")
+    if override:
+        return Path(override).expanduser()
+    if normalize_platform(platform_name) == "darwin":
+        return Path("/Library/Application Support/Valongo Audio/Casal/Presets/Surge XT")
+    return None
+
+
 def vital_pazo_bank_dir(
     home: Path | None = None,
     *,

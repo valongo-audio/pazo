@@ -18,6 +18,7 @@ from pazo.setup_env import (
     build_opencode_mcp_entry,
     build_pazo_mcp_entry,
     install_casal_vital_presets,
+    install_casal_surge_presets,
     main as setup_main,
     run_setup,
 )
@@ -479,3 +480,24 @@ def test_cli_default_profile_renders_reza_like_any_preset(tmp_path: Path, capsys
     assert "kit.rezakit" in out.out + out.err
     assert "release" not in (out.out + out.err).lower()
 
+
+
+def test_casal_surge_presets_setup_and_uninstall(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    src = tmp_path / "source"
+    (src / "Chords").mkdir(parents=True)
+    (src / "Chords/Horizon.fxp").write_bytes(b"factory")
+    bank = home / "Documents/Surge XT/Patches/Casal"
+    own = bank / "Chords/My patch.fxp"
+    own.parent.mkdir(parents=True)
+    own.write_bytes(b"mine")
+    install_casal_surge_presets(home=home, platform_name="darwin", env={}, source_dir=src)
+    assert (bank / "Chords/Horizon.fxp").read_bytes() == b"factory"
+    install_casal_surge_presets(home=home, platform_name="darwin", env={}, source_dir=src, uninstall=True)
+    assert own.read_bytes() == b"mine"
+    assert not (bank / "Chords/Horizon.fxp").exists()
+    collision = bank / "Chords/Horizon.fxp"
+    collision.write_bytes(b"user-modified")
+    install_casal_surge_presets(home=home, platform_name="darwin", env={}, source_dir=src)
+    install_casal_surge_presets(home=home, platform_name="darwin", env={}, source_dir=src, uninstall=True)
+    assert collision.read_bytes() == b"user-modified"

@@ -24,6 +24,8 @@ from typing import Any
 from . import __version__
 from .paths import (
     casal_packaged_vital_presets_dir,
+    casal_packaged_surge_presets_dir,
+    surge_casal_bank_dir,
     claude_desktop_config_dir,
     normalize_platform,
     opencode_config_dir,
@@ -126,38 +128,22 @@ def install_surge_skin(
     return dst
 
 
-def install_casal_vital_presets(
-    *,
-    home: Path | None = None,
-    platform_name: str | None = None,
-    env: dict[str, str] | None = None,
-    dry_run: bool = False,
-    uninstall: bool = False,
-    source_dir: Path | None = None,
+def _install_casal_preset_bank(
+    src: Path | None, dst: Path, *, extension: str, label: str,
+    dry_run: bool, uninstall: bool, update_existing: bool,
 ) -> Path:
-    """Copy Casal's factory Vital presets from the installer into the user's Vital "Casal" bank.
-
-    Only files that ship with Casal are written or removed; the musician's own presets in that
-    folder are never touched. Returns the bank directory.
-    """
-    resolved_home = (home or Path.home()).expanduser().resolve()
-    plat = normalize_platform(platform_name)
-    src = source_dir or casal_packaged_vital_presets_dir(platform_name=plat, env=env)
-    dst = vital_casal_bank_dir(resolved_home, platform_name=plat, env=env)
-    label = "Vital Casal Presets"
-
+    """Install one Casal bank, preserving the existing policy for each synth."""
     if src is None or not src.is_dir():
         if not uninstall:
             print(f"  [{'INFO':12s}] {label:18s} not installed: install Trado & Casal with the macOS installer")
         return dst
-    presets = sorted(p.relative_to(src) for p in src.rglob("*.vital") if p.is_file())
-
+    presets = sorted(p.relative_to(src) for p in src.rglob(f"*{extension}") if p.is_file())
     if uninstall:
-        removed = [rel for rel in presets if (dst / rel).is_file()]
-        for rel in removed:
-            if not dry_run:
-                (dst / rel).unlink()
+        removed = [rel for rel in presets if (dst / rel).is_file() and
+                   (update_existing or (dst / rel).read_bytes() == (src / rel).read_bytes())]
         if not dry_run:
+            for rel in removed:
+                (dst / rel).unlink()
             for folder in sorted({(dst / rel).parent for rel in removed}, key=lambda d: len(d.parts), reverse=True):
                 while folder != dst.parent and folder.is_dir() and not any(folder.iterdir()):
                     folder.rmdir()
@@ -166,8 +152,8 @@ def install_casal_vital_presets(
             action = "WOULD REMOVE" if dry_run else "REMOVED"
             print(f"  [{action:12s}] {label:18s} {len(removed)} preset(s) from {dst}")
         return dst
-
-    changed = [rel for rel in presets if not (dst / rel).is_file() or (dst / rel).read_bytes() != (src / rel).read_bytes()]
+    changed = [rel for rel in presets if not (dst / rel).exists() or
+               (update_existing and (dst / rel).is_file() and (dst / rel).read_bytes() != (src / rel).read_bytes())]
     if not changed:
         print(f"  [{'OK':12s}] {label:18s} {dst} ({len(presets)} presets)")
         return dst
@@ -179,6 +165,34 @@ def install_casal_vital_presets(
         shutil.copyfile(src / rel, dst / rel)
     print(f"  [{'INSTALLED':12s}] {label:18s} {len(changed)} preset(s) to {dst}")
     return dst
+
+
+def install_casal_vital_presets(
+    *, home: Path | None = None, platform_name: str | None = None,
+    env: dict[str, str] | None = None, dry_run: bool = False,
+    uninstall: bool = False, source_dir: Path | None = None,
+) -> Path:
+    """Install or update Casal's packaged Vital bank."""
+    resolved_home = (home or Path.home()).expanduser().resolve()
+    plat = normalize_platform(platform_name)
+    src = source_dir or casal_packaged_vital_presets_dir(platform_name=plat, env=env)
+    dst = vital_casal_bank_dir(resolved_home, platform_name=plat, env=env)
+    return _install_casal_preset_bank(src, dst, extension=".vital", label="Vital Casal Presets",
+                                      dry_run=dry_run, uninstall=uninstall, update_existing=True)
+
+
+def install_casal_surge_presets(
+    *, home: Path | None = None, platform_name: str | None = None,
+    env: dict[str, str] | None = None, dry_run: bool = False,
+    uninstall: bool = False, source_dir: Path | None = None,
+) -> Path:
+    """Install missing Casal Surge XT presets, preserving existing user files."""
+    resolved_home = (home or Path.home()).expanduser().resolve()
+    plat = normalize_platform(platform_name)
+    src = source_dir or casal_packaged_surge_presets_dir(platform_name=plat, env=env)
+    dst = surge_casal_bank_dir(resolved_home, platform_name=plat, env=env)
+    return _install_casal_preset_bank(src, dst, extension=".fxp", label="Surge XT Casal Presets",
+                                      dry_run=dry_run, uninstall=uninstall, update_existing=False)
 
 
 def resolve_repo_root() -> Path:
@@ -909,6 +923,9 @@ def run_setup(
                 )
 
     if profile in SYNTH_PROFILES:
+        install_casal_surge_presets(
+            home=resolved_home, platform_name=plat, env=env, dry_run=dry_run, uninstall=uninstall,
+        )
         install_casal_vital_presets(
             home=resolved_home,
             platform_name=plat,
