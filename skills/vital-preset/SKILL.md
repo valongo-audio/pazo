@@ -23,7 +23,7 @@ Before any parameter or file, get from the request:
 - Character: 3–4 concrete adjectives (*warm, woody, resonant, intimate*, not *nice*).
 - Movement over a note and a phrase, from the brief, not habit.
 - Dynamics: what soft notes and accents do (level, timbre, attack, or nothing).
-- Space: how much and what kind; fully dry is valid.
+- Space & finish: built-in FX character/space (fully dry only when the style calls for it).
 - Reference: none, a WAV path, a local AU synth (only on macOS, through `pazo au-render`), or a described hardware family.
 - Destination and count (one patch, a pack, or one per `.casalsong` track).
 
@@ -36,9 +36,9 @@ In every mode, pick the output path and each patch's identity first, then author
 ### Mode 1 — From a Musical Description
 
 1. Check `list_catalog(category="vital_presets")` only when reusing an installed preset makes sense; for custom sound design, start from scratch.
-2. Decide each sound's identity: its source (wavetable motion, FM/RM between oscillators, sync, formant/spectral warps, noise, stacked harmonics, custom frames…), whether it needs a filter and which model (Analog, Dirty, Ladder, Digital, Diode, Formant, Comb, Phaser), and its envelope. In a set, every track gets a clearly different architecture unless the brief asks otherwise. If the other synth clearly suits the sound better (a Karplus pluck, a formant vocal), say so first.
+2. Decide each sound's identity: its source (wavetable motion, FM/RM between oscillators, sync, formant/spectral warps, noise, stacked harmonics, custom frames…), whether it needs a filter and which model (Analog, Dirty, Ladder, Digital, Diode, Formant, Comb, Phaser), and its envelope. In a set, every track gets a clearly different architecture unless the brief asks otherwise. If another installed synth clearly suits the sound better, say so first.
 3. `list_vital_parameters()` lists unit suffixes (`_hz`, `_ms`, `_s`, `_pct`, `_db`), the built-in wavetables, the custom frame spec, and every warp, spectral-morph, filter and FX option.
-4. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., modulations=..., macro_names=...)`. Enable the oscillators you want and turn on only the filters and FX the sound needs.
+4. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., modulations=..., macro_names=...)`. Enable the oscillators you want and shape a finished patch using the filters and built-in FX that elevate the sound.
 
 ### Mode 2 — From a Reference (WAV, Local AU, or Hardware Family)
 
@@ -54,12 +54,12 @@ Capture the recognizable timbral DNA of a reference without cloning or sampling 
 
 Valid is not enough. An excellent preset:
 
-- Sounds full and intentional at rest (`CC 1 = 0`, `CC 74 = 0`, Macros at `0.0`).
+- Sounds full, finished and production-ready at rest (`CC 1 = 0`, `CC 74 = 0`, Macros at `0.0`) — not a raw oscillator-and-filter sketch: use Vital's built-in shaping, EQ, dynamics, modulation and spatial FX whenever they serve the brief (controlled tails in multi-track sessions; dry only when that is the point).
 - Follows from the brief: source, filter (or none), envelope and space fit the genre, character and role.
-- Has clear `CC 1` and `CC 74` travel with `peak < 0.98` throughout: `CC 1` adds intensity in whatever way suits (brightness, FM index, fold, drive, vibrato, unison, level…); `CC 74` changes character or space (morph, warp, formant, resonance, width, tails…).
+- Has clear `CC 1` and `CC 74` travel with `peak < 0.98` throughout: `CC 1` adds intensity; `CC 74` changes character or space.
 - Responds to velocity as the part needs: timbre, level, attack, or deliberately nothing.
 - Names each Macro for what it audibly does.
-- Uses Vital's depth when it helps: wavetable motion (`osc_N_wave_frame` modulation), custom frames, warp/FM/RM (`osc_N_distortion_type`), spectral morph, stack styles, all eight filter models, modulation curves.
+- Uses Vital's synthesis and FX depth when it helps (wavetable motion, custom frames, warp/FM/RM, spectral morph, filter models, modulation curves, full FX rack).
 - Is mix-ready: mono low end on `bass`, high-pass `~80–130 Hz` on poly roles, controlled FX tails, resting RMS inside the `validate_audio` window.
 
 ## Synth Strengths & UI Organization

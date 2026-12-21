@@ -19,7 +19,7 @@ Call `doctor` first unless the environment was already checked in this conversat
 
 Clarify before authoring if the prompt leaves these open:
 
-- Target instrument among installed `authoring_supported` models (or catalog export when an acoustic/electromechanical/sampled or complex factory timbre fits better). When unspecified, pick from `doctor` (and any connected DAW MCP) by sonic character without role bias (only monosynths are limited to monophonic parts); if the brief is open, propose 2–3 genuinely contrasted options (recommended first, noting sonic trade-off and author vs. catalog vs. runtime sculpting).
+- Target instrument from `doctor` (and any connected DAW MCP), chosen by musical fit and whether authoring (`authoring_supported: true`), catalog export, or live runtime sculpting serves the sound best. If the brief is open, propose 2–3 genuinely contrasted options (recommended first), noting the sonic trade-off and mode.
 - Role (`bass`, `chords`, `arpeggio`, `melody`, `pad`), genre, tempo, character (3–4 concrete adjectives), envelope shape, and destination.
 - Called by another agent (such as `pazo`): ask that agent; inside `/pazo`, Pazo's intake rule governs user questions.
 - Called by a person: ask one round of 1–3 closed questions with a recommended pick first. Minor defaults (filename, descriptive preset name) need no question; state them in the summary.
@@ -29,7 +29,7 @@ Clarify before authoring if the prompt leaves these open:
 Read `references/AUTHORING.md` (or `format_guide("arturia")`) for per-synth control summaries, discrete interval values, and DAW delivery notes.
 
 1. Call `list_arturia_parameters(instrument=...)` to inspect the exact normalized controls (`0.0` to `1.0`), discrete `intervals` (`index / intervals`), and the verified `expression` map (`CC 74` Brightness, `CC 71` Timbre, `CC 77` Movement, `CC 1` Mod Wheel) for Casal's `arturia` synth profile.
-2. Shape oscillator mix/waveforms, filter cutoff/resonance/envelope, modulation, chorus/FX, and amp envelope for the musical role starting from the installed `Default` init template. Never read or copy third-party presets as authoring input.
+2. Deliver a finished, production-ready patch — not a raw oscillator-and-filter sketch: shape oscillators, filter, envelopes, modulation, and the synth's exposed built-in FX (drive/saturation, EQ, chorus, delay, reverb) starting from the installed `Default` init template whenever they serve the brief (controlled tails in multi-track sessions; dry only when that dryness is the point). Never read or copy third-party presets as authoring input.
 3. Call `create_arturia_preset(instrument, output_path, preset_name, params)` with an original descriptive name (no third-party artist, song or brand names; author is stamped as `"Valongo Audio"`).
 4. To refine an earlier Pazo Arturia preset, pass `source_path` pointing to that `.vstpreset` and either a new `output_path` or `overwrite=true`. Editing third-party presets is rejected.
 5. To reuse an existing preset from the local Arturia catalog without modifying it, call `export_arturia_preset(instrument, output_path, preset_id=...)` (or `preset_name` / `preset_path`). Original vendor/user metadata is preserved untouched; exported presets cannot be passed to `create_arturia_preset(..., source_path=...)`.

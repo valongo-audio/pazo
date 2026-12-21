@@ -392,6 +392,9 @@ KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("osc1_mute", "a_mute_o1", 0, "bool", 0.0, 1.0, "Osc 1 mute (0=on, 1=muted)"),
     SurgeParamSpec("osc1_param0", "a_osc1_param0", 2, "raw", -1.0, 1.0, "Osc 1 primary shape / M-ratio / model"),
     SurgeParamSpec("osc1_param1", "a_osc1_param1", 2, "raw", -1.0, 1.0, "Osc 1 secondary shape / FM amount"),
+    SurgeParamSpec("osc1_param2", "a_osc1_param2", 2, "raw", -1.0, 1.0, "Osc 1 param 2 (sub / decay / window shape)"),
+    SurgeParamSpec("osc1_param3", "a_osc1_param3", 2, "raw", -60.0, 70.0, "Osc 1 param 3 (sync / formant / decay 2)"),
+    SurgeParamSpec("osc1_param4", "a_osc1_param4", 2, "raw", -60.0, 70.0, "Osc 1 param 4 (skew / bitcrush / stiffness)"),
     SurgeParamSpec("osc1_param5", "a_osc1_param5", 2, "raw", 0.0, 1.0, "Osc 1 unison detune"),
     SurgeParamSpec("osc1_unison", "a_osc1_param6", 0, "int", 1.0, 16.0, "Osc 1 unison voice count"),
     SurgeParamSpec("osc2_type", "a_osc2_type", 0, "osc_type", 0.0, 11.0, "Osc 2 algorithm"),
@@ -401,6 +404,10 @@ KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("osc2_mute", "a_mute_o2", 0, "bool", 0.0, 1.0, "Osc 2 mute (0=on, 1=muted)"),
     SurgeParamSpec("osc2_param0", "a_osc2_param0", 2, "raw", -1.0, 1.0, "Osc 2 primary shape parameter"),
     SurgeParamSpec("osc2_param1", "a_osc2_param1", 2, "raw", -1.0, 1.0, "Osc 2 secondary shape parameter"),
+    SurgeParamSpec("osc2_param2", "a_osc2_param2", 2, "raw", -1.0, 1.0, "Osc 2 param 2"),
+    SurgeParamSpec("osc2_param3", "a_osc2_param3", 2, "raw", -60.0, 70.0, "Osc 2 param 3"),
+    SurgeParamSpec("osc2_param4", "a_osc2_param4", 2, "raw", -60.0, 70.0, "Osc 2 param 4"),
+    SurgeParamSpec("osc2_param5", "a_osc2_param5", 2, "raw", 0.0, 1.0, "Osc 2 unison detune"),
     SurgeParamSpec("osc2_unison", "a_osc2_param6", 0, "int", 1.0, 16.0, "Osc 2 unison voice count"),
     SurgeParamSpec("osc3_type", "a_osc3_type", 0, "osc_type", 0.0, 11.0, "Osc 3 algorithm"),
     SurgeParamSpec("osc3_octave", "a_osc3_octave", 0, "int", -3.0, 3.0, "Osc 3 octave offset"),
@@ -409,6 +416,10 @@ KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("osc3_pitch", "a_osc3_pitch", 2, "raw", -12.0, 12.0, "Osc 3 semitone/fine pitch"),
     SurgeParamSpec("osc3_param0", "a_osc3_param0", 2, "raw", -1.0, 1.0, "Osc 3 primary shape parameter"),
     SurgeParamSpec("osc3_param1", "a_osc3_param1", 2, "raw", -1.0, 1.0, "Osc 3 secondary shape parameter"),
+    SurgeParamSpec("osc3_param2", "a_osc3_param2", 2, "raw", -1.0, 1.0, "Osc 3 param 2"),
+    SurgeParamSpec("osc3_param3", "a_osc3_param3", 2, "raw", -60.0, 70.0, "Osc 3 param 3"),
+    SurgeParamSpec("osc3_param4", "a_osc3_param4", 2, "raw", -60.0, 70.0, "Osc 3 param 4"),
+    SurgeParamSpec("osc3_param5", "a_osc3_param5", 2, "raw", 0.0, 1.0, "Osc 3 unison detune"),
     SurgeParamSpec("osc3_unison", "a_osc3_param6", 0, "int", 1.0, 16.0, "Osc 3 unison voice count"),
     # Filters & Waveshaper
     SurgeParamSpec("filter1_type", "a_filter1_type", 0, "filter_type", 0.0, 33.0, "Filter 1 model (vintage_ladder/obxd12/obxd24/k35_lp/diode/lp24/...)"),
@@ -432,8 +443,11 @@ KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("filter_sustain", "a_env2_sustain", 2, "pct", 0.0, 1.0, "Filter EG sustain"),
     SurgeParamSpec("filter_release", "a_env2_release", 2, "log2_s", -8.0, 5.0, "Filter EG release"),
     SurgeParamSpec("lfo1_rate", "a_lfo0_rate", 2, "log2_hz", -7.0, 9.0, "Voice LFO 1 rate"),
+    SurgeParamSpec("lfo1_amp", "a_lfo0_magnitude", 2, "pct", 0.0, 1.0, "Voice LFO 1 amplitude"),
     SurgeParamSpec("lfo2_rate", "a_lfo1_rate", 2, "log2_hz", -7.0, 9.0, "Voice LFO 2 rate"),
+    SurgeParamSpec("lfo2_amp", "a_lfo1_magnitude", 2, "pct", 0.0, 1.0, "Voice LFO 2 amplitude"),
     SurgeParamSpec("lfo3_rate", "a_lfo2_rate", 2, "log2_hz", -7.0, 9.0, "Voice LFO 3 rate"),
+    SurgeParamSpec("lfo3_amp", "a_lfo2_magnitude", 2, "pct", 0.0, 1.0, "Voice LFO 3 amplitude"),
     # Mixer extras, FM and filter routing
     SurgeParamSpec("noise_level", "a_level_noise", 2, "amp", 0.0, 1.0, "Noise generator level"),
     SurgeParamSpec("noise_mute", "a_mute_noise", 0, "bool", 0.0, 1.0, "Noise mute (0=on, 1=muted)"),
@@ -1380,30 +1394,117 @@ def _extract_extra_osc_wt_names(root: ET.Element) -> dict[int, str]:
     return names
 
 
-def _apply_wavetable_osc_defaults(params_el: ET.Element, prefix: str, osc_num: int, osc_type_id: int) -> None:
-    """Reset Classic defaults (param1=0.5, param2=0.5) to clean Wavetable/Window defaults.
+_OSC_TYPE_DEFAULTS: dict[int, tuple[tuple[int, float | int, dict[str, str]], ...]] = {
+    OSC_TYPES["sine"]: (
+        (0, 0, {}),
+        (2, 0.0, {"extend_range": "1", "deform_type": "0"}),
+        (0, 1, {}),
+        (2, -60.0, {"deactivated": "1"}),
+        (2, 70.0, {"deactivated": "1"}),
+        (2, 0.1, {"extend_range": "0"}),
+        (0, 1, {}),
+    ),
+    OSC_TYPES["wavetable"]: (
+        (2, 0.0, {"extend_range": "1"}),
+        (2, 0.0, {}),
+        (2, 0.0, {}),
+        (2, 0.0, {}),
+        (2, 0.0, {}),
+        (2, 0.1, {"extend_range": "0"}),
+        (0, 1, {}),
+    ),
+    OSC_TYPES["sh_noise"]: (
+        (2, 0.0, {}),
+        (2, 0.5, {}),
+        (0, 0, {}),
+        (0, 0, {}),
+        (2, 0.0, {}),
+        (2, 0.1, {}),
+        (0, 1, {}),
+    ),
+    OSC_TYPES["fm3"]: (
+        (2, 0.0, {}),
+        (2, 1.0, {"extend_range": "0"}),
+        (2, 0.0, {}),
+        (2, 1.0, {"extend_range": "0"}),
+        (2, 0.0, {}),
+        (2, 1.0, {}),
+        (2, 0.0, {"extend_range": "0"}),
+    ),
+    OSC_TYPES["fm2"]: (
+        (2, 0.0, {}),
+        (0, 1, {"extend_range": "1"}),
+        (2, 0.0, {}),
+        (0, 1, {}),
+        (2, 0.0, {"extend_range": "0"}),
+        (2, 0.0, {}),
+        (2, 0.0, {"extend_range": "1", "deform_type": "0"}),
+    ),
+    OSC_TYPES["window"]: (
+        (2, 0.0, {"extend_range": "1"}),
+        (2, 0.0, {}),
+        (0, 0, {}),
+        (2, 0.0, {"deactivated": "1"}),
+        (2, 0.0, {"deactivated": "1"}),
+        (2, 0.1, {"extend_range": "0"}),
+        (0, 1, {}),
+    ),
+    OSC_TYPES["modern"]: (
+        (2, 1.0, {}),
+        (2, 0.0, {"extend_range": "1"}),
+        (2, 0.0, {"deform_type": "0"}),
+        (2, 0.5, {}),
+        (2, 0.0, {}),
+        (2, 0.1, {"extend_range": "0"}),
+        (0, 1, {}),
+    ),
+    OSC_TYPES["string"]: (
+        (0, 0, {}),
+        (2, 1.0, {"deform_type": "34"}),
+        (2, 0.95, {"extend_range": "0"}),
+        (2, 0.95, {"extend_range": "0"}),
+        (2, 0.0, {"extend_range": "0"}),
+        (2, 0.0, {}),
+        (2, 0.0, {"deform_type": "64"}),
+    ),
+    OSC_TYPES["twist"]: (
+        (0, 0, {}),
+        (2, 0.0, {}),
+        (2, 0.0, {}),
+        (2, 0.0, {}),
+        (2, 0.0, {"extend_range": "0"}),
+        (2, 0.0, {"deactivated": "1"}),
+        (2, 0.0, {}),
+    ),
+    OSC_TYPES["alias"]: (
+        (0, 1, {}),
+        (2, 0.0, {}),
+        (2, 0.0, {"deform_type": "0"}),
+        (2, 0.0, {}),
+        (2, 8.0, {}),
+        (2, 0.1, {"extend_range": "0"}),
+        (0, 1, {}),
+    ),
+}
 
-    Verified in Surge XT 1.3.4 WavetableOscillator::init_default_values:
-    wt_morph (param0) requires extend_range="1" for smooth frame interpolation.
-    """
-    if osc_type_id == OSC_TYPES["wavetable"]:
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param0", 2, _fmt_float(0.0), extend_range="1")
-        p1 = _set_param(params_el, f"{prefix}_osc{osc_num}_param1", 2, _fmt_float(0.0))
-        p1.attrib.pop("extend_range", None)
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param2", 2, _fmt_float(0.0))
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param3", 2, _fmt_float(0.0))
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param4", 2, _fmt_float(0.0))
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param5", 2, _fmt_float(0.1), extend_range="0")
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param6", 0, "1")
-    elif osc_type_id == OSC_TYPES["window"]:
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param0", 2, _fmt_float(0.0), extend_range="1")
-        p1 = _set_param(params_el, f"{prefix}_osc{osc_num}_param1", 2, _fmt_float(0.0))
-        p1.attrib.pop("extend_range", None)
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param2", 0, "0")
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param3", 2, _fmt_float(0.0), deactivated="1")
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param4", 2, _fmt_float(0.0), deactivated="1")
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param5", 2, _fmt_float(0.1), extend_range="0")
-        _set_param(params_el, f"{prefix}_osc{osc_num}_param6", 0, "1")
+
+def _apply_osc_type_defaults(params_el: ET.Element, prefix: str, osc_num: int, osc_type_id: int) -> None:
+    """Reset inherited Classic osc defaults to clean per-algorithm Surge XT defaults."""
+    specs = _OSC_TYPE_DEFAULTS.get(osc_type_id)
+    if specs is None:
+        return
+    for idx, (vtype, val, extra) in enumerate(specs):
+        tag = f"{prefix}_osc{osc_num}_param{idx}"
+        vstr = str(val) if vtype == 0 else _fmt_float(float(val))
+        el = _set_param(params_el, tag, vtype, vstr)
+        for attr in ("extend_range", "deactivated", "deform_type"):
+            el.attrib.pop(attr, None)
+        for ek, ev in extra.items():
+            el.set(ek, ev)
+
+
+def _apply_wavetable_osc_defaults(params_el: ET.Element, prefix: str, osc_num: int, osc_type_id: int) -> None:
+    _apply_osc_type_defaults(params_el, prefix, osc_num, osc_type_id)
 
 
 def _macro_index(key: int | str) -> int:
@@ -1530,13 +1631,16 @@ def build_surge_patch_with_wavetables(
         embedded_wavetables[slot] = wt_blob
         _set_extra_osc_wt_name(root, slot, label)
 
-    # Reset Classic osc defaults to clean Wavetable/Window defaults before applying user params
+    # Reset inherited Classic osc defaults to clean per-algorithm defaults before applying user params
     for (pref, osc_n), osc_type_id in wt_enabled_oscs.items():
-        if osc_type_id in SURGE_WAVETABLE_OSC_TYPES:
-            _apply_wavetable_osc_defaults(params_el, pref, osc_n, osc_type_id)
+        _apply_osc_type_defaults(params_el, pref, osc_n, osc_type_id)
 
     for tag, vtype, vstr in resolved_user_params:
-        _set_param(params_el, tag, vtype, vstr)
+        cur_el = params_el.find(tag)
+        if cur_el is not None and "_param" in tag and cur_el.get("type") == "0":
+            _set_param(params_el, tag, 0, str(int(round(float(vstr)))))
+        else:
+            _set_param(params_el, tag, vtype, vstr)
 
     if fx:
         for slot_key, fx_cfg in fx.items():
@@ -1871,14 +1975,17 @@ def edit_surge_preset(
         if new_type not in SURGE_WAVETABLE_OSC_TYPES and slot in embedded_wts:
             embedded_wts.pop(slot, None)
             _set_extra_osc_wt_name(root, slot, None)
-        elif new_type in SURGE_WAVETABLE_OSC_TYPES:
-            cur_el = params_el.find(f"{pref}_osc{osc_n}_type")
-            cur_type = int(round(float(cur_el.get("value", "0")))) if cur_el is not None else 0
-            if cur_type != new_type:
-                _apply_wavetable_osc_defaults(params_el, pref, osc_n, new_type)
+        cur_el = params_el.find(f"{pref}_osc{osc_n}_type")
+        cur_type = int(round(float(cur_el.get("value", "0")))) if cur_el is not None else 0
+        if cur_type != new_type:
+            _apply_osc_type_defaults(params_el, pref, osc_n, new_type)
 
     for tag, vtype, vstr in resolved_user_params:
-        _set_param(params_el, tag, vtype, vstr)
+        cur_el = params_el.find(tag)
+        if cur_el is not None and "_param" in tag and cur_el.get("type") == "0":
+            _set_param(params_el, tag, 0, str(int(round(float(vstr)))))
+        else:
+            _set_param(params_el, tag, vtype, vstr)
 
     if fx:
         for slot_key, fx_cfg in fx.items():
