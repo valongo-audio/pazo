@@ -4,7 +4,7 @@ Reza is a 16-voice drum synthesizer with 5 engines that can be mixed per voice, 
 
 ## 1. Reuse or Create
 
-- **Reuse** an installed kit (`list_catalog(category="reza_kits")`) when it already matches the genre's machine idiom, drums are a supporting role, and it was not used in a recent session.
+- **Reuse** an installed kit (`list_catalog(category="reza_kits")`) when it already matches the genre's machine idiom and drums are a supporting role.
 - **Customize** an installed kit (copy, then change engines, tuning, SCULPT and master) when it is close but the brief asks for a different character.
 - **Create** when drums are a hero element, the aesthetic is unusual (industrial, organic, lo-fi, cinematic, hybrid), or the groove needs voices the installed kits lack (tuned toms, conga, cowbell, layered kicks).
 - Say which and why.

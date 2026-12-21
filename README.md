@@ -43,7 +43,7 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.16/pazo-1.0.0b16-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.17/pazo-1.0.0b17-py3-none-any.whl"
 pazo setup
 ```
 

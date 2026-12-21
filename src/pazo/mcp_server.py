@@ -307,7 +307,7 @@ def tool_list_catalog(
         if not q:
             return True
         hay = " ".join(str(v) for v in item.values()).lower()
-        return q in hay
+        return all(tok in hay for tok in q.split())
 
     result: dict[str, Any] = {
         "ok": True,
@@ -597,7 +597,7 @@ def tool_list_catalog(
         record_category("pazo_sessions", history["sessions"], history["installed"], ws_root)
         if history["installed"] == 0:
             empty_categories["pazo_sessions"] = (
-                f"No earlier Pazo sessions in {ws_root}: nothing to avoid repeating yet."
+                f"No earlier Pazo sessions found in {ws_root}."
             )
         result["history"] = history["history"]
 
@@ -1811,7 +1811,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         summary: bool | None = None,
         id: str = "",
     ) -> dict[str, Any]:
-        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, Surge XT user patches & wavetables, and Arturia installed instruments / preset metadata (`arturia_instruments`, `arturia_presets`; licenses unchecked). Compact summary by default. category="pazo_sessions" lists earlier Pazo sessions (title, synth and architecture per track, kit engines, grooves, progressions) plus a `history` digest of what to avoid repeating."""
+        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, Surge XT user patches & wavetables, and Arturia installed instruments / preset metadata (`arturia_instruments`, `arturia_presets`; licenses unchecked). Compact summary by default. Use category="pazo_sessions" only when the user asks to browse earlier workspace sessions."""
         return tool_list_catalog(category=category, query=query, limit=limit, summary=summary, id=id)
 
     @mcp.tool()

@@ -1570,3 +1570,23 @@ def test_full_profile_is_not_restricted():
     # Reza is offered like any product; a machine without it learns that from doctor, not from a block.
     assert "reza" in json.dumps(listed(full)).lower()
     assert "say so and continue" in full.instructions
+
+
+def test_list_catalog_matches_multi_word_queries(tmp_path, monkeypatch):
+    import pazo.mcp_server as mcp_server
+
+    songs_dir = tmp_path / "Trado" / "Songs"
+    songs_dir.mkdir(parents=True)
+    (songs_dir / "Midnight Acid Groove.tradosong").write_text(
+        json.dumps({"schema": 1, "type": "song", "name": "Midnight Acid Groove", "tempo": 128, "parts": [{"name": "A", "bars": 4}]}),
+        encoding="utf-8",
+    )
+    (songs_dir / "Morning Breeze.tradosong").write_text(
+        json.dumps({"schema": 1, "type": "song", "name": "Morning Breeze", "tempo": 90, "parts": [{"name": "A", "bars": 4}]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mcp_server, "trado_songs_dir", lambda home=None, **kw: songs_dir)
+    res = tool_list_catalog(category="trado_songs", query="groove midnight")
+    assert res["ok"] is True
+    names = [item["name"] for item in res["items"]["trado_songs"]]
+    assert names == ["Midnight Acid Groove"]

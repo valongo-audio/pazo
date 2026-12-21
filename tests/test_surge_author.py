@@ -315,6 +315,34 @@ class SurgeAuthorTest(unittest.TestCase):
                 self.assertIn(field, msg)
                 self.assertIn(f"missing {missing}", msg)
 
+    def test_non_classic_osc_types_reset_defaults_and_expose_extra_params(self) -> None:
+        import xml.etree.ElementTree as ET
+        from pazo.surge_author import list_surge_parameters
+
+        aliases = {p["alias"] for p in list_surge_parameters()["parameters"]}
+        for expected in ("osc1_param2", "osc1_param3", "osc1_param4", "osc2_param5", "osc3_param5", "lfo1_amp", "lfo2_amp", "lfo3_amp"):
+            self.assertIn(expected, aliases)
+
+        mods = [
+            {"source": "modwheel", "destination": "filter1_cutoff", "depth": 12.0},
+            {"source": "macro1", "destination": "filter1_cutoff", "depth": 8.0},
+            {"source": "macro2", "destination": "lfo1_rate", "depth": 1.0},
+            {"source": "macro3", "destination": "filter1_resonance", "depth": 0.2},
+            {"source": "macro4", "destination": "send1", "depth": 0.2},
+        ]
+        xml_str = build_surge_patch_xml(
+            "String Test",
+            "lead",
+            params={"osc1_type": "string", "osc2_mute": 1, "osc3_mute": 1, "lfo1_amp": 0.4, "osc1_param4": 0.1},
+            modulations=mods,
+        )
+        params_el = ET.fromstring(xml_str).find("parameters")
+        self.assertEqual(params_el.find("a_osc1_param0").get("type"), "0")
+        self.assertEqual(float(params_el.find("a_osc1_param2").get("value")), 0.95)
+        self.assertEqual(float(params_el.find("a_osc1_param3").get("value")), 0.95)
+        self.assertAlmostEqual(float(params_el.find("a_osc1_param4").get("value")), 0.1, places=4)
+        self.assertAlmostEqual(float(params_el.find("a_lfo0_magnitude").get("value")), 0.4, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()

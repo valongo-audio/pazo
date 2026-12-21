@@ -25,23 +25,23 @@ Turn a musical prompt into a session using installed plugins.
 ### 1. Setup
 
 - Call `doctor` first. For live work, discover the DAW MCP tools and inspect the project and Link state (see LIVE-EDITING). Report missing products with fix hints and use what is installed; stop if no instrument or sequencer works.
-- Call `list_catalog` once per category needed (`reza_kits`, `casal_songs`, `vital_presets`…) with `query`; never `"all"`. Always query `pazo_sessions` once.
+- Call `list_catalog` only for the categories needed (`reza_kits`, `casal_songs`, `vital_presets`, `arturia_presets`…) with `query`; never `"all"`.
 
 ### 2. One question round
 
 Ask in one message only what you cannot decide yourself, then wait. Write no file first. Use the client's question tool if available. For each non-DAW question, put your pick first and mark it "(recommended)".
 
 - **DAW**, if unspecified and not detected by the connected MCP. Prefer live over Link (+ optional DAW MCP); project files (Bitwig/REAPER/MorningDAW) are experimental, only on request.
-- **Style or mood**, only if missing. Pick tempo, key, length, sound design, synth lineup and mix yourself and list them so one reply can change them.
-- **Synth lineup (when unnamed):** propose one varied lineup (synth + author/catalog/runtime per track) from `doctor` and any DAW MCP per CREATIVE-DIRECTION §3, keeping open track synths unless the brief calls for another sound — never ask track by track.
-- **Limits** ("X is not possible; I will do Y unless you say otherwise"): mid-song tempo/meter changes (project files are static), `CC 65`/`CC 5` portamento, `CC 1` vibrato (intensity), `.dawproject` sidechain, Reza multi-out, MorningDAW stock FX, missing products. Check whether a connected DAW MCP supports the needed live operations.
+- **Style or mood**, only if missing. Propose a **title** (from the prompt, or spontaneous if open), tempo, key, length, sound design, synth lineup and mix so one reply can adjust anything.
+- **Synth lineup (when unnamed):** propose a lineup (synth + author/catalog/runtime per track) from `doctor` and any DAW MCP per CREATIVE-DIRECTION §3, keeping open track synths unless the brief calls for another sound — never ask track by track.
+- **Limits** (only if relevant to the request/workflow — "X isn't possible; I'll do Y unless you say otherwise"): mid-song tempo/meter changes (project files are static), `CC 65`/`CC 5` portamento, `CC 1` vibrato, `.dawproject` sidechain, Reza multi-out, MorningDAW stock FX, missing products. Check connected DAW MCP support for live needs.
 - **Catalog only:** promise roles backed by installed assets; for gaps, offer omission or a verified substitute. Ask about ties only when they matter.
 
 General delegation ("you choose the rest") leaves the DAW open; if delegated too, use the live session (`init_live_session`) unless a project file was requested. State picks and limits first.
 
 ### 3. Plan
 
-Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): history, three directions, the best tool per sound, X/Y plan, checklist.
+Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): three directions, sound first, X/Y plan, checklist.
 
 - Lock title, BPM, time signature, key (`root` + `scale`) and sections with explicit `bars`. Sketch: 4–6 parts unless the user gives a number. Full track: 8–14 parts, about 2.5–4.5 min.
 - Song Mode: Trado and Casal match part count and `bars` per part. Reusing installed songs: map `trado_part` and `casal_part` with explicit `bars` in `session.pazo.json` `arrangement` without editing installed files.
@@ -50,7 +50,7 @@ Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): his
   - An instrument with another pad layout needs a validated Trado note map as `trado.kit`; if missing, say so.
   - `Bass`, `Chords`, `Arp`, `Melody`, `Pad`: `chain: "casal_vital"` or `"casal_surge"`, shared `.casalsong` with embedded `track.styles` + `recipe`, and a role-matched `.vital` or `.fxp`.
   - Arturia: follow `arturia-preset` (`chain: "casal"`, `casal.synth_profile: "arturia"`, open VST3/AU or `instrument`). Other own/DAW synths: `chain: "casal"`.
-- Synth per track: honor the user's choice or an open DAW track synth; else pick per CREATIVE-DIRECTION §3, avoiding `pazo_sessions` repeats. Write an identity line per track (source → shaping → motion → space).
+- Synth per track: honor the user's choice or an open DAW track synth; else pick freely from `doctor` per CREATIVE-DIRECTION §3. Write an identity line per track (source → shaping → motion → space).
 - Arrangement: the brief wins (a requested loop stays a loop). Otherwise split long sections so each half adds or removes a layer, use short aligned transitions (builds, 1–2 bar breaks, turnarounds), and do not play every track in every section.
 
 Workspace, unless the user names another folder:
@@ -65,7 +65,7 @@ Workspace, unless the user names another folder:
 
 ### 4. Assets
 
-- Default hybrid: installed catalog assets for supporting roles; custom for hero voices, empty categories and recently used assets (CREATIVE-DIRECTION §4). Catalog only or all custom on request.
+- Default hybrid: installed catalog assets where an existing asset fits; custom for hero voices, specific sound design or empty categories (CREATIVE-DIRECTION §4). Catalog only or all custom on request.
 - Load each domain skill (`trado`, `casal`, `reza`, `vital-preset`, `surge-preset`, `arturia-preset`, `mix`); call `format_guide(<domain>)` only if skills fail to load. Destinations: session folder (`trado`/`casal`/`reza`), `presets/` (synths), `session.pazo.json` (`mix`).
 - Batch `validate_asset` for songs/kits, then `validate_audio` for new presets/kits/voices (Arturia checks AU during creation). Retry only failed items.
 
