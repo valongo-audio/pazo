@@ -214,7 +214,7 @@ Pazo's standalone Trado contract covers local MCP creation and validation for Tr
 
 | Profile | Products | Skills linked by `pazo setup` | Notes |
 |---|---|---|---|
-| `full` (default) | Trado, Casal, Reza, Vital, Surge XT | all | Uses whatever is installed; a missing product is reported (`doctor`) and the rest continues. Reza and Surge XT are optional. `pazo setup` also copies Casal's factory Vital presets from the installer (`/Library/Application Support/Valongo Audio/Casal/Presets/Vital`, `PAZO_CASAL_PRESETS_DIR` overrides) into the Vital `Casal` bank, touching only files that ship with Casal. |
+| `full` (default) | Trado, Casal, Reza, Vital, Surge XT | all | Uses whatever is installed; a missing product is reported (`doctor`) and the rest continues. Reza and Surge XT are optional. `pazo setup` also copies Casal's factory Vital presets from the installer (`/Library/Application Support/Valongo Audio/Casal/Presets/Vital`, `PAZO_CASAL_PRESETS_DIR` overrides) into the Vital `Casal` bank, touching only files that ship with Casal. It also copies missing Surge XT presets from `/Library/Application Support/Valongo Audio/Casal/Presets/Surge XT` (`PAZO_CASAL_SURGE_PRESETS_DIR` overrides) into the Surge XT `Casal` bank; existing files are preserved, and uninstall removes only files identical to the packaged copies. |
 | `trado` | Trado | `trado` | Below. |
 
 `pazo setup`, the CLI and `pazo-mcp` default to `full`; `pazo setup` registers `pazo-mcp` with `--profile <name>` for any other profile.
