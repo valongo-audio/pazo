@@ -77,6 +77,8 @@ def test_live_editing_documents_daw_mcp_guardrails_and_metering():
         "track/name",
         "discover its available operations",
         "Verify the resulting track, device order and routing",
+        "check every element of that host's line",
+        "wired, not heard",
         "When metering is available",
     ):
         assert needle in live_text, f"skills/pazo/references/LIVE-EDITING.md missing {needle!r}"

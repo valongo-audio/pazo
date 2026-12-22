@@ -11,7 +11,7 @@ Turn a musical prompt into a session using installed plugins.
 
 ## Rules
 
-1. Black box: use only Pazo skills, their `references/`, `pazo-mcp`, and any optional DAW MCP already connected (web search for musical knowledge or the connected DAW MCP’s own documentation). Never read plugin or compiler source.
+1. Black box: use only Pazo skills, their `references/`, `pazo-mcp`, and any optional DAW MCP already connected (web search for musical knowledge, the host's manual or the connected DAW MCP’s own documentation). Never read plugin or compiler source.
 2. Work on the tracks the user has open, whatever their number and names. Trado and Casal play live: never bypass them with DAW MIDI clips, even through a DAW MCP or when Link fails (stop and report).
 3. Never target an uninstalled plugin.
 4. No artist, album, song or brand names in the slug, file or track names, `title`, `comment` or metadata. Name things as [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md) §2 says.
@@ -43,11 +43,11 @@ Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): thr
 
 - Lock title, BPM, time signature, key (`root` + `scale`) and sections with explicit `bars`. Sketch: 4–6 parts unless the user gives a number. Full track: 8–14 parts, about 2.5–4.5 min.
 - Song Mode: Trado and Casal match part count and `bars` per part. When reusing an installed song, copy it to the session folder and align its parts there; never edit the installed file.
-- Tracks: plan for the instances `read_live_session` lists. If the brief needs more, list the missing tracks (sequencer → instrument) and ask the user to add them, or add them with a DAW MCP. Never assume a fixed layout.
-  - Drums: Trado before the drum instrument: Reza (tuned to the song root, `reza` skill) or the musician's own. A `.tradosong` with embedded Drummer `styles` + `recipe` (`.style`, `.json`).
+- Tracks: plan for the instances `read_live_session` lists. If the brief needs more, list the missing tracks (sequencer → instrument) and ask the user to add them, or add them with a DAW MCP. Never assume a fixed layout. Each sequencer's MIDI must reach its instrument, wired as the open host requires ([Wiring a new track](references/LIVE-EDITING.md#wiring-a-new-track)): some hosts use one track, others two.
+  - Drums: Trado drives the drum instrument: Reza (tuned to the song root, `reza` skill) or the musician's own. A `.tradosong` with embedded Drummer `styles` + `recipe` (`.style`, `.json`).
   - Another drum instrument: one of Trado's 10 factory maps, or a user map written from evidence (`trado` skill, `NOTE-MAPS.md`); ask for that evidence in step 2.
-  - Bass, chords, arp, melody, pad…: Casal before the synth, with embedded `styles` + `recipe`, and a role-matched `.vital` or `.fxp`.
-  - Arturia: follow `arturia-preset` (Casal with `synth_profile: "arturia"`). Any other synth also goes after Casal.
+  - Bass, chords, arp, melody, pad…: Casal drives the synth, with embedded `styles` + `recipe`, and a role-matched `.vital` or `.fxp`.
+  - Arturia: follow `arturia-preset` (Casal with `synth_profile: "arturia"`). Casal also drives any other synth.
 - Synth per track: honor the user's choice or an open DAW track synth; else pick freely from `doctor` per CREATIVE-DIRECTION §3. Write an identity line per track (source → shaping → motion → space).
 - Arrangement: the brief wins (a requested loop stays a loop). Otherwise split long sections so each half adds or removes a layer, use short aligned transitions (builds, 1–2 bar breaks, turnarounds), and do not play every track in every section.
 
