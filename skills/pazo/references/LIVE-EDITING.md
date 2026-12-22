@@ -50,7 +50,7 @@ The user adds the tracks they need, in any number and with any names. To fill or
    - Pazo has **no internal dependency** on any DAW MCP and never mutates the DAW project directly or Vital's MIDI Learn.
    - **Server priority:** if the client exposes both the local stdio `pazo-mcp` server and a remote/tunnel Pazo connector, **always use local `pazo-mcp`**. For Vital/Surge/Arturia preset authoring in Pazo sessions, prefer `pazo-mcp` over any standalone third-party synth MCP so the synth profile Casal plays (its CC lanes and `±2 st` bend) and `validate_audio` stay enforced.
    - **If no DAW MCP is connected:** for a brand-new track, ask the user to insert the plug-in (*Wiring a new track* below), then pull and fill it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth. For Arturia, `.vstpreset` files do not load inside Arturia's own preset browser.
-   - **If an optional DAW MCP is connected:** consult its own documentation and discover its available operations; do not assume tool names, routing, preset access, or metering capabilities. Check the available insertion and routing options before asking for a manual action. Verify the resulting track, device order and routing. Route MIDI from Trado or Casal into the downstream instrument. If discovery is incomplete, check other documented discovery or insertion operations before declaring a plugin unavailable.
+   - **If an optional DAW MCP is connected:** consult its own documentation and discover its available operations; do not assume tool names, routing, preset access, or metering capabilities. Check the available insertion and routing options before asking for a manual action. Wire each Trado or Casal to its instrument as the open host requires (*Wiring a new track* below). Verify the resulting track, device order and routing by reading them back through the DAW MCP before calling the wiring done: check every element of that host's line, or, for a host not listed, that the instrument's track receives the sequencer's MIDI output. If the transport is already playing and metering is available, confirm signal on the instrument's track; otherwise report the track as wired, not heard, and ask the user to press play. If discovery is incomplete, check other documented discovery or insertion operations before declaring a plugin unavailable.
      - Read the project's tempo, time signature, markers and tracks, and pull Link instances before composing or adding tracks. Align parts and musical settings with the existing session; Trado Drummer recipes require 4/4, so use manual rows for other meters.
      - After inserting, deleting or renaming a Trado, Casal or Reza track, pull `read_live_session()` again before editing. Set a new Trado instance's `note_map` to match the drum instrument; set a new Casal instance's `track/name` and `synth_profile`. Enable `song_mode` when the song has more than one part. Trado and Casal generate MIDI live and do not need a MIDI clip.
      - Never bypass Trado or Casal with DAW MIDI clips unless the user explicitly asks for raw MIDI. If Link fails, stop and report the error. Edit Trado, Casal and Reza internal parameters exclusively through Pazo Link; use the DAW MCP for track and chain management, mixer effects and supported synth parameters.
@@ -60,13 +60,14 @@ The user adds the tracks they need, in any number and with any names. To fill or
 
 ## Wiring a new track
 
-When the user adds tracks, give only the line for their DAW. One sequencer per sound, with Link on; a clear track name helps to tell instances apart.
+Trado and Casal drive their instrument through the host's MIDI routing, and the wiring depends on the host. Use the line for the open DAW both when you wire tracks with a DAW MCP and when the user adds them (give the user only that line). One sequencer per sound, with Link on; a clear track name helps to tell instances apart.
 
-- **Bitwig Studio, REAPER:** Trado or Casal (VST3) directly before the instrument on the same track.
-- **Logic Pro:** the `Trado MIDI` or `Casal MIDI` AU in the **MIDI FX** slot of the instrument's track.
-- **Ableton Live:** sequencer and instrument on separate tracks; on the instrument's track set **MIDI From** to the sequencer's track and plug-in, and **Monitor** to **In**.
+- **Bitwig Studio, REAPER, MorningDAW:** Trado or Casal (VST3) directly before the instrument on the same track.
+- **Logic Pro, UA LUNA:** the `Trado MIDI` or `Casal MIDI` AU in the **MIDI FX** slot of the instrument's track.
+- **Ableton Live:** the VST3 (Live takes no MIDI from the AU); sequencer and instrument on separate tracks; on the instrument's track set **MIDI From** to the sequencer's track and plug-in, and **Monitor** to **In**.
 - **Cubase, Fender Studio Pro:** insert Trado or Casal (VST3) and choose its MIDI output as the MIDI input of the instrument's track.
-- **Other hosts:** route the sequencer's MIDI output to the instrument with the host's own MIDI routing.
+- **Any other host:** route the sequencer's MIDI output to the instrument with the host's own MIDI routing (if you do not know how, look it up in the host's official manual on the web), verify it, and tell the user this host has not been checked with Trado and Casal.
+- **Not possible:** Trado and Casal are VST3 and AU only, and need a host that takes MIDI from a plug-in. If the host's manual shows it lacks either, say so before building.
 
 ## New sections, tracks and sounds
 

@@ -87,15 +87,11 @@ def test_wheel_packaged_guides_and_setup(tmp_path):
         package_root = installed / "pazo"
         assert resolve_repo_root() == package_root
         assert "Valongo Audio" in (package_root / "rules/AGENTS.md").read_text(encoding="utf-8")
-        for trado, expected in (
-            (False, {"pazo", "live", "trado", "casal", "reza", "vital", "surge", "arturia"}),
-            (True, {"trado", "live"}),
-        ):
-            listing = tool_format_guide("list", trado=trado)["guides"]
-            assert set(listing) == expected
-            for kind, details in listing.items():
-                assert details["bytes"] > 0
-                assert tool_format_guide(kind, trado=trado)["ok"], kind
+        listing = tool_format_guide("list")["guides"]
+        assert set(listing) == {"pazo", "live", "trado", "casal", "reza", "vital", "surge", "arturia"}
+        for kind, details in listing.items():
+            assert details["bytes"] > 0
+            assert tool_format_guide(kind)["ok"], kind
 
         home = Path.cwd() / "home"
         assert run_setup(home=home, clients="antigravity,opencode", platform_name="linux", env={}) == 0
