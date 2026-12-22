@@ -41,5 +41,5 @@ Mix engines inside one kit: a CLUB kick A with a WARM kick B layered under drops
 ## 4. Use the Whole Kit
 
 - All 16 slots are playable from Trado: `kick_sub` (Kick B), `snare_alt` (Snare B), `rim`, `perc` (Conga), `cowbell`, `shaker`, three toms, ride and crash. Design the voices the groove will use, and leave the rest musical, never silent junk.
-- Tonal slots follow `kit_key`: offset `tune` on toms, conga, cowbell and rim to chord tones (`+3`/`+4`, `+5`, `+7`, `+10` semitones) so fills and percussion sound in key.
+- Tonal slots follow the Kit Key: offset `tune` on toms, conga, cowbell and rim to chord tones (`+3`/`+4`, `+5`, `+7`, `+10` semitones) so fills and percussion sound in key.
 - Give Kick A and Kick B, and Snare A and Snare B, clearly different jobs (main vs layer, accent vs ghost), so Trado's Y and role swaps change the sound, not just the level.

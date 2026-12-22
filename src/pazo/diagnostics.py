@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -16,8 +17,8 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import __version__
-from .doctor import run_doctor, run_trado_doctor
-from .link import HELPER_CONTRACT_VERSION, pazo_link_binary, pazo_midi_binary
+from .doctor import run_doctor
+from .link import HELPER_CONTRACT_VERSION, log_version_call, pazo_link_binary, pazo_midi_binary
 from .paths import pazo_logs_dir, valongo_app_support_dir, trado_logs_dir
 
 DIAGNOSTICS_SCHEMA_VERSION = 1
@@ -190,6 +191,7 @@ def _probe_helper_version(
             "status": "not_executable",
         }
 
+    started = time.monotonic()
     try:
         proc = subprocess.run(
             [str(binary), "--version"],
@@ -199,7 +201,8 @@ def _probe_helper_version(
             timeout=timeout,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        log_version_call(binary, started, None, error=exc)
         return {
             "installed": True,
             "executable": True,
@@ -210,11 +213,12 @@ def _probe_helper_version(
         }
 
     stdout = (proc.stdout or "").strip()
-    if proc.returncode == 0 and stdout:
-        try:
-            payload = json.loads(stdout)
-        except ValueError:
-            payload = None
+    try:
+        payload = json.loads(stdout)
+    except ValueError:
+        payload = None
+    log_version_call(binary, started, proc.returncode, info=payload)
+    if proc.returncode == 0:
         if isinstance(payload, dict):
             contract = payload.get("contract")
             if type(contract) is not int:
@@ -306,16 +310,26 @@ def _read_bounded_sanitized_log(
     return sanitize_text(text, home=home, extra_homes=extra_homes)
 
 
-def default_bundle_path(profile: str, *, cwd: Path | None = None) -> Path:
+def default_bundle_path(*, cwd: Path | None = None) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     base = cwd or Path.cwd()
-    return base / f"pazo-diagnostics-{profile}-{stamp}.zip"
+    return base / f"pazo-diagnostics-{stamp}.zip"
+
+
+def mcp_bundle_path(*, home: Path | None = None) -> Path:
+    """Fixed output location for the MCP tool: the Desktop when it exists, else the home folder.
+
+    The tool takes no path argument, so a connected agent cannot choose where the ZIP is written.
+    """
+    base = (home or Path.home()).expanduser()
+    desktop = base / "Desktop"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return (desktop if desktop.is_dir() else base) / f"pazo-diagnostics-{stamp}.zip"
 
 
 @dataclass(frozen=True)
 class DiagnosticsBundleResult:
     out_path: Path
-    profile: str
     entries: list[tuple[str, int]]
     included_logs: list[str]
     absent_logs: list[str]
@@ -324,15 +338,11 @@ class DiagnosticsBundleResult:
 def build_diagnostics_bundle(
     *,
     out_path: Path | str | None = None,
-    profile: str = "full",
     home: Path | None = None,
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
 ) -> DiagnosticsBundleResult:
     """Create a local, sanitized ZIP support bundle. Never makes network calls."""
-    if profile not in ("trado", "full"):
-        raise ValueError(f"Unsupported diagnostics profile: {profile!r} (expected 'trado' or 'full')")
-
     resolved_home = (home or Path.home()).expanduser()
     extra_homes: list[str] = []
     if env and env.get("HOME"):
@@ -342,10 +352,7 @@ def build_diagnostics_bundle(
 
     kw = {"home": resolved_home, "platform_name": platform_name, "env": env}
 
-    if profile == "trado":
-        raw_doctor = run_trado_doctor(**kw)
-    else:
-        raw_doctor = run_doctor(**kw)
+    raw_doctor = run_doctor(**kw)
     doctor_data = sanitize_obj(raw_doctor, home=resolved_home, extra_homes=extra_homes)
 
     pazo_midi = _probe_helper_version(
@@ -394,7 +401,6 @@ def build_diagnostics_bundle(
     versions_data: dict[str, Any] = {
         "bundle_schema": DIAGNOSTICS_SCHEMA_VERSION,
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "profile": profile,
         "pazo_version": __version__,
         "python": {
             "version": platform.python_version(),
@@ -419,7 +425,7 @@ def build_diagnostics_bundle(
         },
     }
 
-    target = Path(out_path).expanduser() if out_path is not None else default_bundle_path(profile)
+    target = Path(out_path).expanduser() if out_path is not None else default_bundle_path()
     target.parent.mkdir(parents=True, exist_ok=True)
 
     files_to_write: list[tuple[str, bytes]] = [
@@ -446,7 +452,6 @@ def build_diagnostics_bundle(
 
     return DiagnosticsBundleResult(
         out_path=target.resolve(),
-        profile=profile,
         entries=entries,
         included_logs=included_logs,
         absent_logs=absent_logs,

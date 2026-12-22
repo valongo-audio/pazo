@@ -29,10 +29,10 @@ class PluginBundleTest(unittest.TestCase):
         self.assertTrue(rules.is_file())
         content = rules.read_text(encoding="utf-8")
         self.assertIn("Valongo Audio", content)
-        self.assertIn("UUID4", content)
+        self.assertIn("apply_live_edit", content)
 
     def test_all_skills_have_valid_frontmatter(self) -> None:
-        expected_skills = ("pazo", "trado", "casal", "reza", "vital-preset", "surge-preset", "arturia-preset", "mix")
+        expected_skills = ("pazo", "trado", "casal", "reza", "vital-preset", "surge-preset", "arturia-preset")
         for skill in expected_skills:
             sdir = REPO_ROOT / "skills" / skill
             md = sdir / "SKILL.md"
@@ -122,7 +122,7 @@ class PluginBundleTest(unittest.TestCase):
             self.assertEqual(rc, 0)
 
             # Skills linked to new Antigravity path and legacy/stale symlinks cleaned
-            for skill in ("pazo", "trado", "casal", "vital-preset", "surge-preset", "arturia-preset", "mix"):
+            for skill in ("pazo", "trado", "casal", "vital-preset", "surge-preset", "arturia-preset"):
                 self.assertEqual((home / ".gemini/config/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
                 self.assertEqual((home / ".claude/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
                 self.assertEqual((home / ".copilot/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
@@ -196,7 +196,7 @@ class PluginBundleTest(unittest.TestCase):
             self.assertEqual(rc, 0)
 
             # Skills linked to shared ~/.agents/skills, OpenCode, and Cursor
-            for skill in ("pazo", "trado", "casal", "vital-preset", "surge-preset", "arturia-preset", "mix"):
+            for skill in ("pazo", "trado", "casal", "vital-preset", "surge-preset", "arturia-preset"):
                 self.assertEqual((home / ".agents/skills" / skill).resolve(), (REPO_ROOT / "skills" / skill).resolve())
                 self.assertEqual(
                     (home / ".config/opencode/skills" / skill).resolve(),

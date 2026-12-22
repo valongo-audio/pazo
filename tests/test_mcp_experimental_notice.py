@@ -3,21 +3,12 @@ import json
 
 import pytest
 
-from pazo.mcp_server import _mark_project_experimental, create_mcp_server
-
-
-def test_project_report_includes_experimental_notice():
-    result = _mark_project_experimental({"report": "Project built."})
-    assert "experimental" in result["report"].lower()
-    assert "remov" not in result["report"].lower()
+from pazo.mcp_server import create_mcp_server
 
 
 @pytest.mark.parametrize(
     ("name", "args"),
     [
-        ("build_dawproject", {"output_path": "/tmp/unused.dawproject"}),
-        ("build_reaper_project", {}),
-        ("build_morningdaw_project", {}),
         ("list_arturia_parameters", {"instrument": "not-an-instrument"}),
         ("describe_arturia_preset", {"instrument": "not-an-instrument", "preset_path": "/tmp/missing.vstpreset"}),
         ("export_aupreset", {"kind": "vital", "source_path": "/tmp/missing.vital", "output_path": "/tmp/out.aupreset"}),

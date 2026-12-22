@@ -54,7 +54,7 @@ Reza uses **strict XML validation**: every required tag and attribute must be pr
 | `master_macro_decay` | `-100..100` | `0` | Global Decay offset (keep `0` in saved kits). |
 | `master_macro_tone` | `-100..100` | `0` | Global Tone offset (keep `0` in saved kits). |
 | `master_macro_punch` | `-100..100` | `0` | Global Punch offset (keep `0` in saved kits). |
-| `master_macro_tune` | `-12..12` | `0` | Global Kit Key offset in semitones (keep `0` on disk; Pazo sets via `kit_key`). |
+| `master_macro_tune` | `-12..12` | `0` | Global Kit Key offset in semitones (keep `0` on disk; set it on the live kit). |
 | `master_macro_tune_scope` | `0\|1` | `1` | `1` = Tonal voices only (recommended), `0` = All 16 voices. |
 
 ## 4. `<VOICE>` Attributes (Routing + All 50 Required Parameters)

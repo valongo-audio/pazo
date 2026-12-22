@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..state_packers import pack_vital_clap_preset, pack_vital_vstpreset
+from ..state_packers import pack_vital_clap_preset
 
 TOL = 1e-4
 MOD_EPS = 1e-4
@@ -317,20 +317,6 @@ def build_vital_clap_preset(
         preset_source, role=role, allow_factory_casal_author=allow_factory_casal_author, stamp_author=stamp_author
     )
     return data, pack_vital_clap_preset(data)
-
-
-def build_vital_vstpreset(
-    preset_source: dict[str, Any] | str | Path,
-    *,
-    role: str | None = None,
-    allow_factory_casal_author: bool = True,
-    stamp_author: str = "Valongo Audio",
-) -> tuple[dict[str, Any], bytes]:
-    """Validate a .vital preset, stamp author='Valongo Audio', and pack into a Vital VST3 .vstpreset blob."""
-    data = _prepare_vital_preset(
-        preset_source, role=role, allow_factory_casal_author=allow_factory_casal_author, stamp_author=stamp_author
-    )
-    return data, pack_vital_vstpreset(data)
 
 
 def _prepare_vital_preset(

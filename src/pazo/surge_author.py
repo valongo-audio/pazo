@@ -43,7 +43,6 @@ from .builders.surge_state import (
     extract_surge_modulations,
     infer_surge_role,
     load_surge_fxp_parts,
-    load_surge_xml,
     normalize_surge_role,
     validate_surge_patch,
 )

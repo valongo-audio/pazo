@@ -525,7 +525,6 @@ def test_export_arturia_preset_preserves_metadata_and_guards(tmp_path, monkeypat
     assert res["source_preset_id"] == 101
     assert res["name"] == "Funk Bass"
     assert res["license_status"] == "unchecked"
-    assert res["manifest_instrument"] == {"plugin": "Mini V4", "state": str(out.resolve())}
 
     # Vendor author is preserved (never stamped Valongo Audio), so create_arturia_preset rejects it as edit source
     desc = describe_arturia_preset("Mini V4", out)

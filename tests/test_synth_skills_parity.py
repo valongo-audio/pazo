@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SKILLS_ROOT = REPO_ROOT / "skills"
 VITAL_SKILL = SKILLS_ROOT / "vital-preset/SKILL.md"
 SURGE_SKILL = SKILLS_ROOT / "surge-preset/SKILL.md"
-DOMAIN_SKILLS = ("trado", "casal", "reza", "vital-preset", "surge-preset", "arturia-preset", "mix")
+DOMAIN_SKILLS = ("trado", "casal", "reza", "vital-preset", "surge-preset", "arturia-preset")
 LIVE_EDIT_SKILLS = ("trado", "casal", "reza")
 ALL_SKILLS = ("pazo", *DOMAIN_SKILLS)
 COMMON_HEADINGS = ("Prerequisites", "Brief & Questions", "Output Destination", "Validation")
@@ -42,7 +42,6 @@ SKILL_MAX_BYTES = {
     "reza": 8_000,
     "casal": 7_500,
     "trado": 6_000,
-    "mix": 5_500,
 }
 DESCRIPTION_MAX_CHARS = 350
 
@@ -83,21 +82,15 @@ def _extract_section_headings(markdown: str) -> list[tuple[int, str]]:
 
 
 def _extract_registered_mcp_tools(mcp_server_path: Path) -> set[str]:
-    """Parse src/pazo/mcp_server.py via AST to list all `@mcp.tool()` function names."""
+    """Parse src/pazo/mcp_server.py via AST to list all `@mcp.tool()` function names, helpers included."""
     tree = ast.parse(mcp_server_path.read_text(encoding="utf-8"))
     registered: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name == "create_mcp_server":
-            for stmt in node.body:
-                if not isinstance(stmt, ast.FunctionDef):
-                    continue
-                for dec in stmt.decorator_list:
-                    if (
-                        isinstance(dec, ast.Call)
-                        and isinstance(dec.func, ast.Attribute)
-                        and dec.func.attr == "tool"
-                    ):
-                        registered.add(stmt.name)
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        for dec in node.decorator_list:
+            if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr == "tool":
+                registered.add(node.name)
     return registered
 
 
@@ -226,13 +219,6 @@ class SkillsParityTests(unittest.TestCase):
                 f"{skill_name}/SKILL.md common headings out of order: expected {expected}, found {h2}",
             )
 
-        # Mix skill must contain merged Master Pass section
-        mix_h2 = [
-            text for level, text in _extract_section_headings((SKILLS_ROOT / "mix/SKILL.md").read_text(encoding="utf-8"))
-            if level == 2
-        ]
-        self.assertIn("Master Pass", mix_h2)
-
     def test_all_cited_tools_exist_in_pazo_mcp(self) -> None:
         registered = _extract_registered_mcp_tools(MCP_SERVER_PY)
         helpers = _extract_tool_functions(MCP_SERVER_PY)
@@ -259,7 +245,7 @@ class SkillsParityTests(unittest.TestCase):
             refs = sorted(p.name for p in (skill_dir / "references").glob("*.md"))
             self.assertEqual(refs, ["AUTHORING.md", "CONTRACT.md", "QUICK-MODE.md", "REFERENCE-MATCHING.md"], f"Unexpected refs in {skill_dir}")
 
-        for kind in ("vital", "surge", "arturia", "reza", "mix"):
+        for kind in ("vital", "surge", "arturia", "reza"):
             guide = tool_format_guide(kind)
             self.assertTrue(guide["ok"], f"format_guide({kind!r}) failed: {guide}")
             self.assertGreater(guide["bytes"], 1000)
@@ -281,32 +267,24 @@ class SkillsParityTests(unittest.TestCase):
                     f"Forbidden legacy reference {forbidden!r} found in {path.relative_to(REPO_ROOT)}",
                 )
 
-    def test_two_path_delivery_and_template_guide_parity(self) -> None:
-        pazo_skill = (SKILLS_ROOT / "pazo/SKILL.md").read_text(encoding="utf-8")
-        template_guide = (SKILLS_ROOT / "pazo/references/TEMPLATE-GUIDE.md").read_text(encoding="utf-8")
-        rules_md = (REPO_ROOT / "rules/AGENTS.md").read_text(encoding="utf-8")
-
-        for doc_name, text in (
-            ("skills/pazo/SKILL.md", pazo_skill),
-            ("rules/AGENTS.md", rules_md),
-        ):
-            for required in ("Path 1", "Path 2", "Bitwig", "REAPER", "MorningDAW", "init_live_session", "TEMPLATE-GUIDE.md"):
-                self.assertIn(required, text, f"{doc_name} missing {required!r}")
-
-        for tool_name in ("build_dawproject", "build_reaper_project", "build_morningdaw_project", "init_live_session", "read_live_session", "apply_live_edit", "revert_live_edit"):
-            self.assertIn(tool_name, pazo_skill)
-            self.assertIn(tool_name, rules_md)
-
-        for track_name in ("Drums", "Bass", "Chords", "Arp", "Lead", "Pad"):
-            self.assertIn(track_name, pazo_skill)
-            self.assertIn(track_name, template_guide)
-
-        for daw_name in ("Studio Pro 8", "Cubase", "Logic Pro", "Ableton Live", "MorningDAW"):
-            self.assertIn(daw_name, template_guide)
-
-        self.assertIn("Trado MIDI", template_guide)
-        self.assertIn("Casal MIDI", template_guide)
-        self.assertIn("Duplicate Track", template_guide)
+    def test_live_delivery_assumes_no_fixed_track_layout(self) -> None:
+        texts = {
+            name: (REPO_ROOT / name).read_text(encoding="utf-8")
+            for name in (
+                "skills/pazo/SKILL.md",
+                "skills/pazo/references/LIVE-EDITING.md",
+                "rules/AGENTS.md",
+                "README.md",
+                "docs/USER-GUIDE-PAZO.md",
+                "docs/SPEC.md",
+            )
+        }
+        for name, text in texts.items():
+            for removed in ("init_live_session", "session.pazo.json", "TEMPLATE-GUIDE", "6-track", "build_dawproject"):
+                self.assertNotIn(removed, text, f"{name} still mentions {removed!r}")
+        for name in ("skills/pazo/SKILL.md", "rules/AGENTS.md"):
+            for tool_name in ("read_live_session", "apply_live_edit", "revert_live_edit"):
+                self.assertIn(tool_name, texts[name])
 
 
 if __name__ == "__main__":

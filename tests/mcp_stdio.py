@@ -20,11 +20,11 @@ from mcp.client.stdio import stdio_client  # noqa: E402
 
 
 @asynccontextmanager
-async def open_session(profile: str = "trado", env: dict[str, str] | None = None) -> AsyncIterator[tuple[ClientSession, Any]]:
-    """Spawn `python -m pazo.mcp_server --profile <profile>`, do the `initialize` handshake, yield `(session, init)`."""
+async def open_session(env: dict[str, str] | None = None) -> AsyncIterator[tuple[ClientSession, Any]]:
+    """Spawn `python -m pazo.mcp_server`, do the `initialize` handshake, yield `(session, init)`."""
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "pazo.mcp_server", "--profile", profile],
+        args=["-m", "pazo.mcp_server"],
         env={**os.environ, **(env or {})},
     )
     async with stdio_client(params) as (read, write):
@@ -61,8 +61,8 @@ class McpClient:
     calls from the test thread are scheduled onto that loop.
     """
 
-    def __init__(self, profile: str = "trado", env: dict[str, str] | None = None) -> None:
-        self._profile, self._env = profile, env
+    def __init__(self, env: dict[str, str] | None = None) -> None:
+        self._env = env
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True, name="mcp-stdio-client")
         self._ready: concurrent.futures.Future[Any] = concurrent.futures.Future()
@@ -74,7 +74,7 @@ class McpClient:
     async def _own(self) -> None:
         self._stop = asyncio.Event()
         try:
-            async with open_session(self._profile, self._env) as (session, init):
+            async with open_session(self._env) as (session, init):
                 self.session, self.init = session, init
                 self._ready.set_result(True)
                 await self._stop.wait()

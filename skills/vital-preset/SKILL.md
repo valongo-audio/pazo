@@ -75,9 +75,9 @@ Every parameter is open. `create_vital_preset` / `edit_vital_preset` enforce onl
 
 ## Output Destination
 
-- Standalone default: Vital's user preset folder (`~/Music/Vital/User/Presets/Pazo/<Role>/` on macOS, `~/Documents/Vital/User/Presets/Pazo/<Role>/` on Windows, `~/.local/share/vital/User/Presets/Pazo/<Role>/` on Linux).
-- Delegated by `pazo`: `~/Music/Pazo/<slug>/presets/`.
-- Factory or custom bank: the exact directory the caller passes.
+- Always `~/Music/Pazo/<slug>/presets/`, unless the caller passes an exact directory (a factory or custom bank).
+- When done, if it is reusable, ask **once** whether to keep it in Vital (not if already asked for; `pazo` asks for its whole session): `save_to_library` (`folder="<Role>"`), then relay its `next`.
+- If the user wants a host preset, convert the finished file: `export_vstpreset` (VST3, any OS) or `export_aupreset` (Audio Unit, macOS).
 
 ## Validation
 

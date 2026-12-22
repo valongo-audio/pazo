@@ -450,16 +450,8 @@ class LinkBridgeUnitTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            # Also create a matching workspace manifest
-            ws_dir = tmp_path / "workspace/basalt"
-            ws_dir.mkdir(parents=True)
-            (ws_dir / "session.pazo.json").write_text(
-                json.dumps({"title": "Basalt Live", "tempo": 122, "key": "A minor", "tracks": [{"name": "Bass"}]}),
-                encoding="utf-8",
-            )
-
             mgr = self._activate(fake)
-            session = mgr.read_session(workspace_root=tmp_path / "workspace")
+            session = mgr.read_session()
             self.assertTrue(session["ok"], session)
             self.assertEqual(session["instance_count"], 3)
             self.assertEqual(session["detected_instance_count"], 3)
@@ -480,8 +472,26 @@ class LinkBridgeUnitTest(unittest.TestCase):
             self.assertFalse(session["part_alignment"][0]["name_mismatch"])
             self.assertTrue(session["part_alignment"][1]["name_mismatch"])
 
-            # Matched workspace manifest attached
-            self.assertEqual(session["matched_manifest"]["title"], "Basalt Live")
+    def test_whole_songs_fill_any_tracks_without_a_fixed_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            st = _base_state()
+            st["instances"]["casal-1"]["track"] = "Wobble thing"
+            st["instances"]["casal-2"] = {**st["instances"]["casal-1"], "track": "", "edit_rev": 1}
+            fake = FakeLinkEnv(Path(tmp), st)
+            mgr = self._activate(fake)
+            self.assertEqual(mgr.read_session()["instance_count"], 4)
+            result = mgr.apply_edit(
+                [
+                    {"id": inst_id, "payload": _valid_casal_song("New Song", root=root), "replace_all": True}
+                    for inst_id, root in (("casal-1", "D"), ("casal-2", "F"))
+                ]
+            )
+            self.assertTrue(result["ok"], result)
+            after = fake.read_state()
+            self.assertEqual(after["push_count"], 1)
+            self.assertEqual(after["instances"]["casal-2"]["payload"], _valid_casal_song("New Song", root="F"))
+            for key in ("edit_rev", "payload"):
+                self.assertEqual(after["instances"]["trado-1"][key], st["instances"]["trado-1"][key])
 
     def test_pull_ignores_and_deletes_indexed_snapshot_with_wrong_gen(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

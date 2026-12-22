@@ -2,7 +2,7 @@
 
 Used by `trado_state.build_trado_state_xml` to pre-render `recipe`-only Trado song
 parts into `<ROW steps="..."/>` cell buffers so that Trado loads immediately with
-playable patterns in Bitwig `.dawproject` and REAPER `.rpp` without requiring the
+playable patterns from a `.vstpreset` without requiring the
 user to touch Drummer in the UI (Trado's `setStateInformation` intentionally never
 regenerates cells from `<RECIPE>` on load).
 """

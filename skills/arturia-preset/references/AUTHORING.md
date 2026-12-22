@@ -148,7 +148,7 @@ Phase-distortion digital synth with dual lines, DCW/pitch/amp envelopes, and dua
 
 ## Live Expression & Casal `arturia` Profile
 
-Casal's `arturia` synth profile sends `CC 74` (**Brightness**, `cc1` lane), `CC 71` (**Timbre**, `cc2` lane), `CC 77` (**Movement**, `cc3` lane), and `CC 1` (**Mod Wheel**). Call `list_arturia_parameters(instrument=...)` to inspect the live `expression` map for the chosen model:
+Casal's `arturia` synth profile names three controllers, one per CC lane: `CC 74` (**Brightness**, `cc1`), `CC 71` (**Timbre**, `cc2`) and `CC 77` (**Movement**, `cc3`). Casal sends them when the song sets those `controller` values (`casal` skill, rule 6). `CC 1` (**Mod Wheel**) is the instrument's own wheel, outside the profile. Call `list_arturia_parameters(instrument=...)` to inspect the live `expression` map for the chosen model:
 
 | Model | `CC 74` (Brightness) | `CC 71` (Timbre) | `CC 77` (Movement) | `CC 1` (Mod Wheel) |
 |---|---|---|---|---|
@@ -184,5 +184,4 @@ Casal's `arturia` synth profile sends `CC 74` (**Brightness**, `cc1` lane), `CC 
 ## Session Delivery & Notes
 
 - **macOS AU hosts (Logic, Ableton AU, LUNA, Studio Pro AU, REAPER AU):** prefer `.aupreset` (`create_arturia_preset(..., output_path="...aupreset")` or `export_aupreset`).
-- **Bitwig `.dawproject`:** pass `manifest_instrument` (`{"plugin": "<Model>", "state": "<path>.vstpreset"}`) on a `chain: "casal"` track with `casal.synth_profile: "arturia"`. On macOS, Pazo resolves Arturia VST3 class IDs automatically via cached factory inspection without needing REAPER's plugin scan file.
 - **Standalone load & runtime:** `.vstpreset` files load via compatible hosts' standard VST3 preset loader (Arturia's own browser does not import `.vstpreset`). With an optional DAW MCP connected, live parameter sculpting on the open Arturia instance is preferred for iterative sound shaping.

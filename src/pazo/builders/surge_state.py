@@ -21,7 +21,6 @@ from ..state_packers import (
     SURGE_WT_SLOTS,
     inspect_surge_wt,
     pack_surge_clap_preset,
-    pack_surge_vstpreset,
     unpack_surge_fxp_full,
 )
 from .vital_state import BRAND_RE, ROLE_ALIASES
@@ -401,17 +400,6 @@ def build_surge_clap_preset(
     """Load, validate, and pack a Surge XT preset (.fxp or XML, preserving embedded .wt) into a .clap-preset blob."""
     final_xml, wavetables = _prepare_surge_patch(source, role=role, stamp_author=stamp_author)
     return final_xml, pack_surge_clap_preset(final_xml, wavetables=wavetables or None)
-
-
-def build_surge_vstpreset(
-    source: str | Path | bytes,
-    *,
-    role: str | None = None,
-    stamp_author: str | None = "Valongo Audio",
-) -> tuple[str, bytes]:
-    """Load, validate, and pack a Surge XT preset (.fxp or XML, preserving embedded .wt) into a VST3 .vstpreset blob."""
-    final_xml, wavetables = _prepare_surge_patch(source, role=role, stamp_author=stamp_author)
-    return final_xml, pack_surge_vstpreset(final_xml, wavetables=wavetables or None)
 
 
 def _prepare_surge_patch(

@@ -381,8 +381,8 @@ def _trado_row_value(instrument: str, old: dict[str, Any] | None, value: Any, pa
         detail = f"unknown row fields {unknown}" if unknown else "a row needs 'steps'"
         raise LiveOpError(f"{path!r}: {detail}")
     row = _trado_empty_row(instrument)
-    for field, item in given.items():
-        row[field] = _trado_write(field, _trado_values(old or {}, field), item, path)
+    for key, item in given.items():
+        row[key] = _trado_write(key, _trado_values(old or {}, key), item, path)
     return row
 
 
@@ -675,9 +675,9 @@ def _trado_changes(before: dict[str, Any], after: dict[str, Any], *, whole: bool
         for instrument in instruments:
             a, b = _trado_row(old, instrument), _trado_row(new, instrument)
             found = len(out)
-            for field in TRADO_STEP_DEFAULTS:
-                prefix = f"{position}/{instrument}" if field == "steps" else f"{position}/{instrument}/{field}"
-                _diff(prefix, _trado_values(a or {}, field), _trado_values(b or {}, field), out)
+            for key in TRADO_STEP_DEFAULTS:
+                prefix = f"{position}/{instrument}" if key == "steps" else f"{position}/{instrument}/{key}"
+                _diff(prefix, _trado_values(a or {}, key), _trado_values(b or {}, key), out)
             if (a is None) != (b is None) and len(out) == found:
                 states = ["empty row" if r is not None else None for r in (a, b)]
                 out.append({"path": f"{position}/{instrument}", "before": states[0], "after": states[1]})

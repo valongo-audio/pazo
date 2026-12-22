@@ -38,10 +38,10 @@ Decide reuse, customize or create, and pick engines, SCULPT and master per voice
 ## Core Sound-Design Rules
 
 1. Complete XML: every `<REZA version="1">` has `<GLOBAL>`, `<MASTER>` (all 21 attributes) and all 16 `<VOICE index="0..15">` elements (all 50 parameter attributes plus routing attributes), as plain finite decimals with no units (`%`, `dB`, `st`, `Hz`). One missing, duplicate or out-of-range value rejects the whole file.
-2. Pure DSP by default: leave `samplePath=""` and `sample_mix="0"` unless the user asks for a hybrid kit with portable `factory://<Category>/<File>.wav` URIs.
+2. Pure DSP by default: leave `samplePath=""` and `sample_mix="0"`. Only when the user asks to layer one of their own WAV or AIFF files, set `samplePath` to its absolute path and raise `sample_mix`; say that such a kit only loads on a machine with that file.
 3. Kit Key:
    - Saved `.rezakit` files keep `master_macro_tune="0"` and `master_macro_tune_scope="1"` (`Tonal`), so the kit is key-neutral on disk.
-   - In `session.pazo.json`, set `reza.kit_key` to the song root (e.g. `"A"`, `"F#"`, `"Bb"`). Pazo computes `master_macro_tune` so Kick A lands on the tonic while Clap, Hats, Crash, Ride and Shaker stay unshifted.
+   - In a session, tune the live kit with `apply_live_edit(edits=[{"id": ..., "kit_key": "A"}])`, where the note is the song root. Pazo calculates `master/master_macro_tune` from Kick A as Reza's own Kit Key menu does; never calculate it yourself. Clap, Hats, Crash, Ride and Shaker stay unshifted. `validate_audio` with `kit_key` applies its own tuning and does not read the open kit.
 4. Mix hygiene:
    - `outputBus="0"`, `mute="0"`, `solo="0"`; `chokeGroup="1"` on Closed Hat (`3`) and Open Hat (`4`).
    - `vol` around `-4..+1.5 dB` and `pan="0"` on Kick A/B and Snare A; subtle pan on hats, toms and percussion.
@@ -58,10 +58,9 @@ Read before writing XML (also `format_guide("reza")`):
 
 ## Output Destination
 
-- Standalone default:
-  - Kits: `<valongo_app_support_dir>/Reza/Kits/<slug>.rezakit` (macOS: `~/Library/Application Support/Valongo Audio/Reza/Kits/`).
-  - Voices: `<valongo_app_support_dir>/Reza/Voices/<slug>.rezavoice` (macOS: `~/Library/Application Support/Valongo Audio/Reza/Voices/`).
-- Delegated by `pazo`: `~/Music/Pazo/<slug>/`, referenced in `session.pazo.json` under `reza.kit`.
+- Always `~/Music/Pazo/<slug>/`: kits `<slug>.rezakit`, voices `<slug>.rezavoice`.
+- When done, if it is reusable, ask **once** whether to keep it in Reza (not if already asked for; `pazo` asks for its whole session): `save_to_library`, then relay its `next`.
+- If the user wants a host preset, convert the finished file: `export_vstpreset` (VST3, any OS) or `export_aupreset` (Audio Unit, macOS).
 
 ## Validation
 
@@ -72,7 +71,9 @@ Read before writing XML (also `format_guide("reza")`):
 
 ## Live Editing
 
-To change an open Reza kit over Link: `read_live_session()` returns a view, not XML; call `read_live_part(id, "master" or voice index)` only if needed; `apply_live_edit` with `ops` (`voice/<index>/<attr>`, `master/<attr>`). Send a `payload` (whole `<REZA version="1">`) only for a whole new kit. Never edit Reza's internal voice parameters through a DAW MCP's FX parameter tools when Pazo Link is available; when inserting a drum track via a DAW MCP, verify that Trado sends MIDI to Reza. Follow `format_guide("live")`.
+To change an open Reza kit over Link: `read_live_session()` returns a view, not XML; call `read_live_part(id, "master" or voice index)` only if needed; `apply_live_edit` with `ops` (`voice/<index>/<attr>`, `master/<attr>`). To load a whole kit send `{"id", "path"}` with its `.rezakit` (yours, or one from `list_catalog`), plus `"kit_key"` if the song has a root. Never edit Reza's internal voice parameters through a DAW MCP's FX parameter tools; when inserting a drum track via a DAW MCP, verify that Trado sends MIDI to Reza. Follow `format_guide("live")`.
+
+**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks; never touch transport on your own): use Link, files, or an optional DAW MCP; if a step seems to need a click, check the DAW MCP's tools first; ask in one short sentence only if none can.
 
 ## Quick Mode
 

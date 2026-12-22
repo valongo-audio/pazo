@@ -47,15 +47,6 @@ ALL_CLIENTS: tuple[str, ...] = (
     "lm-studio",
 )
 
-# `full` is every product (whatever is installed); `trado` is Trado alone.
-VALID_PROFILES: tuple[str, ...] = ("full", "trado")
-DEFAULT_SETUP_PROFILE = "full"
-# The Trado-only profile links only skills/trado (which bundles PROFILE.md,
-# LIVE-EDITING.md, SONG-SCHEMA.md, STYLE-AUTHORING.md, and GROOVE-PALETTE.md).
-# skills/pazo targets the multi-track suite (Casal/Vital/Surge XT, plus Reza).
-TRADO_PROFILE_SKILLS: tuple[str, ...] = ("trado",)
-# Profiles that prepare Vital and Surge XT (banks, presets and skin).
-SYNTH_PROFILES: tuple[str, ...] = ("full",)
 
 
 def bundled_surge_skin_dir() -> Path:
@@ -231,7 +222,7 @@ def find_uv(home: Path, *, platform_name: str | None = None) -> str:
     return "uv"
 
 
-def _pazo_mcp_command(repo_root: Path, uv_bin: str, *, profile: str = "full") -> list[str]:
+def _pazo_mcp_command(repo_root: Path, uv_bin: str) -> list[str]:
     if not (repo_root / "pyproject.toml").is_file():
         cmd = [sys.executable, "-m", "pazo.mcp_server"]
     else:
@@ -247,8 +238,6 @@ def _pazo_mcp_command(repo_root: Path, uv_bin: str, *, profile: str = "full") ->
             str(repo_root),
             "pazo-mcp",
         ]
-    if profile != "full":
-        cmd.extend(["--profile", profile])
     return cmd
 
 
@@ -257,10 +246,9 @@ def build_pazo_mcp_entry(
     uv_bin: str,
     *,
     include_stdio_type: bool = False,
-    profile: str = "full",
 ) -> dict[str, Any]:
     """Build the standard MCP config for a source checkout or installed wheel."""
-    command, *args = _pazo_mcp_command(repo_root, uv_bin, profile=profile)
+    command, *args = _pazo_mcp_command(repo_root, uv_bin)
     entry: dict[str, Any] = {}
     if include_stdio_type:
         entry["type"] = "stdio"
@@ -272,11 +260,11 @@ def build_pazo_mcp_entry(
     return entry
 
 
-def build_opencode_mcp_entry(repo_root: Path, uv_bin: str, *, profile: str = "full") -> dict[str, Any]:
+def build_opencode_mcp_entry(repo_root: Path, uv_bin: str) -> dict[str, Any]:
     """Build the OpenCode `mcp.pazo-mcp` local stdio config dict."""
     return {
         "type": "local",
-        "command": _pazo_mcp_command(repo_root, uv_bin, profile=profile),
+        "command": _pazo_mcp_command(repo_root, uv_bin),
         "environment": {
             "PAZO_ROOT": str(repo_root),
         },
@@ -697,43 +685,15 @@ def run_setup(
     uninstall: bool = False,
     skip_mcp: bool = False,
     clients: str | list[str] | None = None,
-    profile: str = "full",
     surge_extra_content: bool = False,
     surge_packs: str | list[str] = "recommended",
     force_extra_content: bool = False,
-    reaper_mcp: bool = False,
-    ableton_mcp: bool = False,
-    bitwig_mcp: bool = False,
     home: Path | None = None,
     repo_root: Path | None = None,
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
 ) -> int:
-    """Link multi-client skills, register pazo-mcp, and (with a synth profile) prepare Vital/Surge XT."""
-    if profile not in VALID_PROFILES:
-        print(
-            f"error: unknown profile {profile!r}; choose from {', '.join(VALID_PROFILES)}",
-            file=sys.stderr,
-        )
-        return 2
-
-    if profile == "trado" and surge_extra_content:
-        print(
-            "error: --surge-extra-content is not supported with --profile trado "
-            "(use --profile full or `pazo install-surge-content` for Surge XT packs).",
-            file=sys.stderr,
-        )
-        return 2
-
-    if reaper_mcp or ableton_mcp or bitwig_mcp:
-        print(
-            "error: Pazo no longer installs third-party DAW MCPs. "
-            "Follow the chosen server's own installation and connection documentation "
-            "(see https://github.com/valongo-audio/pazo/blob/main/docs/DAW-MCPS.md).",
-            file=sys.stderr,
-        )
-        return 2
-
+    """Link multi-client skills, register pazo-mcp, and prepare Vital/Surge XT."""
     resolved_home = (home or Path.home()).expanduser().resolve()
     resolved_repo = (repo_root or resolve_repo_root()).expanduser().resolve()
     plat = normalize_platform(platform_name)
@@ -749,18 +709,9 @@ def run_setup(
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    all_skill_dirs = sorted(p for p in skills_src.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
-    if profile == "trado":
-        skill_dirs = [p for p in all_skill_dirs if p.name in TRADO_PROFILE_SKILLS]
-        if not skill_dirs:
-            print(f"error: required Trado skill not found under {skills_src}", file=sys.stderr)
-            return 1
-    else:
-        skill_dirs = all_skill_dirs
+    skill_dirs = sorted(p for p in skills_src.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
 
     flags: list[str] = [plat]
-    if profile != "full":
-        flags.append(f"profile={profile}")
     if dry_run:
         flags.append("dry-run")
     if uninstall:
@@ -794,9 +745,7 @@ def run_setup(
         if uninstall or not auto_mode or cursor_present:
             editor_skill_roots.append(("Cursor", resolved_home / ".cursor/skills", True))
 
-    active_skill_names = {sdir.name for sdir in skill_dirs}
-    all_skill_names = {sdir.name for sdir in all_skill_dirs}
-    cleanup_keep_names = all_skill_names if uninstall else active_skill_names
+    skill_names = {sdir.name for sdir in skill_dirs}
     for label, target_dir, _ in editor_skill_roots:
         for sdir in skill_dirs:
             _sync_skill_symlink(
@@ -807,16 +756,16 @@ def run_setup(
                 dry_run=dry_run,
                 uninstall=uninstall,
             )
-        _cleanup_stale_repo_skill_links(label, target_dir, skills_src, cleanup_keep_names, dry_run=dry_run)
+        _cleanup_stale_repo_skill_links(label, target_dir, skills_src, skill_names, dry_run=dry_run)
 
     if "antigravity" in selected_clients:
         _cleanup_legacy_antigravity_links(resolved_home, skills_src, dry_run=dry_run)
 
     if not skip_mcp:
         uv_bin = find_uv(resolved_home, platform_name=plat)
-        std_entry = build_pazo_mcp_entry(resolved_repo, uv_bin, include_stdio_type=False, profile=profile)
-        vscode_entry = build_pazo_mcp_entry(resolved_repo, uv_bin, include_stdio_type=True, profile=profile)
-        opencode_entry = build_opencode_mcp_entry(resolved_repo, uv_bin, profile=profile)
+        std_entry = build_pazo_mcp_entry(resolved_repo, uv_bin, include_stdio_type=False)
+        vscode_entry = build_pazo_mcp_entry(resolved_repo, uv_bin, include_stdio_type=True)
+        opencode_entry = build_opencode_mcp_entry(resolved_repo, uv_bin)
 
         if "antigravity" in selected_clients:
             _sync_mcp_config(
@@ -922,54 +871,53 @@ def run_setup(
                     uninstall=uninstall,
                 )
 
-    if profile in SYNTH_PROFILES:
-        install_casal_surge_presets(
-            home=resolved_home, platform_name=plat, env=env, dry_run=dry_run, uninstall=uninstall,
-        )
-        install_casal_vital_presets(
-            home=resolved_home,
-            platform_name=plat,
-            env=env,
-            dry_run=dry_run,
-            uninstall=uninstall,
-        )
-        if not uninstall:
-            vital_root = vital_user_presets_root(resolved_home, platform_name=plat, env=env)
-            vital_pazo_bank = vital_root / "Pazo"
-            if vital_pazo_bank.is_dir():
-                print(f"  [{'OK':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
-            elif dry_run:
-                print(f"  [{'WOULD MKDIR':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
-            else:
-                vital_pazo_bank.mkdir(parents=True, exist_ok=True)
-                print(f"  [{'CREATED':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
+    install_casal_surge_presets(
+        home=resolved_home, platform_name=plat, env=env, dry_run=dry_run, uninstall=uninstall,
+    )
+    install_casal_vital_presets(
+        home=resolved_home,
+        platform_name=plat,
+        env=env,
+        dry_run=dry_run,
+        uninstall=uninstall,
+    )
+    if not uninstall:
+        vital_root = vital_user_presets_root(resolved_home, platform_name=plat, env=env)
+        vital_pazo_bank = vital_root / "Pazo"
+        if vital_pazo_bank.is_dir():
+            print(f"  [{'OK':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
+        elif dry_run:
+            print(f"  [{'WOULD MKDIR':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
+        else:
+            vital_pazo_bank.mkdir(parents=True, exist_ok=True)
+            print(f"  [{'CREATED':12s}] {'Vital Pazo Bank':18s} {vital_pazo_bank}")
 
-        install_surge_skin(
-            home=resolved_home,
-            platform_name=plat,
-            env=env,
-            dry_run=dry_run,
-            uninstall=uninstall,
-        )
+    install_surge_skin(
+        home=resolved_home,
+        platform_name=plat,
+        env=env,
+        dry_run=dry_run,
+        uninstall=uninstall,
+    )
 
-        if surge_extra_content:
-            try:
-                content_res = install_surge_additional_content(
-                    packs=surge_packs,
-                    home=resolved_home,
-                    platform_name=plat,
-                    env=env,
-                    dry_run=dry_run,
-                    force=force_extra_content,
-                    uninstall=uninstall,
-                )
-            except ValueError as exc:
-                print(f"error: {exc}", file=sys.stderr)
-                return 1
-            if not uninstall and not dry_run and any(r.get("status") == "installed" for r in content_res["results"]):
-                print(f"  [INFO        ] {'Surge Content':18s} {content_res['rescan_hint']}")
-            if not content_res["ok"]:
-                return 1
+    if surge_extra_content:
+        try:
+            content_res = install_surge_additional_content(
+                packs=surge_packs,
+                home=resolved_home,
+                platform_name=plat,
+                env=env,
+                dry_run=dry_run,
+                force=force_extra_content,
+                uninstall=uninstall,
+            )
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        if not uninstall and not dry_run and any(r.get("status") == "installed" for r in content_res["results"]):
+            print(f"  [INFO        ] {'Surge Content':18s} {content_res['rescan_hint']}")
+        if not content_res["ok"]:
+            return 1
 
     return 0
 
@@ -978,12 +926,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pazo-setup",
         description="Link Pazo skills and register pazo-mcp across clients.",
-    )
-    parser.add_argument(
-        "--profile",
-        choices=VALID_PROFILES,
-        default=DEFAULT_SETUP_PROFILE,
-        help="Installation profile (default: full)",
     )
     parser.add_argument("--dry-run", "-n", action="store_true", help="Preview changes without modifying disk")
     parser.add_argument("--uninstall", action="store_true", help="Remove Pazo skill symlinks and pazo-mcp entries")
@@ -1008,9 +950,6 @@ def main(argv: list[str] | None = None) -> int:
         default="recommended",
         help="Pack selection for --surge-extra-content: 'recommended', 'all', or comma-separated pack IDs",
     )
-    parser.add_argument("--reaper-mcp", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--ableton-mcp", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--bitwig-mcp", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--home", type=Path, default=None, help="Override target HOME directory (useful for testing)")
     parser.add_argument("--repo-root", type=Path, default=None, help="Override Pazo repository root path")
     args = parser.parse_args(argv)
@@ -1019,12 +958,8 @@ def main(argv: list[str] | None = None) -> int:
         uninstall=args.uninstall,
         skip_mcp=args.skip_mcp,
         clients=args.clients,
-        profile=args.profile,
         surge_extra_content=args.surge_extra_content,
         surge_packs=args.surge_packs,
-        reaper_mcp=args.reaper_mcp,
-        ableton_mcp=args.ableton_mcp,
-        bitwig_mcp=args.bitwig_mcp,
         home=args.home,
         repo_root=args.repo_root,
     )

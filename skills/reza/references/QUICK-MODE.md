@@ -57,7 +57,7 @@ Single voice:
 
 ## Destination
 
-The **Standalone default** in Output Destination of `SKILL.md` (Reza's user `Kits` / `Voices` folder), or the path the caller gave; never replace an existing file. With only `write_workspace_file`, use `~/Music/Pazo/` and say so.
+The session folder in Output Destination of `SKILL.md`, or the path the caller gave; never replace an existing file.
 
 ## Closing Line
 

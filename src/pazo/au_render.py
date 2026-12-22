@@ -398,6 +398,12 @@ def find_au_component(
     return None
 
 
+def arturia_au_installed(name: str, *, home: Path | None = None) -> bool:
+    """Whether the Audio Unit of the Arturia instrument `name` is installed (macOS)."""
+    folders = (Path("/Library/Audio/Plug-Ins/Components"), (home or Path.home()) / "Library/Audio/Plug-Ins/Components")
+    return any((folder / f"{name}.component").is_dir() for folder in folders)
+
+
 def check_au_availability(
     plugin_kind: str,
     *,
@@ -698,8 +704,7 @@ def run_au_render_batch(
         if normalize_platform(platform_name) != "darwin":
             raise AuUnavailableError(f"Offline AU audio validation is macOS-only (current platform: {normalize_platform(platform_name)}).")
         name, subtype = arturia_component
-        candidates = [Path("/Library/Audio/Plug-Ins/Components"), Path.home() / "Library/Audio/Plug-Ins/Components"]
-        if not any((directory / f"{name}.component").is_dir() for directory in candidates):
+        if not arturia_au_installed(name):
             raise AuUnavailableError(f"{name} AU component not installed.")
         spec = {"manu": "Artu", "sub": subtype}
     else:

@@ -5,7 +5,7 @@ description: "Open-ended sound design, reference matching and audio validation o
 
 # Surge XT Preset Authoring
 
-Design original `.fxp` presets from scratch with `pazo-mcp` (`create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters`, `validate_asset`, `validate_audio`, `compare_preset_audio`), standalone or for Pazo, with no external repository. The sound is yours to invent; validation checks only integration and mix health.
+Design original `.fxp` presets from scratch with `pazo-mcp` (`create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters`, `validate_asset`, `validate_audio`, `compare_preset_audio`), standalone or for Pazo. The sound is yours to invent; validation checks only integration and mix health.
 
 ## Prerequisites
 
@@ -60,7 +60,7 @@ Valid is not enough. An excellent preset:
 - Has clear `CC 1` and `CC 74` travel with `peak < 0.98` throughout: `CC 1` adds intensity; `CC 74` changes character or space.
 - Responds to velocity as the part needs: timbre, level, attack, or deliberately nothing.
 - Names each Macro for what it audibly does.
-- Uses Surge XT's synthesis and FX depth when it helps (embedded `.wt` wavetables, oscillator algorithms, FM/ring mod, filters, waveshapers, full FX rack).
+- Uses Surge XT's depth when it helps (`.wt` wavetables, FM/ring mod, waveshapers, the FX rack).
 - Is mix-ready: tight mono low end on `bass`, Scene low cut `~80–130 Hz` on poly roles, safe soft-clip and Conditioner headroom, resting RMS inside the `validate_audio` window.
 
 ## Synth Strengths & UI Organization
@@ -75,9 +75,9 @@ Every parameter is open. `create_surge_preset` / `edit_surge_preset` enforce onl
 
 ## Output Destination
 
-- Standalone default: Surge XT's user patches folder (`~/Documents/Surge XT/Patches/Pazo/<Role>/` on macOS/Windows, `~/.local/share/surge-xt/patches/Pazo/<Role>/` on Linux).
-- Delegated by `pazo`: `~/Music/Pazo/<slug>/presets/`.
-- Factory or custom bank: the exact directory the caller passes.
+- Always `~/Music/Pazo/<slug>/presets/`, unless the caller passes an exact directory (a factory or custom bank).
+- When done, if it is reusable, ask **once** whether to keep it in Surge XT (not if already asked for; `pazo` asks for its whole session): `save_to_library` (`folder="<Role>"`), then relay its `next`.
+- For a host preset, convert the finished file: `export_vstpreset` (VST3, any OS) or `export_aupreset` (AU, macOS).
 
 ## Validation
 

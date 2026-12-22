@@ -1,6 +1,6 @@
 ---
 name: casal
-description: "Author, customize and validate Casal (.casalsong) polyrhythmic harmonic and melodic songs: shared chord progressions, register separation, embedded voicings/strums/styles and MIDI for any instrument (Vital / Surge XT control lanes). Use to compose custom bass, chords, arpeggios, melodies or pads for Casal or Pazo sessions."
+description: "Author, customize and validate Casal (.casalsong) polyrhythmic harmonic and melodic songs: shared chord progressions, register separation, embedded voicings/strums/styles and MIDI for any instrument (Vital, Surge XT and Arturia control lanes). Use to compose custom bass, chords, arpeggios, melodies or pads for Casal or Pazo sessions."
 ---
 
 # Casal — Harmonic & Polyrhythmic Song Authoring
@@ -11,8 +11,8 @@ Compose portable **`.casalsong`** files for **Casal**: up to 32 shared `parts` �
 
 Call `doctor` first, once per conversation.
 
-- Required: `Casal VST3` (missing: give `doctor`'s fix hint and stop). It drives ANY instrument; Vital and Surge XT are optional, never stop for them.
-- Reuse first (`list_catalog`: `casal_songs`, `casal_styles`): embed a fitting style; `save_style` only if the user agrees.
+- Required: `Casal VST3` (missing: give `doctor`'s fix hint and stop). It drives ANY instrument; never stop for a missing synth.
+- Reuse first (`list_catalog`: `casal_songs`, `casal_styles`): embed a fitting style.
 
 ## Brief & Questions
 
@@ -38,11 +38,14 @@ Get key/scale, tempo, sections (`parts` + `bars`), progressions, tracks/roles, t
    - `voicing`, `strum` and `passing` are inline objects (`{"name": ..., ...}`) inside `voice` or the track's `styles`, never factory IDs.
    - Every `recipe.style` names an `id` in the same track's `styles`.
    - Never write a top-level `"data"` key; Casal rejects it.
-6. Synth MIDI (Vital or Surge XT):
-   - Name tracks `Bass`, `Chords`, `Arp`, `Melody` or `Pad` so roles map onto either synth.
-   - `synth_profile`: `"vital"` (`CC 1 · Brightness`, `CC 74 · Space`) or `"surge-xt"` (`CC 1 · Intensity`, `CC 74 · Character`); Pazo sets it from the chain (`casal_vital` / `casal_surge`). Both share one Channel 1 contract: `±2 st` pitch-bend slide, `Velocity`, `CC 1` intensity, `CC 74` character.
-   - Wire `"lanes": {"cc1": {"controller": 1}, "cc2": {"controller": 74}}` with `"on": true` so intensity and character breathe. Never emit `CC 65` or `CC 5`.
-   - Velocity is never flat. Targets: Bass `76..100` (accents `105..120`), Chords/Arp/Melody `66..102`, Pad `44..77`.
+6. Synth MIDI:
+   - Name tracks `Bass`, `Chords`, `Arp`, `Melody` or `Pad` so roles map onto any synth.
+   - Set `synth_profile` over Link to the synth after Casal; each gives `±2 st` pitch-bend slide on Channel 1 and names its lanes' controllers:
+     - `"vital"`: cc1 `1` Brightness, cc2 `74` Space.
+     - `"surge-xt"`: cc1 `1` Intensity, cc2 `74` Character.
+     - `"arturia"`: cc1 `74` Brightness, cc2 `71` Timbre, cc3 `77` Movement.
+   - The song wires them: each lane's `controller` with `"on": true` (Vital: `"lanes": {"cc1": {"controller": 1}, "cc2": {"controller": 74}}`). Never emit `CC 65` or `CC 5`.
+   - Never flat velocity: Bass `76..100` (accents `105..120`), Chords/Arp/Melody `66..102`, Pad `44..77`.
    - `slide` (`1`) only on mono lines (`Bass` / `Melody`) with `bendRange: 2`; `bend` within `±2` semitones; never `bend` and `slide` on the same note.
 
 ## Musical Craft
@@ -63,9 +66,8 @@ Read before authoring (also `format_guide("casal")`):
 
 ## Output Destination
 
-- Standalone default: `<valongo_app_support_dir>/Casal/Songs/<slug>.casalsong` (macOS: `~/Library/Application Support/Valongo Audio/Casal/Songs/`).
-- Standalone styles: `save_style` (`.style`; Casal also loads `.json`).
-- Delegated by `pazo`: `~/Music/Pazo/<slug>/`, referenced in `session.pazo.json`.
+- Always `~/Music/Pazo/<slug>/`: songs `<slug>.casalsong`, styles `<id>.style`.
+- When done, if it is reusable, ask **once** whether to keep it in Casal (not if already asked for; `pazo` asks for its whole session): `save_to_library` (a style adds `folder="<genre>"`; `.style`, `.json` also loads), then relay its `next`.
 
 ## Validation
 
@@ -75,6 +77,6 @@ Read before authoring (also `format_guide("casal")`):
 
 ## Live Editing
 
-Edit open Casal over Link: `read_live_session()` (`track`, `song_mode`, `synth_profile`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `track/name`, `song_mode`, `synth_profile`); `payload` only for a new song. Pair with Trado by position; sync `track/name`/`synth_profile`/`song_mode` and harmony/bars/register when adding tracks via DAW MCP; never tweak Casal FX params via DAW MCP or bypass Casal with DAW MIDI clips (stop and report if Link fails). See `format_guide("live")`.
+Edit open Casal over Link: `read_live_session()` (`track`, `song_mode`, `synth_profile`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `track/name`, `song_mode`, `synth_profile`); a whole song goes by file, `{"id", "path", "track"}`. Pair with Trado by position; sync `track/name`/`synth_profile`/`song_mode` and harmony/bars/register when adding tracks via DAW MCP; never tweak Casal FX params via DAW MCP or bypass Casal with DAW MIDI clips (stop and report if Link fails). See `format_guide("live")`.
 
-**Never operate the DAW or plug-in UI** (Computer Use, `osascript`, Accessibility; never touch transport on your own): use Link, files, or an optional DAW MCP; if a click is needed (*Reload*, BPM, preset, plug-in), ask in one short sentence.
+**Never operate the DAW or plug-in UI** (Computer Use, `osascript`, Accessibility; never touch transport on your own): use Link, files, or a DAW MCP; if a step seems to need a click, check the DAW MCP's tools first; ask in one short sentence only if none can (*Reload* always needs the user).

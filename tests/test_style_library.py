@@ -57,7 +57,7 @@ def test_catalog_lists_user_styles_before_factory_ones_with_their_genre(installe
     ]
     assert items[1]["overrides_factory"] is True and "overrides_factory" not in items[2]
     assert items[2]["description"] == "Straight rock." and "content" not in items[2]
-    assert "save_style" in tool_list_catalog("trado_styles")["styles_use"]
+    assert "save_to_library" in tool_list_catalog("trado_styles")["styles_use"]
 
 
 def test_catalog_returns_the_content_of_one_style_by_id(installed):
@@ -79,16 +79,24 @@ def test_save_style_adds_it_under_its_genre_and_the_catalog_has_it(installed, pr
     assert [(i["origin"], i["genre"], i["content"]) for i in found] == [("user", "techno", style)]
 
 
-def test_save_style_never_reuses_an_id_nor_overwrites(installed):
-    assert "factory style" in save_style("trado", "rock", _trado_style("rock"))["error"]
+def test_save_style_never_reuses_a_factory_id_and_replaces_only_with_permission(installed):
+    assert "factory style" in save_style("trado", "rock", _trado_style("rock"), overwrite=True)["errors"][0]
 
-    assert save_style("trado", "rock", _trado_style("mine"))["ok"]
-    assert "user style" in save_style("trado", "house", _trado_style("mine"))["error"]
+    first = save_style("trado", "rock", _trado_style("mine"))
+    assert first["ok"] and first["status"] == "saved"
+    assert save_style("trado", "house", _trado_style("mine"))["status"] == "already_saved"
+
+    changed = _trado_style("mine", description="Changed.")
+    refused = save_style("trado", "house", changed)
+    assert not refused["ok"] and "overwrite=true" in refused["errors"][0]
+    replaced = save_style("trado", "house", changed, overwrite=True)
+    assert replaced["status"] == "replaced" and replaced["path"] == first["path"]
+    assert json.loads(Path(first["path"]).read_text(encoding="utf-8")) == changed
 
     other = installed["user"] / "Trado/Styles/pop/taken.style"
     _write(other, _trado_style("something-else"))
     before = other.read_text(encoding="utf-8")
-    assert "never overwritten" in save_style("trado", "pop", _trado_style("taken"))["error"]
+    assert "holds another style" in save_style("trado", "pop", _trado_style("taken"), overwrite=True)["errors"][0]
     assert other.read_text(encoding="utf-8") == before
 
 

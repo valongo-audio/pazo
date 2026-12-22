@@ -13,7 +13,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -27,6 +26,7 @@ from typing import Any
 from .builders.casal_state import validate_casal_song
 from .builders.reza_state import validate_reza_xml
 from .builders.trado_state import validate_trado_song
+from .live_files import kit_key_op, load_live_file
 from .live_ops import (
     LiveOpError,
     OpsResult,
@@ -38,6 +38,7 @@ from .live_ops import (
 from .live_validate import casal_overridden_edits, validate_casal_live, validate_trado_live
 from .live_view import LivePathError, part_detail, song_styles, summarize
 from .paths import normalize_platform, valongo_app_support_dir
+from .runlog import log_helper_run
 
 SUPPORTED_LIVE_KINDS: frozenset[str] = frozenset({"casal", "trado", "reza"})
 _MACOS_SYSTEM_BIN_DIR = Path("/Library/Application Support/Valongo Audio/bin")
@@ -328,13 +329,18 @@ def probe_native_helper(binary: Path, *, timeout: float = 15.0) -> tuple[bool, s
         return False, f"Not found: {binary}"
     if not os.access(binary, os.X_OK):
         return False, f"Not executable: {binary}"
+    started = time.monotonic()
+    returncode: int | None = None
     try:
         proc = subprocess.run(
             [str(binary), "--version"], capture_output=True, text=True, timeout=timeout, check=False
         )
+        returncode = proc.returncode
         info = json.loads(proc.stdout)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log_version_call(binary, started, returncode, error=exc)
         return False, f"`{binary.name} --version` failed: {exc}"
+    log_version_call(binary, started, returncode, info=info)
     if proc.returncode != 0 or not isinstance(info, dict):
         return False, f"`{binary.name} --version` failed (exit {proc.returncode})."
     contract = info.get("contract")
@@ -347,15 +353,34 @@ def probe_native_helper(binary: Path, *, timeout: float = 15.0) -> tuple[bool, s
 
 def helper_build_version(binary: Path, *, timeout: float = 5.0) -> str | None:
     """The `version` a helper reports for `--version`, or None if it cannot be read."""
+    started = time.monotonic()
+    returncode: int | None = None
     try:
         proc = subprocess.run(
             [str(binary), "--version"], capture_output=True, text=True, timeout=timeout, check=False
         )
+        returncode = proc.returncode
         info = json.loads(proc.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log_version_call(binary, started, returncode, error=exc)
         return None
+    log_version_call(binary, started, returncode, info=info)
     version = info.get("version") if isinstance(info, dict) else None
     return version if isinstance(version, str) and version else None
+
+
+def log_version_call(
+    binary: Path, started: float, returncode: int | None, *, info: Any = None, error: Exception | None = None
+) -> None:
+    """One `helper` line for a `--version` call; an answer without this Pazo's contract is `bad_contract`."""
+    status = None
+    if returncode == 0 or (returncode is None and isinstance(error, ValueError)):
+        contract = info.get("contract") if isinstance(info, dict) else None
+        status = "ok" if type(contract) is int and contract == HELPER_CONTRACT_VERSION else "bad_contract"
+    log_helper_run(
+        binary.stem, "version", started,
+        returncode=returncode, error=error if returncode is None else None, status=status,
+    )
 
 
 def pazo_live_dir(
@@ -877,18 +902,22 @@ class LiveBridgeClient:
 
     def _run_cli(self, command: str) -> dict[str, Any] | list[Any]:
         exe = self.binary_path
+        started = time.monotonic()
         if not exe.is_file():
+            log_helper_run("pazo-link", command, started, status="spawn_failed")
             raise BridgeUnavailableError(
-                f"pazo-link binary not found at {exe}. Install Trado/Casal with live bridge support or use .dawproject mode.",
+                f"pazo-link binary not found at {exe}. Install Trado/Casal with live bridge support.",
                 {"binary_path": str(exe)},
             )
         if not os.access(exe, os.X_OK):
+            log_helper_run("pazo-link", command, started, status="spawn_failed")
             raise BridgeUnavailableError(
                 f"pazo-link binary is not executable: {exe}",
                 {"binary_path": str(exe)},
             )
         self._require_contract(exe)
 
+        started = time.monotonic()
         try:
             proc = subprocess.run(
                 [str(exe), command],
@@ -898,12 +927,14 @@ class LiveBridgeClient:
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
+            log_helper_run("pazo-link", command, started, error=exc)
             raise LinkBridgeError(
                 "timeout",
                 f"pazo-link {command} timed out after {self.timeout_seconds}s.",
                 {"command": command},
             ) from exc
         except OSError as exc:
+            log_helper_run("pazo-link", command, started, error=exc)
             raise BridgeUnavailableError(
                 f"Failed to launch pazo-link {command}: {exc}",
                 {"binary_path": str(exe)},
@@ -917,6 +948,17 @@ class LiveBridgeClient:
                 parsed = json.loads(stdout)
             except json.JSONDecodeError:
                 parsed = None
+
+        reported = str(parsed.get("status", "")).lower() if isinstance(parsed, dict) else ""
+        code = proc.returncode
+        status = None
+        if reported == "busy":
+            status = "busy"
+        elif reported == "bridge_unavailable" or code == 2:
+            status = "no_link"
+        elif code == 3 or (code != 0 and "busy" in stderr.lower()):
+            status = "busy"
+        log_helper_run("pazo-link", command, started, returncode=code, status=status)
 
         if isinstance(parsed, dict) and str(parsed.get("status", "")).lower() == "busy":
             raise BridgeBusyError(
@@ -1285,7 +1327,7 @@ class LiveSessionManager:
             return self.client.push(touched_ids=ids)
         return self.client.push(touched_ids=ids, scoped=True)
 
-    def read_session(self, workspace_root: Path | None = None) -> dict[str, Any]:
+    def read_session(self) -> dict[str, Any]:
         """Pull all live plugin states into memory, delete disk snapshots, and return compact views."""
         try:
             pulled = self._pull()
@@ -1298,7 +1340,6 @@ class LiveSessionManager:
         self.snapshots = {s.id: copy.deepcopy(s) for s in snaps}
 
         part_alignment = compute_part_alignment(snaps)
-        matched_manifest = _find_matching_manifest(snaps, workspace_root) if self.kind is None else None
 
         out: dict[str, Any] = {
             "ok": not self.last_pull_partial,
@@ -1312,8 +1353,6 @@ class LiveSessionManager:
             "stale_files_cleaned": pulled["stale_files_cleaned"],
             "errors": pulled["errors"],
         }
-        if matched_manifest is not None:
-            out["matched_manifest"] = matched_manifest
         return out
 
     def read_part(self, instance_id: str, part: int | str) -> dict[str, Any]:
@@ -1435,16 +1474,30 @@ class LiveSessionManager:
         kind = str(item.get("kind") or snap.kind).strip().lower()
         if kind != snap.kind:
             return None, [f"Kind mismatch for instance {inst_id!r}: got {kind!r}, live instance is {snap.kind!r}."], []
-        if ("ops" in item) == ("payload" in item):
-            return None, ["Each edit entry needs exactly one of 'ops' or 'payload'."], []
+        kit_key = item.get("kit_key")
+        if "kit_key" in item and kind != "reza":
+            return None, ["'kit_key' only applies to a Reza instance."], []
+        sources = [key for key in ("ops", "payload", "path") if key in item]
+        if len(sources) > 1 or (not sources and "kit_key" not in item):
+            return None, ["Each edit entry needs exactly one of 'ops', 'payload' or 'path'."], []
+        if "track" in item and (kind != "casal" or "path" not in item):
+            return None, ["'track' only applies to a Casal song loaded with 'path'."], []
 
-        if "ops" in item:
+        if "ops" in item or not sources:
             extra = sorted({"replace_all", "expected_edit_rev", "edit_rev"} & set(item))
             if extra:
-                return None, [f"{extra} only apply to a whole 'payload', not to 'ops'."], []
+                return None, [f"{extra} only apply to a whole 'payload' or 'path', not to 'ops'."], []
             try:
+                raw_ops = item.get("ops", [])
+                if "kit_key" in item:
+                    # Tuned last: the other ops may change Kick A.
+                    tuned = apply_ops(kind, snap.payload, raw_ops).payload if "ops" in item else snap.payload
+                    errs = validate_live_payload(kind, tuned)
+                    if errs:
+                        return None, errs, []
+                    raw_ops = [*raw_ops, kit_key_op(tuned, kit_key)]
                 remaining_ops, settings, before_settings, setting_changes, saw_setting = (
-                    self._extract_instance_setting_ops(kind, snap, item["ops"])
+                    self._extract_instance_setting_ops(kind, snap, raw_ops)
                 )
                 if remaining_ops or not saw_setting:
                     result = apply_ops(kind, snap.payload, remaining_ops)
@@ -1456,7 +1509,7 @@ class LiveSessionManager:
                         revealed=[],
                         touched=[],
                     )
-            except (LivePathError, LiveOpError) as exc:
+            except ValueError as exc:
                 return None, [str(exc)], []
             payload_same = _same_payload(kind, snap.payload, result.payload)
             if payload_same and not settings:
@@ -1484,10 +1537,19 @@ class LiveSessionManager:
                 [],
             )
 
-        payload = item["payload"]
-        errs = validate_live_payload(kind, payload) or native_style_errors(kind, snap.payload, payload)
-        if errs:
-            return None, errs, []
+        try:
+            payload = (
+                load_live_file(kind, item["path"], track=item.get("track"), live_track=snap.track)
+                if "path" in item
+                else item["payload"]
+            )
+            errs = validate_live_payload(kind, payload) or native_style_errors(kind, snap.payload, payload)
+            if errs:
+                return None, errs, []
+            if "kit_key" in item:
+                payload = apply_ops(kind, payload, [kit_key_op(payload, kit_key)]).payload
+        except ValueError as exc:
+            return None, [str(exc)], []
         try:
             check_whole_payload(kind, snap.payload, payload, replace_all=item.get("replace_all") is True)
         except WouldClearError as exc:
@@ -1509,7 +1571,7 @@ class LiveSessionManager:
             return {
                 "ok": False,
                 "status": "validation_failed",
-                "error": "edits must be a non-empty list of {id, ops} or {id, payload} objects.",
+                "error": "edits must be a non-empty list of {id, ops}, {id, path} or {id, payload} objects.",
             }
 
         pending: list[_PendingEdit] = []
@@ -1519,7 +1581,7 @@ class LiveSessionManager:
 
         for idx, item in enumerate(edits):
             if not isinstance(item, dict):
-                validation_errors[f"edits[{idx}]"] = ["Each edit entry must be an object with 'id' and 'ops' or 'payload'."]
+                validation_errors[f"edits[{idx}]"] = ["Each edit entry must be an object with 'id' and 'ops', 'path' or 'payload'."]
                 continue
             raw_id = item.get("id")
             try:
@@ -1558,7 +1620,7 @@ class LiveSessionManager:
             if cleared:
                 out["would_clear"] = cleared
                 out["hint"] = (
-                    "The payload drops content the live instance holds (listed by path). Edit with 'ops', "
+                    "The new song or kit drops content the live instance holds (listed by path). Edit with 'ops', "
                     "or add \"replace_all\": true to that entry to replace the whole song or kit."
                 )
             return out
@@ -1931,63 +1993,3 @@ class LiveSessionManager:
             ),
             **refreshed,
         }
-
-
-def _find_matching_manifest(
-    snapshots: list[LiveSnapshot],
-    workspace_root: Path | None,
-) -> dict[str, Any] | None:
-    """Best-effort lookup of a matching `session.pazo.json` under ~/Music/Pazo/."""
-    if not snapshots or workspace_root is None or not workspace_root.is_dir():
-        return None
-    live_names = {
-        s.song_name.strip().lower()
-        for s in snapshots
-        if s.song_name and s.song_name.strip()
-    }
-    if not live_names:
-        return None
-
-    candidates: list[Path] = []
-    try:
-        for child in sorted(workspace_root.iterdir()):
-            if child.is_file() and child.name.endswith(".pazo.json"):
-                candidates.append(child)
-            elif child.is_dir():
-                for sub in sorted(child.glob("*.pazo.json")):
-                    candidates.append(sub)
-    except OSError:
-        return None
-
-    for path in candidates:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            continue
-        if not isinstance(data, dict):
-            continue
-        title = str(data.get("title") or "").strip().lower()
-        if title and title in live_names:
-            return {
-                "path": str(path),
-                "title": data.get("title"),
-                "tempo": data.get("tempo"),
-                "key": data.get("key"),
-                "genre": data.get("genre"),
-                "tracks": [
-                    t.get("name")
-                    for t in data.get("tracks", [])
-                    if isinstance(t, dict) and t.get("name")
-                ],
-            }
-    return None
-
-
-from .live_init import (  # noqa: E402, F401
-    LIVE_ROLE_ALIASES,
-    build_silent_casal_song,
-    build_silent_trado_song,
-    canonical_role_for_name,
-    init_live_session,
-    project_casal_track_song,
-)

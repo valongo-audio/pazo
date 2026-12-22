@@ -41,17 +41,6 @@ and are not subject to the copyleft obligations of `AGPL-3.0-or-later`.
   included in
   [src/pazo/skins/Pazo.surge-skin/fonts/OFL.txt](src/pazo/skins/Pazo.surge-skin/fonts/OFL.txt).
 
-## Optional third-party integrations (not bundled)
-
-Pazo has no internal runtime dependency on third-party DAW MCP servers and does
-not bundle them. Users who optionally pair Pazo with an external DAW MCP server
-rely on independent open-source projects governed by their own licenses:
-
-- **REAPER:** [TwelveTake Studios REAPER MCP](https://github.com/TwelveTake-Studios/reaper-mcp) (TwelveTake Studios LLC).
-- **Ableton Live:** [AbletonMCP](https://github.com/ahujasid/ableton-mcp) (Siddharth Ahuja).
-- **Bitwig Studio:** [wigai-full](https://github.com/glassdimly/wigai-full) (glassdimly, fork of fabb's archived WigAI).
-
-
 ## Trademarks
 
 Valongo Audio, Pazo, Trado, Casal, and Reza are names and marks of Valongo Audio.

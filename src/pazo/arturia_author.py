@@ -1066,8 +1066,7 @@ def create_arturia_preset(instrument: str, output_path: str | Path, preset_name:
     return {'ok': True, 'instrument': instrument, 'version': AUTHORING_VERSIONS[instrument],
             'path': str(target), 'name': preset_name, 'author': _AUTHOR, 'class_id': cid,
             'parameters': actual, 'expression': EXPRESSION_PROFILES[instrument],
-            'state_verified': True, 'audio': audio, **extra,
-            'manifest_instrument': {'plugin': instrument, 'state': str(target)}}
+            'state_verified': True, 'audio': audio, **extra}
 
 
 def export_arturia_preset(
@@ -1166,7 +1165,6 @@ def export_arturia_preset(
         'state_verified': True,
         'license_status': 'unchecked',
         **extra,
-        'manifest_instrument': {'plugin': entry['instrument'], 'state': str(target)},
     }
 
 

@@ -4,29 +4,23 @@ from __future__ import annotations
 
 import copy
 import json
-import os
 import unittest
 import xml.etree.ElementTree as ET
-import zipfile
 from pathlib import Path
 
 from synth_sketch import vital_sketch
 from pazo.builders import (
-    CASAL_STATE_VERSION,
     REZA_STATE_VERSION,
     REZA_VOICE_VERSION,
     TRADO_STATE_VERSION,
     CasalBuildOptions,
     CasalValidationError,
-    RezaBuildOptions,
     RezaValidationError,
     TradoBuildOptions,
     TradoValidationError,
     VitalValidationError,
     build_casal_state_xml,
-    build_casal_vstpreset,
     build_reza_state_xml,
-    build_reza_vstpreset,
     build_trado_state_xml,
     build_trado_vstpreset,
     build_vital_clap_preset,
@@ -38,11 +32,7 @@ from pazo.builders import (
     validate_vital_preset,
 )
 from pazo.state_packers import (
-    CASAL_VST3_ID,
-    REZA_VST3_ID,
     TRADO_VST3_ID,
-    unpack_juce_xml_binary,
-    unpack_vital_clap_preset,
     unpack_vst3_preset,
 )
 
@@ -125,6 +115,27 @@ class TradoBuilderTest(unittest.TestCase):
         self.assertGreaterEqual(len(errors), 3)
         with self.assertRaises(TradoValidationError):
             build_trado_state_xml({"schema": 1, "type": "song", "parts": []})
+
+    def test_trado_state_keeps_1_32t_track_and_groove_rates(self) -> None:
+        song = {
+            "schema": 1,
+            "type": "song",
+            "name": "Triplet 32nds",
+            "instruments": [{"instrument": "hat", "rate": "1/32T"}],
+            "parts": [
+                {
+                    "name": "A",
+                    "length": 16,
+                    "bars": 1,
+                    "rows": [{"instrument": "kick", "steps": "1000100010001000"}],
+                    "groove": {"rate": "1/32T"},
+                }
+            ],
+        }
+        root = ET.fromstring(build_trado_state_xml(song))
+        rates = {r.attrib.get("role"): r.attrib.get("rate") for r in root.findall("ROW")}
+        self.assertEqual(rates["hat"], "1/32T")
+        self.assertEqual([g.attrib["rate"] for g in root.iter("GROOVE")], ["1/32T"])
 
     def test_validate_trado_song_rejects_bad_embedded_style(self) -> None:
         song = {
@@ -506,10 +517,8 @@ def _reza_kit_xml(models: dict[int, int] | None = None) -> str:
 class RezaFormatTest(unittest.TestCase):
     def test_versions_and_engine_order_match_reza(self) -> None:
         from pazo.builders.reza_state import KICK_A_BASE_FREQ_HZ
-        from pazo.session_history import REZA_ENGINES
 
         self.assertEqual((REZA_STATE_VERSION, REZA_VOICE_VERSION), (1, 1))
-        self.assertEqual(REZA_ENGINES, {0: "CLUB", 1: "WARM", 2: "PCM", 3: "SNAP", 4: "REZA"})
         # Kick A fundamentals of library/engines/{club,warm,pcm,snap,reza}.xml
         self.assertEqual(KICK_A_BASE_FREQ_HZ, {0: 52.75, 1: 47.7, 2: 64.3, 3: 55.0, 4: 50.0})
 

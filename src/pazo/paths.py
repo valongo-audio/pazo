@@ -204,6 +204,12 @@ def surge_pazo_skin_dir(
     return surge_user_skins_dir(resolved_home, platform_name=platform_name, env=env) / "Pazo.surge-skin"
 
 
+def pazo_workspace_dir() -> Path:
+    """The folder Pazo writes to: ~/Music/Pazo, or `PAZO_WORKSPACE_DIR`."""
+    override = os.environ.get("PAZO_WORKSPACE_DIR")
+    return (Path(override).expanduser() if override else Path.home() / "Music/Pazo").resolve()
+
+
 def valongo_app_support_dir(
     home: Path,
     *,

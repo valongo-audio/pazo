@@ -43,7 +43,7 @@ About **3 tool calls**: `doctor` (if needed), one `create_surge_preset`, and at 
 
 ## Destination
 
-The **Standalone default** in Output Destination of `SKILL.md` (Surge XT's user patches folder), or the path the caller gave. Pass `overwrite=false` so an existing patch is never replaced.
+The session folder in Output Destination of `SKILL.md`, or the path the caller gave. Pass `overwrite=false` so an existing patch is never replaced.
 
 ## Closing Line
 
