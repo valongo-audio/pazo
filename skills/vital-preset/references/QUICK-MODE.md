@@ -44,7 +44,7 @@ About **3 tool calls**: `doctor` (if needed), one `create_vital_preset`, and at 
 
 ## Destination
 
-The **Standalone default** in Output Destination of `SKILL.md` (Vital's user preset folder), or the path the caller gave. Pass `overwrite=false` so an existing preset is never replaced.
+The session folder in Output Destination of `SKILL.md`, or the path the caller gave. Pass `overwrite=false` so an existing preset is never replaced.
 
 ## Closing Line
 

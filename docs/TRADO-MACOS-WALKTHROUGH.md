@@ -4,31 +4,25 @@ Use this walkthrough to write a two-part drum song for a kit you already play, h
 
 ## Run with your kit in a DAW
 
-### 1. Install Pazo with the Trado profile
+### 1. Install Pazo
 
-Install Pazo with `uv tool` and run `pazo setup --profile trado`:
+Install Pazo with `uv tool` and run `pazo setup`:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.18/pazo-1.0.0b18-py3-none-any.whl"
-pazo setup --profile trado
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.19/pazo-1.0.0b19-py3-none-any.whl"
+pazo setup
 ```
 
 From a local checkout, use the installer script instead (preview first with `--dry-run` if you want to inspect changes before writing):
 
 ```sh
-./install.sh --profile trado --dry-run
-./install.sh --profile trado
+./install.sh --dry-run
+./install.sh
 ```
 
-Setup registers the local MCP server and links the Trado skill for your detected clients. Pass `--clients <list>` to target specific clients, or `--uninstall` to remove those Trado registrations. Restart or reconnect your MCP client after setup.
+Setup registers the local MCP server and links the Pazo skills for your detected clients. Pass `--clients <list>` to target specific clients, or `--uninstall` to remove those registrations. Restart or reconnect your MCP client after setup. Pazo uses the products you have installed: with only Trado, `doctor` reports the others as missing and everything in this walkthrough still works.
 
-**Manual fallback:** if you prefer to edit your client's existing stdio registration by hand instead of running setup, keep its command and arguments, append `--profile trado` after `pazo-mcp` (or `pazo.mcp_server` for a wheel install), and reconnect. For a checkout-backed registration, the command ends as follows (use your actual path):
-
-```text
-uv run --no-project --python 3.12 --with 'mcp>=1.0.0' --with-editable /absolute/path/to/pazo pazo-mcp --profile trado
-```
-
-Ask the client to call `doctor` and check that it discovers `create_trado_note_map`, `generate_trado_song` and `read_live_session`. Check the reported `pazo-link` path for live editing and note any schema warning. The profile's plugin diagnostic lists **Trado VST3**. Check availability of **Trado MIDI** separately in the DAW when using the AU.
+Ask the client to call `doctor` and check that it discovers `create_trado_note_map` and `read_live_session`. Check the reported `pazo-link` path for live editing and note any schema warning. `doctor` lists **Trado VST3** or **Trado AU**.
 
 In Terminal, `uv tool install` puts `pazo` on your `PATH`. If you installed from a checkout and have no `pazo` on your shell path, define this shell function with your checkout path:
 
@@ -38,7 +32,7 @@ pazo() { uv run --no-project --python 3.12 --with-editable '/absolute/path/to/pa
 
 ```sh
 pazo --version
-pazo --profile trado doctor
+pazo doctor
 work="${PAZO_WORKSPACE_DIR:-$HOME/Music/Pazo}/kit-walkthrough"
 mkdir -p "$work"
 cd "$work"
@@ -59,16 +53,16 @@ Save the evidence as a small text file or reference in your work folder. Have th
 Set the map's root `channel` to the verified receiver channel if the map should set it on load. Set a row's `ch` only if it uses an override. With an omitted root channel, check Trado's **Settings → MIDI OUT → Channel** and pass its number as `--instance-channel N` to the dedicated map and song commands when using inherited routes. Compare the returned effective channel and note for each row with your evidence.
 
 ```sh
-pazo --profile trado trado map create mapping.json --out my-kit.xml
-pazo --profile trado trado map validate my-kit.xml
-pazo --profile trado trado map load my-kit.xml
+pazo trado map create mapping.json --out my-kit.xml
+pazo trado map validate my-kit.xml
+pazo trado map load my-kit.xml
 ```
 
-Run the last line when you want Pazo to stage the file. `staged` records a copy to `~/Library/Application Support/Valongo Audio/Trado/Kits/my-kit.xml`. `already_staged` records a byte-identical file. If the name is taken by different bytes, choose a new stem or explicitly authorize replacement with `--overwrite`. For an older Pazo installation without staging, use Trado's **File ≡ → Open folder → Note maps** and copy your validated `my-kit.xml` into that Finder folder yourself. If the file is already there, proceed straight to selection.
+Run the last line when you want Pazo to stage the file. `staged` records a copy to `~/Library/Application Support/Valongo Audio/Trado/Kits/my-kit.xml`. `already_staged` records a byte-identical file. If the name is taken by different bytes, choose a new stem or explicitly authorize replacement with `--overwrite`.
 
 In Trado, open **Settings** with the gear and click **Note map**. Under **Your note maps**, select **my-kit** or the stem you chose. Save existing work before accepting a warning about rows losing steps. Cancel if you want to preserve those rows. Verify row labels, notes and channels in Trado. With the transport running, click each row's icon once and listen for the corresponding pad, including any override channel. Fix a mismatch before proceeding. MIDI pitch and channel can also be checked with the host's MIDI monitor or with the exported notes.
 
-For the equivalent MCP calls, use `create_trado_note_map` with `relative_path` and the JSON object as `mapping`, `validate_trado_note_map` with that path, and `load_trado_note_map` with that path when you want the copy. The native menu selection is the same.
+For the equivalent MCP calls, use `create_trado_note_map` with `relative_path` and the JSON object as `mapping`, `validate_trado_note_map` with that path, and `save_to_library` with that path when you want the copy. The native menu selection is the same.
 
 ### 4. Generate, import and play the song
 
@@ -95,11 +89,11 @@ cat > song.json <<'JSON'
   ]
 }
 JSON
-pazo --profile trado trado song generate song.json --map my-kit.xml --out kit-walkthrough.tradosong
-pazo --profile trado validate kit-walkthrough.tradosong
+pazo trado song generate song.json --map my-kit.xml --out kit-walkthrough.tradosong
+pazo validate kit-walkthrough.tradosong
 ```
 
-Check generation's `used_instruments` against your verified routes. With MCP, pass the song object as `song` to `generate_trado_song` with `map_path` and a fresh `relative_path`, then call `validate_asset` with the generated path. If native validation is unavailable, the import and playback below provide the host check. Keep the map XML and song file together.
+Check generation's `used_instruments` against your verified routes. With MCP, the assistant writes the song with `write_workspace_file` using only the roles `validate_trado_note_map` reports as routed, then calls `validate_asset` with its path. If native validation is unavailable, the import and playback below provide the host check. Keep the map XML and song file together.
 
 With the map active, choose Trado **File ≡ → Import song from file...** and select `kit-walkthrough.tradosong`. Confirm whole-song loading if prompted. In Trado's gear panel under **SONG**, select **Song** in **Loop | Song**. Select **Opening**, set the DAW to 4/4 at a comfortable tempo, enable Trado **Sync** and start the host transport from the beginning with a timeline long enough for both parts. Hear the four kicks and two snares in the first bar, then the single downbeat kick in the second. Confirm the transition and check for silent, wrong or doubled pads and any hanging notes after stopping.
 
@@ -114,7 +108,7 @@ In Trado use **File ≡ → Export .mid → Whole song (2b)...** for this exampl
 
 ### 5. Pull, edit, verify and save
 
-1. In Trado's gear panel under **SONG**, enable **Pazo Link**, including in the Trado-only setup. Stop playback for the first edit. Ask your MCP client to Pull with `read_live_session` (empty arguments). Choose the target Trado instance by ID and track or song name. Record the ID. If the pull is partial, pull again before editing. If Link is unavailable, check the helper reported by `doctor` and that the open instance has **Pazo Link** enabled. You can continue with the song file and manual edits during a bridge outage.
+1. In Trado's gear panel under **SONG**, enable **Pazo Link**. Stop playback for the first edit. Ask your MCP client to Pull with `read_live_session` (empty arguments). Choose the target Trado instance by ID and track or song name. Record the ID. If the pull is partial, pull again before editing. If Link is unavailable, check the helper reported by `doctor` and that the open instance has **Pazo Link** enabled. You can continue with the song file and manual edits during a bridge outage.
 2. Call `read_live_part` with that `id` and `part: 1`. Record `edit_rev`, the kick row path and its steps. Confirm the active map, kit and effective channel in the host. For the example song, the kick's second sixteenth is empty. If the returned row path is `1/kick`, pass these arguments to `apply_live_edit`, replacing the ID with the one from Pull. Use your actual row path if it differs.
 
    ```json

@@ -2,7 +2,7 @@
 
 The plug-ins embed their factory styles; the installer writes the same files to a system folder so
 they can be read and reused. The user's styles live in each product's `Styles` folder, in any
-sub-folder (one per genre by convention). `save_style` only ever adds a file there.
+sub-folder (one per genre by convention). `save_style` adds a file there for `save_to_library`.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from typing import Any
 
 from .builders.casal_state import validate_casal_song
 from .native_check import native_song_findings
+from .library_files import publish_file
 from .paths import casal_styles_dir, factory_styles_dir, trado_styles_dir
 from .trado_author import validate_trado_asset
 
@@ -23,6 +24,11 @@ STYLE_PRODUCTS = ("trado", "casal")
 _STYLE_SUFFIXES = (".json", ".style")
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _MAX_SLUG = 64
+_NEXT = {
+    "trado": "It is listed when the user opens Trado's style browser. If that browser is already open, the user presses Reload.",
+    "casal": "It is listed when the user opens Casal's style browser.",
+}
+_REPLACED_CASAL = " An instance that already had this style keeps its previous version."
 
 
 @dataclass(frozen=True)
@@ -102,54 +108,75 @@ def _findings(product: str, style: dict[str, Any], folder: Path) -> tuple[list[s
     return native_song_findings(path, "casal-song")
 
 
-def save_style(product: str, genre: str, style: dict[str, Any], *, home: Path | None = None) -> dict[str, Any]:
-    """Add `style` to the user's styles as `<genre>/<id>.style`. Never overwrites, never reuses an id."""
+def is_casal_style(data: Any) -> bool:
+    """A standalone Casal style: it has no `type` or `format` of its own, only its lanes or variants."""
+    return (
+        isinstance(data, dict) and "type" not in data and "format" not in data
+        and ("lanes" in data or "variants" in data)
+    )
+
+
+def style_findings(product: str, style: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """`(errors, warnings)` of `style` as a standalone file."""
+    if not isinstance(style.get("id"), str) or not style["id"]:
+        return ["a style needs an 'id'"], []
+    with tempfile.TemporaryDirectory(prefix="pazo-style-") as folder:
+        return _findings(product, style, Path(folder))
+
+
+def save_style(
+    product: str, genre: str, style: dict[str, Any], *, overwrite: bool = False, home: Path | None = None
+) -> dict[str, Any]:
+    """Add `style` to the user's styles as `<genre>/<id>.style`.
+
+    A factory id is never reused. A user style with the same id and other content is only replaced, where it
+    is, with `overwrite`.
+    """
+
+    def refused(*errors: str, warnings: list[str] | None = None) -> dict[str, Any]:
+        return {"ok": False, "errors": list(errors), "warnings": warnings or []}
+
     if product not in STYLE_PRODUCTS:
-        return {"ok": False, "error": f"product must be one of {STYLE_PRODUCTS}, got {product!r}."}
+        return refused(f"product must be one of {STYLE_PRODUCTS}, got {product!r}.")
     if not isinstance(style, dict):
-        return {"ok": False, "error": "style must be a JSON object."}
-    for label, value in (("genre", genre), ("style id", style.get("id"))):
+        return refused("style must be a JSON object.")
+    for label, value in (("folder (the genre)", genre), ("style id", style.get("id"))):
         if not isinstance(value, str) or len(value) > _MAX_SLUG or not _SLUG.fullmatch(value):
-            return {"ok": False, "error": f"{label} must be lower-case words joined by single hyphens, got {value!r}."}
+            return refused(f"{label} must be lower-case words joined by single hyphens, got {value!r}.")
 
     style_id = style["id"]
     existing, _ = installed_styles(product, home)
-    clash = next((s for s in existing if s.id == style_id), None)
-    if clash is not None:
-        return {
-            "ok": False,
-            "error": f"The id {style_id!r} is taken by a {clash.origin} style ({clash.path}). Save it under a new id.",
-        }
+    clashes = [s for s in existing if s.id == style_id]
+    factory = next((s for s in clashes if s.origin == "factory"), None)
+    if factory is not None:
+        return refused(f"The id {style_id!r} is taken by a factory style ({factory.path}). Save it under a new id.")
     target = _user_styles_dir(product, home) / genre / f"{style_id}.style"
-    if target.exists():
-        return {"ok": False, "error": f"{target} already exists and is never overwritten. Use a new id."}
+    if clashes:
+        target = clashes[0].path
+    elif target.exists():
+        return refused(f"{target} already exists and holds another style. Use a new id.")
 
-    with tempfile.TemporaryDirectory(prefix="pazo-style-") as folder:
-        errors, warnings = _findings(product, style, Path(folder))
+    errors, warnings = style_findings(product, style)
     if errors:
-        return {"ok": False, "errors": errors, "warnings": warnings}
+        return refused(*errors, warnings=warnings)
 
     factory_dir = factory_styles_dir(product)
     if factory_dir is None or not factory_dir.is_dir():
         warnings = [*warnings, "Factory styles are not installed as files here, so the id was not compared with theirs."]
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("x", encoding="utf-8") as handle:
-            json.dump(style, handle, indent=2, ensure_ascii=False)
-            handle.write("\n")
-    except FileExistsError:
-        return {"ok": False, "error": f"{target} already exists and is never overwritten. Use a new id."}
-    except OSError as exc:
-        return {"ok": False, "error": f"Failed to write the style: {exc}"}
+    if clashes and clashes[0].data == style:
+        status = "already_saved"
+    else:
+        content = (json.dumps(style, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        try:
+            status = publish_file(target, content, overwrite=overwrite)
+        except (OSError, ValueError) as exc:
+            return refused(str(exc), warnings=warnings)
 
     return {
         "ok": True,
+        "status": status,
         "path": str(target),
         "id": style_id,
         "warnings": warnings,
-        "next": (
-            "Ask the user to press Reload in Trado's style browser to see it."
-            if product == "trado"
-            else "A new Casal instance lists it; instances already open do not read the folder again."
-        ),
+        "next": _NEXT[product] + (_REPLACED_CASAL if product == "casal" and status == "replaced" else ""),
     }

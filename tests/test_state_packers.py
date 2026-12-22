@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import math
-import os
 import struct
 import unittest
-import zipfile
-from pathlib import Path
 
 from pazo.state_packers import (
     CASAL_VST3_ID,
@@ -31,7 +28,6 @@ from pazo.state_packers import (
     SURGE_WT_MAGIC,
     SURGE_XT_CLAP_ID,
     TRADO_VST3_ID,
-    fresh_preset_path,
     inspect_surge_wt,
     pack_casal_vstpreset,
     pack_reza_vstpreset,
@@ -55,13 +51,6 @@ from pazo.state_packers import (
 
 
 class StatePackersTest(unittest.TestCase):
-    def test_fresh_preset_path_is_unique(self) -> None:
-        a = fresh_preset_path("clap-preset")
-        b = fresh_preset_path(".clap-preset")
-        self.assertNotEqual(a, b)
-        self.assertTrue(a.startswith("plugins/") and a.endswith(".clap-preset"))
-        self.assertTrue(b.startswith("plugins/") and b.endswith(".clap-preset"))
-
     def test_vital_clap_roundtrip(self) -> None:
         sample = {"author": "Valongo Audio", "preset_name": "Test Acid", "settings": {"volume": 5000}}
         blob = pack_vital_clap_preset(sample)

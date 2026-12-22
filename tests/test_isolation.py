@@ -25,7 +25,6 @@ from unittest import mock
 from synth_sketch import surge_sketch, vital_sketch
 from pazo.builders.reza_state import MASTER_PARAM_SPECS, VOICE_PARAM_SPECS
 from pazo.mcp_server import (
-    tool_build_dawproject,
     tool_create_surge_preset,
     tool_create_vital_preset,
     tool_doctor,
@@ -269,42 +268,11 @@ class IsolationAndAssetDetectionTests(unittest.TestCase):
                     self.assertTrue(val["valid"], f"{asset_path.name}: {val}")
                     self.assertEqual(val["kind"], expected_kind)
 
-                # Workspace write/read + full .dawproject build using ONLY isolated paths
-                manifest = {
-                    "schema": 1,
-                    "title": "Isolated Session",
-                    "tempo": 124,
-                    "key": {"root": "A", "scale": "Natural minor"},
-                    "tracks": [
-                        {
-                            "name": "Drums",
-                            "role": "drums",
-                            "trado": {"song": str(trado_song_path)},
-                        },
-                        {
-                            "name": "Bass",
-                            "role": "bass",
-                            "casal": {"song": str(casal_song_path), "track": "Bass"},
-                            "vital": {"preset": str(vital_preset_path)},
-                        },
-                        {
-                            "name": "Pad",
-                            "role": "pad",
-                            "casal": {"song": str(casal_song_path), "track": "Bass"},
-                            "surge": {"preset": str(surge_preset_path)},
-                        },
-                    ],
-                }
-                w = tool_write_workspace_file("isolated/session.pazo.json", json.dumps(manifest, indent=2))
+                # Workspace write/read + using ONLY isolated paths
+                w = tool_write_workspace_file("isolated/notes.json", json.dumps({"title": "Isolated Session"}))
                 self.assertTrue(w["ok"], w)
-                r = tool_read_workspace_file("isolated/session.pazo.json")
+                r = tool_read_workspace_file("isolated/notes.json")
                 self.assertTrue(r["ok"], r)
-
-                out_dp = ws_dir / "isolated/Isolated-Session.dawproject"
-                built = tool_build_dawproject(output_path=str(out_dp), manifest_path=w["path"], daw="bitwig")
-                self.assertTrue(built["ok"], built)
-                self.assertEqual(built["track_count"], 3)
-                self.assertTrue(out_dp.is_file())
 
                 guide = tool_format_guide("pazo")
                 self.assertTrue(guide["ok"])

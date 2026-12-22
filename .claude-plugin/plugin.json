@@ -1,6 +1,6 @@
 {
   "name": "pazo",
-  "version": "1.0.0-beta.18",
+  "version": "1.0.0-beta.19",
   "description": "Local MCP server and command-line tools for the Valongo Audio suite",
   "author": {
     "name": "Valongo Audio"

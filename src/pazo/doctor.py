@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .au_render import check_au_availability
+from .arturia_catalog import AUTHORING_VERSIONS, read_arturia_catalog
+from .au_render import arturia_au_installed, check_au_availability
 from .builders.casal_state import CASAL_STATE_VERSION
 from .builders.reza_state import REZA_STATE_VERSION, REZA_VOICE_VERSION
 from .builders.trado_state import (
@@ -84,56 +84,6 @@ def _helpers_skew_entry(
         "enables": "Matching live editing (pazo-link) and native validation (pazo-midi)",
         "reason": f"pazo-link is {link_version} but pazo-midi is {midi_version}.",
         "how_to_fix": "Reinstall Trado/Casal from one installer so both helpers come from the same build.",
-    }
-
-
-def run_trado_doctor(
-    *,
-    home: Path | None = None,
-    platform_name: str | None = None,
-    env: dict[str, str] | None = None,
-) -> dict[str, Any]:
-    """Inspect only Trado and the optional helpers for its local workflows."""
-    kw = {"platform_name": platform_name, "env": env}
-    name, candidates = get_plugin_checks(home, **kw)[0]
-    installed = next((p for p in candidates if p.exists()), None)
-    if installed is None:
-        au_candidates = dict(get_au_component_checks(home, platform_name=platform_name)).get("Trado AU", ())
-        installed = next((p for p in au_candidates if p.exists()), None)
-        if installed is not None:
-            name = "Trado AU"
-    plugins = [{"name": name, "installed": installed is not None, "path": str(installed or candidates[0])}]
-    prerequisites = [
-        {"id": "trado_plugin", "name": name, "status": "ok" if installed else "missing",
-         "path": plugins[0]["path"], "optional": False},
-    ]
-    for key, label, directory, suffixes in (
-        ("trado_songs", "Trado Songs", trado_songs_dir(home, **kw), (".tradosong", ".song", ".json")),
-        ("trado_styles", "Trado Drummer Styles", trado_styles_dir(home, **kw), (".style", ".json")),
-        ("trado_factory_styles", "Trado Factory Styles", factory_styles_dir("trado", **kw), (".style", ".json")),
-    ):
-        if directory is None:
-            continue
-        count = _count_files(directory, suffixes)
-        prerequisites.append({"id": key, "name": label, "path": str(directory),
-                              "status": "ok" if count else "missing", "item_count": count, "optional": True})
-    for key, label, binary in (
-        ("pazo_link", "Live Link bridge", pazo_link_binary(home=home, **kw)),
-        ("pazo_midi", "Native song validation", pazo_midi_binary(home=home, **kw)),
-    ):
-        prerequisites.append({"id": key, "name": label, "path": str(binary),
-                              "status": "ok" if binary.is_file() and os.access(binary, os.X_OK) else "missing",
-                              "optional": True})
-    skew = _helpers_skew_entry(home, **kw)
-    if skew:
-        prerequisites.append(skew)
-    return {
-        "profile": "trado",
-        "version": __version__,
-        "plugins": plugins,
-        "prerequisites": prerequisites,
-        "missing_plugins": int(installed is None),
-        "format_compatibility": {"checks": {"trado": _trado_format_report()}, "warnings": []},
     }
 
 
@@ -228,6 +178,38 @@ def _check_audio_validation_availability(
     }
 
 
+def _arturia_version_mismatches(instruments: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Instruments Pazo can author, installed in a version other than the verified one."""
+    return [
+        {"name": i["name"], "installed": i["version"], "verified": AUTHORING_VERSIONS[i["name"]]}
+        for i in instruments
+        if i["name"] in AUTHORING_VERSIONS and not i["authoring_supported"]
+    ]
+
+
+def _arturia_audio_validation(ready: list[str], home: Path, *, compiler_ready: bool) -> dict[str, Any]:
+    """Whether `create_arturia_preset` can render what it writes. Looks for the Audio Units; opens none."""
+    missing = [name for name in ready if not arturia_au_installed(name, home=home)]
+    if not ready:
+        reason = "No installed instrument is in a version verified for authoring."
+    elif not compiler_ready:
+        reason = "Xcode Command Line Tools (`swiftc`) not found. Run `xcode-select --install`."
+    elif len(missing) == len(ready):
+        reason = "No Audio Unit installed for the instruments ready for authoring."
+    else:
+        reason = "Checked when each preset is created, not by validate_audio."
+        if missing:
+            reason += f" No Audio Unit for: {', '.join(missing)}."
+    available = bool(ready) and compiler_ready and len(missing) < len(ready)
+    return {
+        "available": available,
+        "status": "available" if available else "unavailable",
+        "extensions": ".vstpreset / .aupreset",
+        "plugin_path": "",
+        "reason": reason,
+    }
+
+
 def _check_bundle_capabilities(
     home: Path,
     *,
@@ -241,14 +223,14 @@ def _check_bundle_capabilities(
             "midi_export",
             "pazo-midi MIDI Export",
             pazo_midi_binary,
-            "MIDI export of Trado/Casal tracks (pazo bundle, MorningDAW scenes layout)",
+            "Trado/Casal song and style checks by the plugin's own loader",
             "Install Trado/Casal with MIDI export support (`pazo-midi` in Valongo Audio/bin, or set PAZO_MIDI_BIN).",
         ),
         (
             "reza_render",
             "pazo-reza Drum Render",
             pazo_reza_binary,
-            "Offline drum stems in pazo bundle",
+            "Offline Reza drum rendering",
             "Install Reza with offline render support (`pazo-reza` in Valongo Audio/bin, or set PAZO_REZA_BIN).",
         ),
     ):
@@ -288,7 +270,7 @@ def _check_bundle_capabilities(
             "status": "ok" if any(ok for ok, _ in synths.values()) else "missing",
             "optional": True,
             "path": "",
-            "enables": "Offline Vital / Surge XT stems in pazo bundle",
+            "enables": "Offline Vital / Surge XT rendering",
             "reason": " ".join(f"{kind}: {reason}" for kind, (_, reason) in synths.items()),
             "how_to_fix": "On macOS, install Vital or Surge XT (AudioUnit) and Xcode Command Line Tools (`xcode-select --install`).",
         }
@@ -365,7 +347,7 @@ def run_doctor(
             "status": "ok" if plugins[0]["installed"] else "missing",
             "optional": True,
             "path": plugins[0]["path"],
-            "enables": "Editable drum grooves and Song Mode (VST3 for .dawproject, AU MIDI FX for Logic Pro)",
+            "enables": "Editable drum grooves and Song Mode (VST3 and AU MIDI FX for Logic Pro)",
             "how_to_fix": "Install Trado VST3 or Trado MIDI (AU MIDI FX on macOS).",
         },
         {
@@ -392,7 +374,7 @@ def run_doctor(
             "status": "ok" if "vital" in available_synths else "missing",
             "optional": True,
             "path": str(installed_plugin_paths.get("Vital CLAP") or installed_plugin_paths.get("Vital VST3") or plugins[3]["path"]),
-            "enables": "Vital synth tracks (casal_vital / vital) and custom .vital presets",
+            "enables": "Vital synth tracks and custom .vital presets",
             "how_to_fix": "Install Vital (CLAP and VST3).",
         },
         {
@@ -401,7 +383,7 @@ def run_doctor(
             "status": "ok" if "surge" in available_synths else "missing",
             "optional": True,
             "path": str(installed_plugin_paths.get("Surge XT CLAP") or installed_plugin_paths.get("Surge XT VST3") or plugins[5]["path"]),
-            "enables": "Surge XT synth tracks (casal_surge / surge) and custom .fxp presets",
+            "enables": "Surge XT synth tracks and custom .fxp presets",
             "how_to_fix": "Install Surge XT (CLAP and VST3).",
         },
         {
@@ -412,7 +394,7 @@ def run_doctor(
             "path": str(tstyles),
             "item_count": _count_files(tstyles, (".json", ".style")),
             "enables": "Reusing the user's own Drummer styles in list_catalog",
-            "how_to_fix": "Nothing to fix: styles appear here when they are saved (save_style).",
+            "how_to_fix": "Nothing to fix: styles appear here when they are saved (save_to_library).",
         },
         {
             "id": "casal_styles",
@@ -422,7 +404,7 @@ def run_doctor(
             "path": str(cstyles),
             "item_count": _count_files(cstyles, (".json", ".style")),
             "enables": "Reusing the user's own Casal styles in list_catalog",
-            "how_to_fix": "Nothing to fix: styles appear here when they are saved (save_style, or Save part as style in Casal).",
+            "how_to_fix": "Nothing to fix: styles appear here when they are saved (save_to_library, or Save part as style in Casal).",
         },
         {
             "id": "trado_songs",
@@ -520,7 +502,7 @@ def run_doctor(
             "status": "ok" if link_bin.is_file() else "missing",
             "optional": True,
             "path": str(link_bin),
-            "enables": "Path 2 Universal Live Template bootstrap (init_live_session / pazo link init) and live Pull/Push editing over Link",
+            "enables": "Reading, filling and editing open Trado, Casal and Reza instances over Link",
             "how_to_fix": "Install Trado/Casal with live bridge support (`pazo-link` in Valongo Audio/bin).",
         },
     ]
@@ -549,12 +531,6 @@ def run_doctor(
     audio_validation = _check_audio_validation_availability(
         resolved_home, platform_name=plat, installed_au=installed_au
     )
-    casal_installed = bool(installed_plugin_paths.get("Casal VST3"))
-    trado_installed = bool(installed_plugin_paths.get("Trado VST3"))
-    has_synth = len(available_synths) > 0
-    path1_ready = casal_installed and has_synth
-    path1_full_suite = path1_ready and trado_installed
-    path2_ready = link_bin.is_file() and casal_installed and has_synth
 
     prepared_preset_folders = {
         "vital_pazo": {
@@ -578,15 +554,21 @@ def run_doctor(
         },
     }
 
-    from .arturia_catalog import read_arturia_catalog
-
     arturia = read_arturia_catalog(home=resolved_home, platform_name=plat)
+    ready = [i["name"] for i in arturia.instruments if i["authoring_supported"]]
+    if arturia.instruments:
+        audio_validation["by_type"]["arturia"] = _arturia_audio_validation(
+            ready, resolved_home, compiler_ready=audio_validation["compiler_ready"]
+        )
     report: dict[str, Any] = {
         "version": __version__,
         "arturia": {
             "instruments": arturia.instruments, "preset_count": len(arturia.presets),
             "database": str(arturia.database) if arturia.database else None,
             "warning": arturia.warning,
+            "authoring_ready": len(ready),
+            "catalog_only": len(arturia.instruments) - len(ready),
+            "version_mismatches": _arturia_version_mismatches(arturia.instruments),
         },
         "ok": missing_core_plugins == 0 and format_compat["ok"],
         "missing_plugins": missing_core_plugins,
@@ -616,39 +598,8 @@ def run_doctor(
             "pazo_link_installed": link_bin.is_file(),
             "live_dir": str(live_dir),
             "prepared_preset_folders": prepared_preset_folders,
-            "enables": "Path 2 Universal Live Template bootstrap (init_live_session / pazo link init) and live Pull/Push editing over Link",
+            "enables": "Reading, filling and editing open Trado, Casal and Reza instances over Link",
             "how_to_fix": "Install Trado/Casal with live bridge support (`pazo-link` in Valongo Audio/bin).",
-        },
-        "delivery_paths": {
-            "path1_bitwig": {
-                "name": "Path 1 · 1-Click Direct (Bitwig .dawproject + REAPER .rpp + MorningDAW .mdproject)",
-                "status": "ok" if path1_ready else "missing",
-                "ready": path1_ready,
-                "full_suite_ready": path1_full_suite,
-                "modular_ready": path1_ready,
-                "supported": ["bitwig (.dawproject)", "reaper (.rpp)", "morningdaw (.mdproject)"],
-                "planned": [],
-                "how_to_fix": (
-                    "Ready for Bitwig Studio .dawproject, REAPER .rpp, and MorningDAW .mdproject export."
-                    if path1_ready
-                    else "Install Casal VST3 and at least one synth (Vital or Surge XT)."
-                ),
-            },
-            "path2_live_template": {
-                "name": "Path 2 · Universal Live Template (6-track pazo-link)",
-                "status": "ok" if path2_ready else "missing",
-                "ready": path2_ready,
-                "pazo_link_installed": link_bin.is_file(),
-                "pazo_link_path": str(link_bin),
-                "live_dir": str(live_dir),
-                "template_guide": "skills/pazo/references/TEMPLATE-GUIDE.md",
-                "prepared_preset_folders": prepared_preset_folders,
-                "how_to_fix": (
-                    "Open your 6-track DAW template (Drums, Bass, Chords, Arp, Lead, Pad) and run init_live_session / pazo link init."
-                    if path2_ready
-                    else "Install Casal VST3, Vital or Surge XT, and pazo-link in Valongo Audio/bin (plus `pazo setup` for Pazo/ preset folders)."
-                ),
-            },
         },
     }
     return report

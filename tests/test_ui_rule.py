@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pazo.mcp_server import _FORMAT_GUIDE_MAP, _TRADO_GUIDES, create_mcp_server
+from pazo.mcp_server import _FORMAT_GUIDE_MAP, create_mcp_server
 
 ROOT = Path(__file__).resolve().parent.parent
 DAWS = ("Logic Pro", "LUNA", "REAPER", "Bitwig", "Cubase", "Studio Pro")
@@ -26,25 +26,22 @@ def _assert_rule(text: str, where: str, *, daws: bool = True) -> None:
             assert daw in text, f"{where} does not name {daw}"
 
 
-@pytest.mark.parametrize("profile", ["trado", "full"])
-def test_the_mcp_server_states_the_rule_in_its_instructions_and_in_apply_live_edit(profile):
+def test_the_mcp_server_states_the_rule_in_its_instructions_and_in_apply_live_edit():
     pytest.importorskip("mcp")
-    server = create_mcp_server(profile=profile)
-    _assert_rule(server.instructions, f"{profile} instructions")
+    server = create_mcp_server()
+    _assert_rule(server.instructions, "instructions")
     assert ASK in server.instructions
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     description = tools["apply_live_edit"].description
-    _assert_rule(description, f"{profile} apply_live_edit")
+    _assert_rule(description, "apply_live_edit")
     assert ASK in description
     for path in ("styles/<id>", "<part>/recipe"):
-        assert path in description, f"{profile} apply_live_edit does not document {path}"
+        assert path in description, f"apply_live_edit does not document {path}"
 
 
 @pytest.mark.parametrize(
     "relative",
     [
-        "skills/trado/references/LIVE-EDITING.md",
-        "skills/trado/references/PROFILE.md",
         "skills/pazo/references/LIVE-EDITING.md",
         "rules/AGENTS.md",
     ],
@@ -62,15 +59,12 @@ def test_the_skills_state_it_and_keep_style_as_the_extension(skill):
     assert "`.style`" in text and "`.json`" in text
 
 
-def test_the_guides_the_trado_profile_serves_carry_the_rule():
-    """`format_guide("live")` and `format_guide("trado")` of `--profile trado` return these files."""
-    assert "skills/trado/references/LIVE-EDITING.md" in _TRADO_GUIDES["live"]
-    assert "skills/trado/references/PROFILE.md" in _TRADO_GUIDES["trado"]
+def test_format_guide_live_serves_the_guide_with_the_rule():
     assert "skills/pazo/references/LIVE-EDITING.md" in _FORMAT_GUIDE_MAP["live"]
 
 
 def test_live_editing_documents_recipes_and_styles():
-    for relative in ("skills/trado/references/LIVE-EDITING.md", "skills/pazo/references/LIVE-EDITING.md"):
+    for relative in ("skills/pazo/references/LIVE-EDITING.md",):
         text = (ROOT / relative).read_text(encoding="utf-8")
         for needle in ("styles/<id>", "<part>/recipe", "2/recipe/x", "regenerated", "locks", "Reload", "note_map", "song_mode", "MY DRUM CORE"):
             assert needle in text, f"{relative} does not document {needle!r}"
@@ -86,8 +80,6 @@ def test_live_editing_documents_daw_mcp_guardrails_and_metering():
         "When metering is available",
     ):
         assert needle in live_text, f"skills/pazo/references/LIVE-EDITING.md missing {needle!r}"
-    mix_text = (ROOT / "skills/mix/SKILL.md").read_text(encoding="utf-8")
-    assert "documented mixing and metering capabilities" in mix_text
 
 
 def test_skills_do_not_depend_on_specific_daw_mcps():

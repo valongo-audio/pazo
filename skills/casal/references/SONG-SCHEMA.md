@@ -94,7 +94,7 @@ Each lane object:
 ```
 - `length`: `1..32` (default `16`). Length `1` acts as a constant across every step (great for `octave`, `length`, or static CC).
 - `on`: `true`/`false`. The first four lanes (`gate`, `pitchA`, `probAB`, `pitchB`) are always on. For other lanes, set `"on": true` on explicit patterns. Style lanes supplied by a recipe are enabled by default.
-- `controller`: `0..127`, **required on `cc1`, `cc2`, `cc3`** (without `controller`, a CC lane sends nothing! Use `1` for the synth's intensity lane, `74` for its character lane).
+- `controller`: `0..127`, **required on `cc1`, `cc2`, `cc3`** (without `controller`, a CC lane sends nothing! Use the controllers of the instance's synth profile: SKILL.md rule 6).
 - `direction`: `"forward"` (default), `"reverse"`, `"pingpong"`, `"random"`.
 - `rotate`: `-31..31`.
 - `rate` (mod lanes only: `pitchA`, `probAB`, `pitchB`, `octave`, `transpose`, `velocity`, `offset`, `cc1..cc3`): `"/4"`, `"/2"`, `"x1"` (default), `"x2"`, `"x4"`.
@@ -113,7 +113,7 @@ Each lane object:
 | `transpose` | `0..48` | `24` | Semitone shift: `value - 24` (`23`=-1 st, `24`=0, `25`=+1 st, `36`=+12 st). |
 | `velocity` | `1..127` | `100` | Absolute MIDI velocity per step. |
 | `offset` | `0..126` | `63` | Timing shift in ms: `value - 63` (`55`=-8 ms early, `73`=+10 ms late). |
-| `bend` | `0..126` | `63` | Pitch bend (`63`=center; `±2` st with Vital profile). Do not combine with `slide`. |
+| `bend` | `0..126` | `63` | Pitch bend (`63`=center; `±2` st with every synth profile). Do not combine with `slide`. |
 | `cc1`, `cc2`, `cc3` | `0..127` | `0` | Must specify `"controller": <0..127>` and `"on": true`. |
 
 ## 6. Worked Multi-Track Example (Embedded Styles + Recipes + CC Wiring)

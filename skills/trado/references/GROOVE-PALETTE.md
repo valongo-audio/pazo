@@ -37,7 +37,7 @@ Tabs use 16 characters per bar (`O`/`X` accent, `o`/`x` normal, `g` ghost that e
 - Use the full map: `kick_sub` (layer or alternate kick), `snare_alt` (ghost or second snare), `clap` / `clap_room` / `clap_click`, `rim`, `shaker`, `perc` (conga), `cowbell`, toms `tom1..tom6`, `ride`, `crash`.
 - Euclidean layers in `roles` give organic percussion fast: `{"euclid": {"hits": 3, "steps": 8, "rotation": 0}}` (tresillo), `5/16` (cinquillo-like), `7/16`, `5/12`; rotate one layer against another for interlock.
 - `chance` 40–80 on ghosts and percussion keeps loops alive; `repeat` 2–4 for rolls; `flam` on snare accents.
-- Kit tonal slots follow `kit_key`: tune toms and conga in the Reza kit to chord tones so fills and percussion sit in the harmony.
+- Kit tonal slots follow the Kit Key: tune toms and conga in the Reza kit to chord tones so fills and percussion sit in the harmony.
 
 ## 4. Styles With Real X / Y Travel
 

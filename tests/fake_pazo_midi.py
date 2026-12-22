@@ -17,8 +17,6 @@ _SCRIPT = """\
 import json, sys
 from pathlib import Path
 
-from pazo.smf import MidiEvent, MidiSong, MidiTrack, tempo_from_bpm, write_smf
-
 CONFIG = json.loads({config!r})
 
 
@@ -79,27 +77,7 @@ if command == "info":
     reply({{"status": "ok", "plugin": plugin.lower(), "parts": parts,
             "total_bars": total_bars, "channels": [1]}})
 
-numerator, denominator = (int(v) for v in options.get("--time-sig", "4/4").split("/"))
-ppq = 960
-events = []
-for beat, length, channel, key, velocity in CONFIG[plugin]["notes"]:
-    events.append(MidiEvent(round(beat * ppq), 0x90 | channel, key, velocity))
-    events.append(MidiEvent(round((beat + length) * ppq), 0x80 | channel, key, 0))
-for beat, status, data1, data2 in CONFIG[plugin]["messages"]:
-    events.append(MidiEvent(round(beat * ppq), status, data1, data2))
-end = total_bars * ppq * 4 * numerator // denominator
-song = MidiSong(
-    tracks=[MidiTrack(plugin.title(), events, end)],
-    tempos=[(0, tempo_from_bpm(float(options.get("--bpm", 120))))],
-    time_signatures=[(0, numerator, denominator)],
-    format=0,
-)
-try:
-    write_smf(options["--out"], song)
-except OSError as exc:
-    fail("io", str(exc), 3)
-reply({{"status": "ok", "out": options["--out"], "bars": total_bars,
-        "duration_s": 0.0, "events": len(events), "parts": parts}})
+fail("usage", "render is not supported by this fake", 2)
 """
 
 

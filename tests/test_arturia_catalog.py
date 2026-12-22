@@ -1,6 +1,5 @@
 import plistlib
 import sqlite3
-from pathlib import Path
 
 from pazo.arturia_catalog import read_arturia_catalog
 from pazo.mcp_server import tool_list_catalog
@@ -58,7 +57,6 @@ def test_catalog_only_installed_visible_instrument_presets(tmp_path, monkeypatch
     result = tool_list_catalog('arturia_presets', query='warm')
     assert result['counts']['arturia_presets'] == 1
     assert result['installed_counts']['arturia_presets'] == 2
-    assert not tool_list_catalog('arturia_presets', trado=True)['ok']
 
 
 def test_missing_or_invalid_catalog(tmp_path):

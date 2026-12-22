@@ -9,11 +9,10 @@ whole, with the asset validators, and reported by the path an op would use: `sty
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import Any
 
 from .builders import casal_state as casal
-from .builders.trado_state import PIECE_NAMES, ROLE_DEFAULTS, validate_trado_style
+from .builders.trado_state import PIECE_NAMES, ROLE_DEFAULTS, VALID_RATES, validate_trado_style
 from .live_view import casal_patterns
 
 CASAL_LABEL_BYTES = 32
@@ -34,7 +33,7 @@ _BLOCK_KEYS = {
 _TRADO_SONG_KEYS = set("schema type name description use energy bpm tags styles instruments parts".split())
 _TRADO_PART_KEYS = set("name length bars recipe rows locks fillsWheel groove".split())
 _TRADO_RECIPE_KEYS = set("style x y pieces ways seed fill".split())
-_TRADO_RATES = ("1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T", "1/32T")
+_TRADO_RATES = VALID_RATES
 _TRADO_GROOVE = {
     "swing": (50, 75),
     "humanize_velocity": (0, 30),
@@ -111,17 +110,6 @@ class _Check:
             except UnicodeEncodeError:
                 pass
         self.fail(where, f"must be {'' if empty else 'non-empty '}text of at most {most} UTF-8 bytes without control characters, got {value!r}")
-
-
-def validate_live_arrangement_names(names: Iterable[str], kinds: set[str]) -> list[str]:
-    """Check manifest labels against every plugin kind receiving the arrangement."""
-    check = _Check()
-    limits = (("Trado", TRADO_PART_LABEL_BYTES), ("Casal", CASAL_LABEL_BYTES))
-    for index, name in enumerate(names):
-        for plugin, limit in limits:
-            if plugin.lower() in kinds:
-                check.name(name, limit, f"arrangement[{index}].name ({plugin})", empty=False)
-    return check.errors
 
 
 # --- Casal -------------------------------------------------------------------

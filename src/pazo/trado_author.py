@@ -176,14 +176,14 @@ def inspect_trado_asset(text: str, suffix: str) -> tuple[str, list[str]]:
 
 def validate_trado_asset(path: Path) -> tuple[str, list[str], list[str]]:
     suffix = path.suffix.lower()
-    if suffix not in TRADO_ASSET_SUFFIXES or path.name.lower().endswith(".pazo.json"):
+    if suffix not in TRADO_ASSET_SUFFIXES:
         return "unknown", ["Select a Trado song, style or TRADOKIT note map."], []
     try:
         kind, errors = inspect_trado_asset(read_trado_text(path), suffix)
     except (OSError, ValueError, ET.ParseError) as exc:
         return "unknown", [str(exc)], []
     if kind == "trado-song" and not errors:
-        errors, warnings = native_song_findings(path, kind, trado_profile=True)
+        errors, warnings = native_song_findings(path, kind)
         return kind, errors, warnings
     if kind == "trado-style" and not errors:
         errors, warnings = native_style_findings(path, kind)

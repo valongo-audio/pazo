@@ -11,11 +11,8 @@ from __future__ import annotations
 
 import inspect
 import json
-import os
-import subprocess
 import sys
 import argparse
-import xml.etree.ElementTree as ET
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Literal
@@ -26,7 +23,6 @@ except ImportError:  # The direct tool functions do not require the MCP SDK.
     StrictBool = bool
     StrictInt = int
 
-from . import __version__
 from .arturia_catalog import read_arturia_catalog
 from .arturia_author import (
     create_arturia_preset,
@@ -40,25 +36,20 @@ from .audio_validate import (
     validate_audio_items as _validate_audio_items,
 )
 from .builders.casal_state import validate_casal_song
-from .builders.surge_state import SurgeValidationError, build_surge_vstpreset
+from .builders.surge_state import SurgeValidationError
 from .builders.trado_state import TradoValidationError
-from .builders.vital_state import VitalValidationError, build_vital_vstpreset
-from .bundle import BundleError
-from .bundle import build_session_bundle as _build_session_bundle
+from .builders.vital_state import VitalValidationError
 from .cli import detect_and_validate_asset_with_warnings
-from .dawproject import build_dawproject as _compile_dawproject
+from .diagnostics import build_diagnostics_bundle, mcp_bundle_path
+from .runlog import instrument_server, setup_logging
 from .doctor import run_doctor as _run_doctor
-from .doctor import run_trado_doctor
-from .link import LiveSessionManager, init_live_session as _init_live_session
-from .manifest import validate_manifest
-from .morningdaw import MorningDawBuildError
-from .morningdaw import build_morningdaw_project as _compile_morningdaw_project
-from .reaper import build_reaper_project as _compile_reaper_project
-from .session_history import summarize_sessions as _summarize_sessions
+from .link import LiveSessionManager
 from .setup_env import resolve_repo_root
-from .style_library import installed_styles, save_style as _save_style
+from .style_library import installed_styles
+from .library_save import save_to_library as _save_to_library
 from .paths import (
     casal_songs_dir,
+    pazo_workspace_dir,
     reza_kits_dir,
     reza_voices_dir,
     surge_user_presets_root,
@@ -73,15 +64,10 @@ from .surge_author import (
     list_surge_parameters as _list_surge_parameters,
 )
 from .trado_author import (
-    TRADO_ASSET_SUFFIXES,
-    check_trado_output,
-    inspect_trado_asset,
     read_trado_note_map,
-    stage_trado_note_map,
-    validate_trado_asset,
     write_trado_note_map,
-    write_trado_song,
 )
+from .vst_export import export_preset_to_vstpreset
 from .vital_author import (
     create_vital_preset as _create_vital_preset,
     describe_vital_preset as _describe_vital_preset,
@@ -94,8 +80,6 @@ from .vital_author import (
 FormatGuideKind = Literal[
     "list",
     "pazo",
-    "manifest",
-    "template",
     "live",
     "trado",
     "casal",
@@ -103,19 +87,17 @@ FormatGuideKind = Literal[
     "vital",
     "surge",
     "arturia",
-    "mix",
 ]
 
 _FORMAT_GUIDE_MAP: dict[str, tuple[str, ...]] = {
     "pazo": ("skills/pazo/SKILL.md", "skills/pazo/references/CREATIVE-DIRECTION.md"),
-    "manifest": ("skills/pazo/references/MANIFEST.md",),
-    "template": ("skills/pazo/references/TEMPLATE-GUIDE.md",),
     "live": ("skills/pazo/references/LIVE-EDITING.md",),
     "trado": (
         "skills/trado/SKILL.md",
         "skills/trado/references/SONG-SCHEMA.md",
         "skills/trado/references/STYLE-AUTHORING.md",
         "skills/trado/references/GROOVE-PALETTE.md",
+        "skills/trado/references/NOTE-MAPS.md",
     ),
     "casal": (
         "skills/casal/SKILL.md",
@@ -141,11 +123,6 @@ _FORMAT_GUIDE_MAP: dict[str, tuple[str, ...]] = {
     "arturia": (
         "skills/arturia-preset/SKILL.md",
         "skills/arturia-preset/references/AUTHORING.md",
-    ),
-    "mix": (
-        "skills/mix/SKILL.md",
-        "skills/mix/references/MIXING-STOCK-FX.md",
-        "skills/mix/references/MASTERING-STOCK-FX.md",
     ),
 }
 
@@ -176,17 +153,14 @@ def reset_live_session_manager() -> None:
 
 
 def _workspace_root() -> Path:
-    env_ws = os.environ.get("PAZO_WORKSPACE_DIR")
-    if env_ws:
-        return Path(env_ws).expanduser().resolve()
-    return (Path.home() / "Music/Pazo").resolve()
+    return pazo_workspace_dir()
 
 
 def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
     """Resolve a user-supplied relative path safely inside the Pazo workspace root."""
     raw = (relative_path or "").strip()
     if not raw:
-        raise ValueError("relative_path must be non-empty (e.g. 'my-track/session.pazo.json').")
+        raise ValueError("relative_path must be non-empty (e.g. 'my-track/drums.tradosong').")
     rel = Path(raw)
     if rel.is_absolute():
         raise ValueError("relative_path must be relative to the Pazo workspace (~/Music/Pazo/).")
@@ -212,6 +186,22 @@ def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
 def tool_doctor() -> dict[str, Any]:
     """Inspect installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
     return _run_doctor()
+
+
+def tool_diagnostics() -> dict[str, Any]:
+    """Write a sanitized local support ZIP to a fixed location (Desktop, else the home folder)."""
+    try:
+        result = build_diagnostics_bundle(out_path=mcp_bundle_path())
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "errors": [str(exc)]}
+    return {
+        "ok": True,
+        "path": str(result.out_path),
+        "entries": [{"name": name, "bytes": size} for name, size in result.entries],
+        "included_logs": result.included_logs,
+        "absent_logs": result.absent_logs,
+        "note": "Local file only, nothing was sent. Sanitized, but tell the user to review it before sharing.",
+    }
 
 
 def _safe_json_meta(path: Path) -> dict[str, Any]:
@@ -241,14 +231,31 @@ def _infer_origin(path: Path, root: Path, *, factory_folders: tuple[str, ...] = 
 _STYLES_USE = (
     "Reuse a style that fits before writing one: get it with id=<id> and embed its content in the song "
     "(Trado: top-level styles; Casal: track.styles). Unchanged, it keeps its id; with any change give it an id "
-    "this catalog does not list. Keep a new one for good with save_style only when the user asks or accepts "
-    "your one-line offer. Never edit or overwrite an installed style file."
+    "this catalog does not list. Keep a new one for good with save_to_library only when the user asks or "
+    "accepts your one-line offer. Never edit an installed style file."
 )
 
 
-def tool_save_style(product: str, genre: str, style: dict[str, Any]) -> dict[str, Any]:
-    """Add a Trado or Casal style to the user's own styles."""
-    return _save_style(product, genre, style)
+def tool_save_to_library(
+    path: str,
+    folder: str = "",
+    overwrite: bool = False,
+    instance_channel: int | None = None,
+) -> dict[str, Any]:
+    """Copy a validated workspace file into the library of the plug-in that uses it."""
+    try:
+        given = Path((path or "").strip()).expanduser()
+        if given.is_absolute():
+            workspace = _workspace_root()
+            if not given.resolve().is_relative_to(workspace):
+                raise ValueError(f"path must be a file inside the Pazo workspace ({workspace}).")
+            path = str(given.resolve().relative_to(workspace))
+        source = _resolve_workspace_path(path)[1]
+        return _save_to_library(
+            source, detect_and_validate_asset_with_warnings, folder=folder.strip(), overwrite=overwrite is True, instance_channel=instance_channel
+        )
+    except (OSError, ValueError, RuntimeError, ET.ParseError) as exc:
+        return {"ok": False, "errors": [str(exc)], "warnings": []}
 
 
 def tool_list_catalog(
@@ -257,7 +264,6 @@ def tool_list_catalog(
     limit: int = 15,
     summary: bool | None = None,
     *,
-    trado: bool = False,
     id: str = "",
 ) -> dict[str, Any]:
     """Discover installed factory and user assets across Trado, Casal, Reza, Vital, and Surge XT.
@@ -292,10 +298,7 @@ def tool_list_catalog(
         "surge_wavetables",
         "arturia_instruments",
         "arturia_presets",
-        "pazo_sessions",
     )
-    if trado:
-        valid_categories = ("all", "trado_songs", "trado_styles")
     if cat not in valid_categories:
         return {"ok": False, "error": f"Unknown category {category!r}; choose from {valid_categories}"}
     if wanted_id and cat not in ("trado_styles", "casal_styles"):
@@ -338,8 +341,6 @@ def tool_list_catalog(
 
     def record_styles(key: str, product: str) -> None:
         styles, folders = installed_styles(product, home)
-        if trado:
-            styles = [s for s in styles if s.data.get("type") == "style" and "format" not in s.data]
         factory_ids = {s.id for s in styles if s.origin == "factory"}
         entries: list[dict[str, Any]] = []
         for style in styles:
@@ -378,8 +379,6 @@ def tool_list_catalog(
                 if not p.is_file() or p.suffix.lower() not in (".tradosong", ".song", ".json"):
                     continue
                 meta = _safe_json_meta(p)
-                if trado and (meta.get("type") != "song" or "format" in meta):
-                    continue
                 installed_n += 1
                 raw_parts = meta.get("parts", [])
                 if not isinstance(raw_parts, list):
@@ -590,17 +589,6 @@ def tool_list_catalog(
                     empty_categories[key] = catalog.warning
         result["arturia_license_status"] = "unchecked"
 
-    if cat == "pazo_sessions":
-        # Earlier sessions in the Pazo workspace (never part of "all": ask for them explicitly).
-        ws_root = _workspace_root()
-        history = _summarize_sessions(ws_root, query=q, limit=cap)
-        record_category("pazo_sessions", history["sessions"], history["installed"], ws_root)
-        if history["installed"] == 0:
-            empty_categories["pazo_sessions"] = (
-                f"No earlier Pazo sessions found in {ws_root}."
-            )
-        result["history"] = history["history"]
-
     result["counts"] = total_counts
     result["installed_counts"] = installed_counts
     result["returned_counts"] = {k: len(v) for k, v in result["items"].items()}
@@ -615,25 +603,16 @@ def tool_list_catalog(
     return result
 
 
-_TRADO_GUIDES = {
-    "trado": (
-        "skills/trado/references/PROFILE.md",
-        "skills/trado/references/STYLE-AUTHORING.md",
-    ),
-    "live": ("skills/trado/references/LIVE-EDITING.md",),
-}
-
-
-def tool_format_guide(kind: str, *, trado: bool = False) -> dict[str, Any]:
+def tool_format_guide(kind: str) -> dict[str, Any]:
     """Return compact, self-contained authoring & schema guides packaged inside Pazo.
 
-    Supported kinds: 'list', 'pazo', 'manifest', 'template', 'live', 'trado', 'casal', 'reza',
-    'vital', 'surge', 'mix'. A format key holds its SKILL.md and every reference an authoring run
+    Supported kinds: 'list', 'pazo', 'live', 'trado', 'casal', 'reza',
+    'vital', 'surge'. A format key holds its SKILL.md and every reference an authoring run
     needs (SPEC 12.1), so one call per format is enough.
     """
     key = (kind or "list").strip().lower()
     root = resolve_repo_root()
-    guides = _TRADO_GUIDES if trado else _FORMAT_GUIDE_MAP
+    guides = _FORMAT_GUIDE_MAP
 
     if key == "list":
         available: dict[str, dict[str, Any]] = {}
@@ -778,32 +757,18 @@ def tool_validate_trado_note_map(
     return {"valid": True, "path": str(path), "coverage": coverage, "errors": []}
 
 
-_PROJECT_BUILDERS = {
-    "dawproject": "build_dawproject",
-    "reaper": "build_reaper_project",
-    "morningdaw": "build_morningdaw_project",
-}
 _AUDIO_FILE_SUFFIXES = frozenset({".wav", ".aif", ".aiff", ".flac", ".mp3"})
 
 
-def _asset_check(item_path: str, strict_author: bool, *, trado: bool = False) -> dict[str, Any]:
+def _asset_check(item_path: str, strict_author: bool) -> dict[str, Any]:
     """One validate_asset result, with `use` when another tool is the right one (SPEC 12.1)."""
     p = Path(item_path).expanduser()
-    if trado:
-        try:
-            ws = _workspace_root()
-            rel = p.relative_to(ws) if p.is_absolute() else item_path
-            p = _trado_workspace_path(str(rel))
-            kind, errors, warnings = validate_trado_asset(p)
-        except (ValueError, OSError, RuntimeError) as exc:
-            kind, errors, warnings = "unknown", [str(exc)], []
-    else:
-        kind, errors, warnings = detect_and_validate_asset_with_warnings(item_path, strict_author=strict_author)
-        if kind == "unknown" and p.suffix.lower() in _AUDIO_FILE_SUFFIXES and p.is_file():
-            errors = [
-                f"validate_asset does not check audio files ({p.suffix}); to compare a preset with a "
-                "reference recording use compare_preset_audio."
-            ]
+    kind, errors, warnings = detect_and_validate_asset_with_warnings(item_path, strict_author=strict_author)
+    if kind == "unknown" and p.suffix.lower() in _AUDIO_FILE_SUFFIXES and p.is_file():
+        errors = [
+            f"validate_asset does not check audio files ({p.suffix}); to compare a preset with a "
+            "reference recording use compare_preset_audio."
+        ]
     result: dict[str, Any] = {
         "path": str(p),
         "kind": kind,
@@ -811,13 +776,6 @@ def _asset_check(item_path: str, strict_author: bool, *, trado: bool = False) ->
         "errors": errors,
         "warnings": warnings,
     }
-    builder = _PROJECT_BUILDERS.get(kind)
-    if builder:
-        result["use"] = (
-            f"{builder} already validated this project when it wrote it; what each track plays and "
-            "every warning are in that builder's `report`. Call validate_asset on a project only to "
-            "diagnose a builder error."
-        )
     return result
 
 
@@ -825,14 +783,12 @@ def tool_validate_asset(
     path: str | None = None,
     strict_author: bool = False,
     paths: list[str] | None = None,
-    *,
-    trado: bool = False,
 ) -> dict[str, Any]:
     """Auto-detect and validate one asset (`path`) or a batch (`paths`) of Pazo assets."""
     if paths is not None:
         if not paths:
             return {"valid": False, "total": 0, "failed": 0, "results": [], "error": "paths must be non-empty."}
-        results = [_asset_check(item_path, strict_author, trado=trado) for item_path in paths]
+        results = [_asset_check(item_path, strict_author) for item_path in paths]
         failed = sum(1 for r in results if not r["valid"])
         return {
             "valid": failed == 0,
@@ -850,7 +806,7 @@ def tool_validate_asset(
             "warnings": [],
         }
 
-    return _asset_check(path, strict_author, trado=trado)
+    return _asset_check(path, strict_author)
 
 
 def tool_validate_audio(
@@ -962,33 +918,14 @@ def _resolve_vital_tool_path(raw_path: str) -> Path:
     return target
 
 
-_VSTPRESET_BUILDERS = {
-    "vital": build_vital_vstpreset,
-    "surge": build_surge_vstpreset,
-}
-
-
-def _export_synth_vstpreset(
-    kind: str,
-    source_path: str,
-    output_path: str,
-    *,
-    role: str | None = None,
-    overwrite: bool = False,
+def tool_export_vstpreset(
+    kind: str, source_path: str, output_path: str, overwrite: bool = False
 ) -> dict[str, Any]:
-    """Pack a validated Vital or Surge XT preset into a Steinberg .vstpreset file."""
     try:
-        dst = _resolve_vital_tool_path(output_path)
-        if dst.suffix.lower() != ".vstpreset":
-            return {"ok": False, "error": f"vstpreset_path must end with .vstpreset: {dst}"}
-        if dst.exists() and not overwrite:
-            return {"ok": False, "error": f"Refusing to overwrite existing .vstpreset: {dst}"}
-        builder = _VSTPRESET_BUILDERS[kind]
-        _, blob = builder(source_path, role=role)
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(blob)
-        return {"ok": True, "path": str(dst), "bytes": len(blob)}
-    except Exception as exc:  # noqa: BLE001
+        return export_preset_to_vstpreset(
+            kind, _resolve_vital_tool_path(source_path), _resolve_vital_tool_path(output_path), overwrite=overwrite
+        )
+    except (ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
 
 
@@ -997,7 +934,6 @@ def _attach_optional_synth_exports(
     *,
     kind: str,
     preset_name: str,
-    role: str,
     overwrite: bool,
     aupreset_path: str | None,
     vstpreset_path: str | None,
@@ -1014,11 +950,10 @@ def _attach_optional_synth_exports(
             overwrite=overwrite,
         )
     if vstpreset_path:
-        res["vstpreset"] = _export_synth_vstpreset(
+        res["vstpreset"] = tool_export_vstpreset(
             kind=kind,
             source_path=res["path"],
             output_path=vstpreset_path,
-            role=role,
             overwrite=overwrite,
         )
     return res
@@ -1059,7 +994,6 @@ def tool_create_vital_preset(
             res,
             kind="vital",
             preset_name=preset_name,
-            role=role,
             overwrite=overwrite,
             aupreset_path=aupreset_path,
             vstpreset_path=vstpreset_path,
@@ -1132,16 +1066,6 @@ _ARTURIA_EXPERIMENTAL = (
 
 def _mark_arturia_experimental(result: dict[str, Any]) -> dict[str, Any]:
     return {**result, "experimental": True, "experimental_notice": _ARTURIA_EXPERIMENTAL}
-
-
-_PROJECT_EXPERIMENTAL = "Experimental: DAW project creation."
-
-
-def _mark_project_experimental(result: dict[str, Any]) -> dict[str, Any]:
-    marked = {**result, "experimental": True, "experimental_notice": _PROJECT_EXPERIMENTAL}
-    if isinstance(result.get("report"), str):
-        marked["report"] = result["report"] + "\n\n" + _PROJECT_EXPERIMENTAL
-    return marked
 
 
 _AUPRESET_EXPERIMENTAL = (
@@ -1267,7 +1191,6 @@ def tool_create_surge_preset(
             res,
             kind="surge",
             preset_name=preset_name,
-            role=role,
             overwrite=overwrite,
             aupreset_path=aupreset_path,
             vstpreset_path=vstpreset_path,
@@ -1335,7 +1258,7 @@ def tool_list_surge_parameters() -> dict[str, Any]:
 
 def tool_read_live_session() -> dict[str, Any]:
     """Pull all live Casal/Trado/Reza states over the Link bus into memory and return compact views."""
-    return _LIVE_MANAGER.read_session(workspace_root=_workspace_root())
+    return _LIVE_MANAGER.read_session()
 
 
 def tool_read_live_part(id: str, part: int | str) -> dict[str, Any]:  # noqa: A002
@@ -1353,174 +1276,6 @@ def tool_revert_live_edit(edit_id: str) -> dict[str, Any]:
     return _LIVE_MANAGER.revert_edit(edit_id)
 
 
-def tool_init_live_session(
-    manifest_path: str | None = None,
-    manifest: dict[str, Any] | None = None,
-    silence_unused: bool = True,
-    sync_vstpresets: bool = False,
-    prepare_presets: bool = True,
-) -> dict[str, Any]:
-    """Bootstrap an open DAW template session from session.pazo.json in one atomic pazo-link push."""
-    resolved_path: Path | None = None
-    if manifest_path is not None:
-        try:
-            resolved_path = _resolve_vital_tool_path(manifest_path)
-        except ValueError as exc:
-            return {
-                "ok": False,
-                "status": "validation_failed",
-                "error": str(exc),
-                "validation_errors": [str(exc)],
-            }
-    return _init_live_session(
-        manifest_path=resolved_path,
-        manifest=manifest,
-        silence_unused=silence_unused,
-        sync_vstpresets=sync_vstpresets,
-        prepare_presets=prepare_presets,
-        client=_LIVE_MANAGER.client,
-    )
-
-
-def tool_build_dawproject(
-    output_path: str,
-    manifest_path: str | None = None,
-    manifest: dict[str, Any] | None = None,
-    daw: str | None = None,
-    sync_user_folders: bool = False,
-    sync_vstpresets: bool = False,
-) -> dict[str, Any]:
-    """Compile a session manifest (by file path or inline dict) into a validated .dawproject.
-
-    `daw` selects the target profile ('bitwig', 'cubase', 'studiopro' / alias 'fender');
-    None uses the manifest's `daw` field (default 'bitwig').
-    """
-    if (manifest_path is None) == (manifest is None):
-        return {
-            "ok": False,
-            "error": "Provide exactly one of 'manifest_path' or 'manifest'.",
-        }
-
-    try:
-        if manifest is not None:
-            spec = validate_manifest(manifest, validate_paths=True)
-            res = _compile_dawproject(spec, output_path, daw=daw, sync_user_folders=sync_user_folders, sync_vstpresets=sync_vstpresets)
-        else:
-            assert manifest_path is not None
-            res = _compile_dawproject(manifest_path, output_path, daw=daw, sync_user_folders=sync_user_folders, sync_vstpresets=sync_vstpresets)
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-
-    return res.as_tool_result()
-
-
-def tool_build_reaper_project(
-    manifest_path: str | None = None,
-    output_path: str | None = None,
-    sync_presets: bool = True,
-    sync_vstpresets: bool = False,
-    manifest: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Compile a session manifest into a validated REAPER .rpp project; result per SPEC 10.10."""
-    if (manifest_path is None) == (manifest is None):
-        return {
-            "ok": False,
-            "error": "Provide exactly one of 'manifest_path' or 'manifest'.",
-        }
-
-    try:
-        if manifest is not None:
-            spec = validate_manifest(manifest, validate_paths=True)
-            res = _compile_reaper_project(spec, output_path, sync_presets=sync_presets, sync_vstpresets=sync_vstpresets)
-        else:
-            assert manifest_path is not None
-            res = _compile_reaper_project(manifest_path, output_path, sync_presets=sync_presets, sync_vstpresets=sync_vstpresets)
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-
-    return res.as_tool_result()
-
-
-build_reaper_project = tool_build_reaper_project
-
-
-def tool_build_session_bundle(
-    manifest_path: str | None = None,
-    mode: str = "midi",
-    out_dir: str | None = None,
-) -> dict[str, Any]:
-    """Export the MIDI of every track and part of a session (SPEC §11); only mode="midi" exists."""
-    if not manifest_path:
-        return {"ok": False, "error": "Provide 'manifest_path'.", "code": "usage"}
-    try:
-        stage = _build_session_bundle(manifest_path, mode=mode, out_dir=out_dir)
-    except BundleError as exc:
-        return {"ok": False, "error": str(exc), "code": exc.code, "exit_code": exc.exit_code}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc), "code": "invalid_manifest", "exit_code": 1}
-    return {
-        "ok": True,
-        "mode": mode,
-        "out_dir": str(stage.out_dir),
-        "song_path": str(stage.song_path),
-        "tracks": [
-            {
-                "index": t.index,
-                "name": t.name,
-                "chain": t.chain,
-                "path": str(t.path) if t.path else None,
-                "renderer": t.renderer,
-                "skipped_reason": t.skipped_reason,
-                "pitch_classes": list(t.pitch_classes) if t.pitch_classes is not None else None,
-            }
-            for t in stage.tracks
-        ],
-        "part_count": len(stage.report.get("parts", [])),
-        "report_path": str(stage.out_dir / "bundle.json"),
-        "warnings": list(stage.warnings),
-    }
-
-
-build_session_bundle = tool_build_session_bundle
-
-
-def tool_build_morningdaw_project(
-    manifest_path: str | None = None,
-    output_path: str | None = None,
-    sync_presets: bool = True,
-    sync_vstpresets: bool = False,
-    manifest: dict[str, Any] | None = None,
-    layout: str = "linear",
-) -> dict[str, Any]:
-    """Compile a session manifest into a validated MorningDAW .mdproject; result per SPEC 10.10."""
-    if (manifest_path is None) == (manifest is None):
-        return {
-            "ok": False,
-            "error": "Provide exactly one of 'manifest_path' or 'manifest'.",
-        }
-
-    try:
-        if manifest is not None:
-            spec = validate_manifest(manifest, validate_paths=True)
-            res = _compile_morningdaw_project(
-                spec, output_path, sync_presets=sync_presets, sync_vstpresets=sync_vstpresets, layout=layout
-            )
-        else:
-            assert manifest_path is not None
-            res = _compile_morningdaw_project(
-                manifest_path, output_path, sync_presets=sync_presets, sync_vstpresets=sync_vstpresets, layout=layout
-            )
-    except MorningDawBuildError as exc:
-        return {"ok": False, "code": exc.code, "error": str(exc)}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
-
-    return res.as_tool_result()
-
-
-build_morningdaw_project = tool_build_morningdaw_project
-
-
 def _compact_json(result: dict[str, Any]) -> str:
     """Live results go out as compact text: the MCP SDK indents a returned dict (SPEC 5.1)."""
     return json.dumps(result, separators=(",", ":"), ensure_ascii=False)
@@ -1533,27 +1288,7 @@ def _text_result_options(mcp: Any) -> dict[str, Any]:
     return {}  # mcp 1.x releases without the argument
 
 
-def _trado_workspace_path(relative_path: str) -> Path:
-    _, path = _resolve_workspace_path(relative_path)
-    if (path.suffix.lower() not in TRADO_ASSET_SUFFIXES | {".md", ".txt"}
-            or path.name.lower().endswith(".pazo.json")):
-        raise ValueError("Choose a Trado song, style, note map or plain-text evidence file.")
-    return path
-
-
-def _check_trado_workspace_content(path: Path, content: str, *, writing: bool = False) -> None:
-    suffix = path.suffix.lower()
-    if suffix in {".md", ".txt"}:
-        return
-    kind, errors = inspect_trado_asset(content, suffix)
-    if writing and kind in {"trado-song", "trado-note-map"}:
-        tool = "generate_trado_song" if kind == "trado-song" else "create_trado_note_map"
-        raise ValueError(f"Use {tool} to author this asset.")
-    if kind == "unknown" or (writing and errors):
-        raise TradoValidationError(errors)
-
-
-def _register_trado_maps(mcp: Any, *, trado: bool) -> None:
+def _register_trado_maps(mcp: Any) -> None:
     @mcp.tool()
     def create_trado_note_map(
         relative_path: str,
@@ -1572,11 +1307,6 @@ def _register_trado_maps(mcp: Any, *, trado: bool) -> None:
         Optional mapping.channel sets the kit channel. instance_channel resolves inherited
         routes when the kit leaves the instance channel unchanged. Returns coverage and evidence.
         """
-        if trado:
-            try:
-                check_trado_output(_trado_note_map_path(relative_path))
-            except (OSError, ValueError, RuntimeError) as exc:
-                return {"ok": False, "errors": [str(exc)]}
         return tool_create_trado_note_map(relative_path, mapping, instance_channel)
 
     @mcp.tool()
@@ -1591,28 +1321,6 @@ def _register_trado_maps(mcp: Any, *, trado: bool) -> None:
         """
         return tool_validate_trado_note_map(relative_path, instance_channel)
 
-    @mcp.tool()
-    def load_trado_note_map(
-        relative_path: str,
-        overwrite: StrictBool = False,
-        instance_channel: StrictInt | None = None,
-    ) -> dict[str, Any]:
-        """Revalidate and stage a workspace-relative .xml map in Trado's user-map folder.
-
-        Call only when the user requests staging. Set overwrite=true only after the user
-        confirms replacement of a different file at the destination. Identical bytes are
-        already staged. Returns the destination and exact menu action for the user to select.
-        Provide instance_channel when inherited and channel-specific rows share a note.
-        """
-        try:
-            path = _trado_note_map_path(relative_path)
-            result = stage_trado_note_map(path, overwrite=overwrite, instance_channel=instance_channel)
-        except TradoValidationError as exc:
-            return {"ok": False, "errors": exc.errors}
-        except (OSError, ValueError, RuntimeError) as exc:
-            return {"ok": False, "errors": [str(exc)]}
-        return {"ok": True, **result}
-
 
 # Shown to every client in the MCP `instructions`, the `apply_live_edit` description, the live guides and the
 # skills (a model with UI automation once stopped the DAW and clicked Trado).
@@ -1622,10 +1330,12 @@ _UI_RULE = (
     "plug-in window. Change a live session only with the Link tools (read_live_session, read_live_part, "
     "apply_live_edit, revert_live_edit), validated files, or an optional connected DAW MCP (never bypass Trado/Casal "
     "with DAW MIDI clips, never tweak Trado/Casal/Reza internal FX params via DAW MCP, and never stop or start "
-    "transport on your own initiative). If a step needs a human action in the DAW (press Reload in Trado's Drummer "
-    "browser, pick a preset in a synth browser, change the BPM without a DAW MCP, insert a plug-in), stop and ask "
-    "the user for it in one short sentence. When a DAW MCP is connected, discover its available tools, inspect the "
-    "open project, and verify plugin order, routing and edits before reporting success. Follow that MCP’s own "
+    "transport on your own initiative). When a DAW MCP is connected, discover its available tools, inspect the "
+    "open project, and verify plugin order, routing and edits before reporting success. If a step seems to need a "
+    "human action in the DAW, first look through that MCP's tools (every name and description, not only the obvious "
+    "ones) for one that does it; use it and verify. Only if none can, or no DAW MCP is connected, stop and ask the "
+    "user for it in one short sentence (Reload in Trado's open style browser always needs the user). Never call a "
+    "step manual without that check. Follow that MCP’s own "
     "documentation for installation, connection and capabilities; ask the user for help when needed."
 )
 _LIVE_PATHS = (
@@ -1645,134 +1355,16 @@ def _described(text: str) -> Any:
     return decorate
 
 
-_TRADO_INSTRUCTIONS = (
-    "Pazo for Trado: author and validate .tradosong songs, .style Drummer styles (Trado and Casal also load "
-    ".json) and note maps, and edit the open song over Link. " + _UI_RULE
-)
 _SUITE_INSTRUCTIONS = (
-    "Pazo orchestrates Trado, Reza, Casal, Vital, Surge XT and macOS Arturia: authoring, validation, DAW projects "
+    "Pazo orchestrates Trado, Reza, Casal, Vital, Surge XT and macOS Arturia: authoring, validation "
     "and live editing of open sessions over Link (plus any optional connected DAW MCP). Use what is "
     "installed (see doctor): if a request needs a plug-in or helper that is missing, say so and continue with the "
     "rest. " + _UI_RULE
 )
 
 
-def _register_trado_profile(mcp: Any, text_result: dict[str, Any]) -> None:
-    live = LiveSessionManager(kind="trado")
-
-    @mcp.tool()
-    def doctor() -> dict[str, Any]:
-        """Check Trado, its schemas, and optional Link and native validation helpers."""
-        return run_trado_doctor()
-
-    @mcp.tool()
-    def list_catalog(
-        category: Literal["", "all", "trado_songs", "trado_styles"] = "all",
-        query: str = "",
-        limit: int = 15,
-        summary: bool | None = None,
-        id: str = "",
-    ) -> dict[str, Any]:
-        """Discover installed Trado songs and factory and user Drummer styles. Use 'all' for both. With category 'trado_styles', `id` returns that style's content."""
-        return tool_list_catalog(category, query, limit, summary, trado=True, id=id)
-
-    @mcp.tool()
-    def save_style(genre: str, style: dict[str, Any]) -> dict[str, Any]:
-        """Keep a Drummer style for good in the user's own styles (Trado/Styles/<genre>/<id>.style). Only when the user asks or accepts your offer. Never overwrites; the id must be new."""
-        return tool_save_style("trado", genre, style)
-
-    @mcp.tool()
-    def format_guide(kind: Literal["list", "trado", "live"]) -> dict[str, Any]:
-        """Read Trado map, evidence, song, style, or live-edit guidance. Use 'list' for guide kinds."""
-        return tool_format_guide(kind, trado=True)
-
-    @mcp.tool()
-    def write_workspace_file(relative_path: str, content: str, overwrite: bool = True) -> dict[str, Any]:
-        """Write a Trado style or supplied .txt/.md evidence inside the workspace."""
-        try:
-            path = _trado_workspace_path(relative_path)
-            check_trado_output(path)
-            if len(content.encode("utf-8")) > _MAX_WORKSPACE_FILE_BYTES:
-                raise ValueError("Content exceeds the maximum workspace file size.")
-            _check_trado_workspace_content(path, content, writing=True)
-        except TradoValidationError as exc:
-            return {"ok": False, "errors": exc.errors}
-        except (OSError, ValueError, RuntimeError, ET.ParseError) as exc:
-            return {"ok": False, "error": str(exc)}
-        return tool_write_workspace_file(relative_path, content, overwrite)
-
-    @mcp.tool()
-    def read_workspace_file(relative_path: str) -> dict[str, Any]:
-        """Read a Trado song, style, note map or supplied .txt/.md evidence inside the workspace."""
-        try:
-            path = _trado_workspace_path(relative_path)
-            result = tool_read_workspace_file(relative_path)
-            if result["ok"]:
-                _check_trado_workspace_content(path, result["content"])
-            return result
-        except TradoValidationError as exc:
-            return {"ok": False, "errors": exc.errors}
-        except (OSError, ValueError, RuntimeError, ET.ParseError) as exc:
-            return {"ok": False, "error": str(exc)}
-
-    @mcp.tool()
-    def generate_trado_song(
-        relative_path: str,
-        song: dict[str, Any],
-        map_path: str,
-        instance_channel: StrictInt | None = None,
-    ) -> dict[str, Any]:
-        """Write assistant-authored song JSON to a new .tradosong path using an explicit workspace map.
-
-        Checks authored rows and the embedded recipes at the requested settings. Returns
-        coverage of the used roles and named rows. This step checks the song locally.
-        """
-        try:
-            path = _trado_workspace_path(relative_path)
-            coverage = write_trado_song(path, song, _trado_note_map_path(map_path), instance_channel)
-        except TradoValidationError as exc:
-            return {"ok": False, "errors": exc.errors}
-        except (OSError, ValueError, RuntimeError) as exc:
-            return {"ok": False, "errors": [str(exc)]}
-        return {"ok": True, "path": str(path), "relative_path": relative_path, "coverage": coverage}
-
-    @mcp.tool()
-    def validate_asset(path: str | None = None, paths: list[str] | None = None) -> dict[str, Any]:
-        """Validate Trado songs, styles or note maps inside the workspace, individually or in a batch. A .style (or .json with "type": "style") is also parsed by Trado's own loader through pazo-midi, so a style valid here is one Trado accepts; without a pazo-midi that supports it, a warning says it was not checked."""
-        return tool_validate_asset(path=path, paths=paths, trado=True)
-
-    @mcp.tool(**text_result)
-    def read_live_session() -> str:
-        """Pull compact views and edit paths for open Trado instances over Link."""
-        return _compact_json(live.read_session())
-
-    @mcp.tool(**text_result)
-    def read_live_part(id: str, part: int | str) -> str:  # noqa: A002
-        """Inspect the full part of a previously pulled Trado instance."""
-        return _compact_json(live.read_part(id, part))
-
-    @mcp.tool(**text_result)
-    @_described(
-        "Apply a batch of targeted edits to pulled Trado instances. See format_guide('live'). "
-        + _LIVE_PATHS + " " + _UI_RULE
-    )
-    def apply_live_edit(edits: list[dict[str, Any]]) -> str:
-        return _compact_json(live.apply_edit(edits))
-
-    @mcp.tool(**text_result)
-    def revert_live_edit(edit_id: str) -> str:
-        """Revert the latest Trado edit for the affected instances using its edit_id."""
-        return _compact_json(live.revert_edit(edit_id))
-
-
-# `full` (default): every product, using whatever is installed. `trado`: Trado alone.
-PROFILES: tuple[str, ...] = ("full", "trado")
-
-
-def create_mcp_server(profile: str = "full") -> Any:
+def create_mcp_server() -> Any:
     """Create and configure the MCP stdio server exposing Pazo tools (supports mcp 2.x and 1.x)."""
-    if profile not in PROFILES:
-        raise ValueError(f"Unknown Pazo profile: {profile!r}")
     server_cls: Any = None
     try:
         from mcp.server.mcpserver import MCPServer  # mcp >= 2.0
@@ -1789,19 +1381,21 @@ def create_mcp_server(profile: str = "full") -> Any:
                 "Install it with: pip install 'pazo[mcp]' or run via: uv run --with mcp pazo-mcp"
             ) from exc
 
-    instructions = _TRADO_INSTRUCTIONS if profile == "trado" else _SUITE_INSTRUCTIONS
-    server = server_cls("pazo", instructions=instructions)
+    server = server_cls("pazo", instructions=_SUITE_INSTRUCTIONS)
+    setup_logging("mcp")
+    instrument_server(server)
     text_result = _text_result_options(server)
-    if profile == "trado":
-        _register_trado_maps(server, trado=True)
-        _register_trado_profile(server, text_result)
-        return server
     mcp = server
 
     @mcp.tool()
     def doctor() -> dict[str, Any]:
         """Inspect installed products (Trado, Casal, Reza, Vital, Surge XT, Arturia), AI schema compatibility, audio validation status, and live bridge."""
         return tool_doctor()
+
+    @mcp.tool()
+    def diagnostics() -> dict[str, Any]:
+        """Write a sanitized local support ZIP (doctor report, versions, bounded logs) to the user's Desktop or home folder. Takes no path, makes no network call, and never includes audio, MIDI, prompts or project paths. Use only when the user asks for diagnostics or support help, then tell them where the file is and to review it before sharing."""
+        return tool_diagnostics()
 
     @mcp.tool()
     def list_catalog(
@@ -1811,13 +1405,15 @@ def create_mcp_server(profile: str = "full") -> Any:
         summary: bool | None = None,
         id: str = "",
     ) -> dict[str, Any]:
-        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, Surge XT user patches & wavetables, and Arturia installed instruments / preset metadata (`arturia_instruments`, `arturia_presets`; licenses unchecked). Compact summary by default. Use category="pazo_sessions" only when the user asks to browse earlier workspace sessions."""
+        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, Surge XT user patches & wavetables, and Arturia installed instruments / preset metadata (`arturia_instruments`, `arturia_presets`; licenses unchecked). Compact summary by default."""
         return tool_list_catalog(category=category, query=query, limit=limit, summary=summary, id=id)
 
     @mcp.tool()
-    def save_style(product: Literal["trado", "casal"], genre: str, style: dict[str, Any]) -> dict[str, Any]:
-        """Keep a Trado Drummer style or a Casal style for good in the user's own styles (<product>/Styles/<genre>/<id>.style). Only when the user asks or accepts your offer. Never overwrites, and the id must be new (not a factory or user one)."""
-        return tool_save_style(product, genre, style)
+    def save_to_library(
+        path: str, folder: str = "", overwrite: StrictBool = False, instance_channel: StrictInt | None = None,
+    ) -> dict[str, Any]:
+        """Copy a finished file from ~/Music/Pazo into the folder where its plug-in's browser finds it: Trado song, style or note map; Casal song or style; Reza kit or voice; Vital or Surge XT preset (their Pazo bank). The product comes from the file. Only when the user asks or accepts your offer. `folder` is the genre of a style (e.g. "techno", required) or an optional sub-folder for a synth preset (e.g. "Bass"). Validates first. Set overwrite=true only after the user confirms replacing a different file. `instance_channel` is for a Trado note map whose inherited and channel-specific rows share a note. Tell the user what `next` says."""
+        return tool_save_to_library(path, folder, overwrite, instance_channel)
 
     @mcp.tool()
     def format_guide(kind: FormatGuideKind) -> dict[str, Any]:
@@ -1830,7 +1426,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         content: str,
         overwrite: bool = True,
     ) -> dict[str, Any]:
-        """Write a Pazo asset (.pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, etc.) inside ~/Music/Pazo/."""
+        """Write a Pazo asset (.song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, etc.) inside ~/Music/Pazo/."""
         return tool_write_workspace_file(
             relative_path=relative_path,
             content=content,
@@ -1842,7 +1438,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         """Read an existing Pazo asset file inside ~/Music/Pazo/."""
         return tool_read_workspace_file(relative_path=relative_path)
 
-    _register_trado_maps(mcp, trado=False)
+    _register_trado_maps(mcp)
 
     @mcp.tool()
     def validate_asset(
@@ -1850,7 +1446,7 @@ def create_mcp_server(profile: str = "full") -> Any:
         strict_author: bool = False,
         paths: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Validate one Pazo asset (`path`) or a batch (`paths`) of .pazo.json, .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, .dawproject, .rpp, or .mdproject files. Builders already validate the projects they write (a project result carries `use` saying so); audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song build_session_bundle can export; a standalone Trado style (.style, or .json with "type": "style") goes through `pazo-midi info --style` the same way. Without pazo-midi, or with one that predates it, they carry a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
+        """Validate one Pazo asset (`path`) or a batch (`paths`) of .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp files. Audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song the plugin accepts; a standalone Trado style (.style, or .json with "type": "style") goes through `pazo-midi info --style` the same way. Without pazo-midi, or with one that predates it, they carry a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
         return tool_validate_asset(path=path, strict_author=strict_author, paths=paths)
 
     @mcp.tool()
@@ -2012,6 +1608,16 @@ def create_mcp_server(profile: str = "full") -> Any:
         return tool_export_aupreset(kind, source_path, output_path, preset_name, instrument, overwrite)
 
     @mcp.tool()
+    def export_vstpreset(
+        kind: Literal["vital", "surge", "reza"],
+        source_path: str,
+        output_path: str,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """Convert an existing Vital (.vital), Surge XT (.fxp) or Reza (.rezakit/.rezavoice) preset into a .vstpreset for VST3 hosts, on any OS. The sound and its author are kept. For Arturia use export_arturia_preset."""
+        return tool_export_vstpreset(kind, source_path, output_path, overwrite)
+
+    @mcp.tool()
     def create_surge_preset(
         output_path: str,
         preset_name: str,
@@ -2090,79 +1696,6 @@ def create_mcp_server(profile: str = "full") -> Any:
         """List curated Surge XT parameters, osc/filter/FX enums, built-in & custom .wt wavetable specs, display-unit suffixes, and UI layout conventions."""
         return tool_list_surge_parameters()
 
-    @mcp.tool()
-    def build_dawproject(
-        output_path: str,
-        manifest_path: str | None = None,
-        manifest: dict[str, Any] | None = None,
-        daw: str | None = None,
-        sync_user_folders: bool = False,
-        sync_vstpresets: bool = False,
-    ) -> dict[str, Any]:
-        """EXPERIMENTAL. Compile a session.pazo.json (by path or inline dict) into a validated .dawproject archive.
-
-        daw: 'bitwig' (CLAP Vital/Surge XT, Trado/Casal chained before the instrument), 'cubase', or
-        'studiopro' (alias 'fender'): all-VST3 with Trado/Casal as audioFX devices on the same track (before the instrument in Studio Pro, after it in Cubase).
-        DAWproject v1.0 cannot store MIDI routing: the `midi_input_manual` warning says which MIDI Input
-        to pick per track. Omit to use the manifest's `daw` field.
-        Returns `report` (finished text to copy as is into the answer: project, what plays each track,
-        warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing
-        sounds) and `warnings` grouped by code ([{code, tracks, message}]).
-        """
-        return _mark_project_experimental(tool_build_dawproject(
-            output_path=output_path,
-            manifest_path=manifest_path,
-            manifest=manifest,
-            daw=daw,
-            sync_user_folders=sync_user_folders,
-            sync_vstpresets=sync_vstpresets,
-        ))
-
-    @mcp.tool()
-    def build_reaper_project(
-        manifest_path: str | None = None,
-        output_path: str | None = None,
-        sync_presets: bool = True,
-        sync_vstpresets: bool = False,
-        manifest: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """EXPERIMENTAL. Compile a session.pazo.json (by path or inline dict) into a validated REAPER .rpp project with same-track VST3 FX chains (Trado in front of the drum instrument, Casal->Vital/Surge XT), cue markers and one MIDI item per `midi_clips` clip. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
-        return _mark_project_experimental(tool_build_reaper_project(
-            manifest_path=manifest_path,
-            output_path=output_path,
-            sync_presets=sync_presets,
-            sync_vstpresets=sync_vstpresets,
-            manifest=manifest,
-        ))
-
-    @mcp.tool()
-    def build_session_bundle(
-        manifest_path: str,
-        mode: str = "midi",
-        out_dir: str | None = None,
-    ) -> dict[str, Any]:
-        """Offline MIDI export of a session.pazo.json without a DAW: midi/song.mid, one file per track and per part, and bundle.json. Returns per-track note-on pitch classes (C=0; null for an unexported track). Needs pazo-midi for Trado/Casal tracks (doctor: midi_export). Only when the user asks for MIDI files; mode must be "midi"; out_dir defaults to the manifest's folder. code "invalid_song" = the plugin refuses that track's song: the message says why; fix it and validate_asset it."""
-        return tool_build_session_bundle(manifest_path=manifest_path, mode=mode, out_dir=out_dir)
-
-    @mcp.tool()
-    def build_morningdaw_project(
-        manifest_path: str | None = None,
-        output_path: str | None = None,
-        sync_presets: bool = True,
-        sync_vstpresets: bool = False,
-        manifest: dict[str, Any] | None = None,
-        layout: str = "linear",
-    ) -> dict[str, Any]:
-        """EXPERIMENTAL. Compile a session.pazo.json (by path or inline dict) into a validated MorningDAW .mdproject (v4 JSON) with same-track VST3 RDV3 chains (Trado in front of the drum instrument, Casal->Vital/Surge XT) and section markers. layout="scenes" (only when the user asks for scenes) adds one scene per section with the Trado/Casal MIDI and bypasses them; it needs pazo-midi. Linear writes `midi_clips` on the timeline. Returns `report` (finished text to copy as is into the answer: project, what plays each track, warnings), `tracks` ([{name, chain, instrument, played_by, mode}]; instrument "none" = nothing sounds) and `warnings` grouped by code ([{code, tracks, message}])."""
-        return _mark_project_experimental(tool_build_morningdaw_project(
-            manifest_path=manifest_path,
-            output_path=output_path,
-            sync_presets=sync_presets,
-            sync_vstpresets=sync_vstpresets,
-            manifest=manifest,
-            layout=layout,
-        ))
-
     @mcp.tool(**text_result)
     def read_live_session() -> str:
         """Pull open Casal, Trado and Reza instances over Link. Returns a compact `view` with edit paths and `hidden` content per received snapshot. If `status` is `partial`, inspect the track errors and pull again before editing."""
@@ -2179,8 +1712,10 @@ def create_mcp_server(profile: str = "full") -> Any:
         '{"op":"copy","from","path"}, {"op":"clear","path"}, {"op":"add_part","from":"2","name"?} (copy appended at the end), '
         '{"op":"remove_part","path":"2"}, with the paths of the views ("2/lanes/gate/3", "1/kick", "voice/0/tune", '
         '"master/<attr>", "styles/<id>", "note_map"/"song_mode" on Trado, "track/name"/"song_mode"/"synth_profile" on Casal). '
-        'For a whole new song or kit send {"id","payload"} instead; add "replace_all": true '
-        "when it drops live content. Returns edit_id, changes and the views of the touched parts. "
+        'For a whole song or kit send {"id","path"} instead: a file saved in the workspace or listed by list_catalog '
+        '(with "track" to pick one of a Casal song\'s tracks), or {"id","payload"} with the content; add '
+        '"replace_all": true when it drops live content. On Reza "kit_key": "A" tunes the kit to that note, alone or '
+        "with any of these. Returns edit_id, changes and the views of the touched parts. "
         + _LIVE_PATHS + " " + _UI_RULE
     )
     def apply_live_edit(edits: list[dict[str, Any]]) -> str:
@@ -2191,38 +1726,20 @@ def create_mcp_server(profile: str = "full") -> Any:
         """Undo one apply_live_edit(edit_id) batch on every instance it touched; never overwrites later user or Pazo edits."""
         return _compact_json(tool_revert_live_edit(edit_id=edit_id))
 
-    @mcp.tool()
-    def init_live_session(
-        manifest_path: str | None = None,
-        manifest: dict[str, Any] | None = None,
-        silence_unused: bool = True,
-        sync_vstpresets: bool = False,
-        prepare_presets: bool = True,
-    ) -> dict[str, Any]:
-        """Bootstrap an open DAW template (Path 2) from session.pazo.json: deterministically pairs live Trado/Reza/Casal slots, silences unused slots, pushes all patches atomically over pazo-link, exports prepared Pazo/ presets, and returns a concise BPM/preset checklist."""
-        return tool_init_live_session(
-            manifest_path=manifest_path,
-            manifest=manifest,
-            silence_unused=silence_unused,
-            sync_vstpresets=sync_vstpresets,
-            prepare_presets=prepare_presets,
-        )
-
     @mcp.prompt()
-    def pazo(request: str = "", daw: str = "bitwig") -> str:
-        """Start a Pazo composition and mixing workflow with Valongo Audio plugins, Vital, or Surge XT."""
+    def pazo(request: str = "", daw: str = "") -> str:
+        """Start a Pazo composition workflow with Valongo Audio plugins, Vital, or Surge XT."""
         guide = tool_format_guide("pazo")
         guide_body = guide.get("content", "") if guide.get("ok") else ""
         header = (
             "You are running the Pazo music-production orchestrator via pazo-mcp.\n"
-            f"Target DAW: {daw}.\n"
-            "If this client has no local filesystem/shell tools (e.g. Claude Desktop chat), "
+            + (f"Target DAW: {daw}.\n" if daw else "")
+            + "If this client has no local filesystem/shell tools (e.g. Claude Desktop chat), "
             "use write_workspace_file / read_workspace_file to save and edit assets under ~/Music/Pazo/<slug>/, "
             "call format_guide('<kind>') for schemas ("
-            "'manifest', 'template', 'trado', 'casal', 'reza', 'vital', 'surge', 'mix'), "
-            "validate assets with validate_asset and validate_audio, and deliver via Path 1 (Bitwig .dawproject via build_dawproject) "
-            "or Path 2 (6-track Universal Live Template via init_live_session). "
-            "To edit an already-open DAW session in vivo over Link, use read_live_session (compact views), read_live_part only when needed, apply_live_edit with ops on the views' paths, and revert_live_edit (follow format_guide('live')).\n"
+            "'live', 'trado', 'casal', 'reza', 'vital', 'surge'), "
+            "validate assets with validate_asset and validate_audio, then fill the tracks the user has open over Link. "
+            "To fill or edit the open DAW session over Link, use read_live_session (compact views), read_live_part only when needed, apply_live_edit with ops on the views' paths, and revert_live_edit (follow format_guide('live')).\n"
         )
         req_block = f"\nUser musical request:\n{request.strip()}\n" if request.strip() else ""
         return f"{header}{req_block}\n---\n\n{guide_body}".strip()
@@ -2232,10 +1749,9 @@ def create_mcp_server(profile: str = "full") -> Any:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pazo-mcp", description="Pazo local stdio MCP server")
-    parser.add_argument("--profile", choices=PROFILES, default="full")
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     try:
-        server = create_mcp_server(profile=args.profile)
+        server = create_mcp_server()
     except ImportError as exc:
         print(f"pazo-mcp: {exc}", file=sys.stderr)
         return 1

@@ -1,21 +1,36 @@
 """Songs and styles checked by the plugin's own loader through `pazo-midi info --song|--style` (SPEC §12.1).
 
 Pazo's Python validators check the shape of a song; Trado and Casal check more when they
-load it (a Drummer style pattern longer than 2 bars, for example). `validate_asset` and
-`build_session_bundle` ask the same loader, so a song one accepts the other plays.
+load it (a Drummer style pattern longer than 2 bars, for example). `validate_asset` asks the same loader, so a song it accepts is a song the plugin plays.
 """
 
 from __future__ import annotations
 
 import json
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from .link import pazo_midi_binary, probe_native_helper
+from .runlog import log_helper_run
 
 SONG_PLUGINS = {"trado-song": "trado", "casal-song": "casal"}
 CHECK_TIMEOUT_S = 30.0
+
+
+def _run_midi_info(command: list[str]) -> subprocess.CompletedProcess[str]:
+    """Run `pazo-midi info` and leave one `helper` line in the run log, without the command."""
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(
+            command, capture_output=True, text=True, timeout=CHECK_TIMEOUT_S, check=False
+        )
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log_helper_run("pazo-midi", "info", started, error=exc)
+        raise
+    log_helper_run("pazo-midi", "info", started, returncode=proc.returncode)
+    return proc
 
 
 @dataclass(frozen=True)
@@ -40,13 +55,7 @@ def check_song_natively(
     if kit is not None:
         command.extend(["--kit", str(Path(kit).expanduser())])
     try:
-        proc = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=CHECK_TIMEOUT_S,
-            check=False,
-        )
+        proc = _run_midi_info(command)
         reply = json.loads(proc.stdout)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         return NativeSongCheck("failed", str(exc))
@@ -82,9 +91,7 @@ def check_style_natively(
         return NativeStyleCheck("unavailable", reason)
     command = [str(binary), "info", "--style", str(Path(path).expanduser()), "--plugin", plugin]
     try:
-        proc = subprocess.run(
-            command, capture_output=True, text=True, timeout=CHECK_TIMEOUT_S, check=False
-        )
+        proc = _run_midi_info(command)
     except (OSError, subprocess.SubprocessError) as exc:
         return NativeStyleCheck("failed", str(exc))
     try:
@@ -133,7 +140,7 @@ def native_style_findings(
 
 
 def native_song_findings(
-    path: str | Path, kind: str, *, env: dict[str, str] | None = None, trado_profile: bool = False
+    path: str | Path, kind: str, *, env: dict[str, str] | None = None
 ) -> tuple[list[str], list[str]]:
     """`(errors, warnings)` for `validate_asset` on a song that passed the Python validator."""
     plugin = SONG_PLUGINS[kind]
@@ -142,11 +149,9 @@ def native_song_findings(
     if check.status == "rejected":
         return [f"{name} rejects this song when loading it: {check.message}"], []
     if check.status == "unavailable":
-        if trado_profile:
-            return [], [f"Trado native loading unverified (pazo-midi unavailable: {check.message})."]
         return [], [
             f"Not checked by {name}'s own loader (pazo-midi unavailable: {check.message}); "
-            "build_session_bundle may still reject it. Run `pazo doctor`."
+            "the plugin may still reject it. Run `pazo doctor`."
         ]
     if check.status == "failed":
         return [], [f"{name}'s own loader check did not run: {check.message}"]

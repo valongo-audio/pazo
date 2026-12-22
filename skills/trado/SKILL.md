@@ -12,7 +12,8 @@ Compose playable drum parts for **Trado**: 1–32 parts per song, written either
 Call `doctor` first unless the environment was already checked in this conversation.
 
 - Required: `Trado VST3` (or `Trado AU` on macOS). If it is missing, tell the user with `doctor`'s fix hint and stop instead of writing unusable files.
-- Reuse first (`list_catalog`: `trado_songs`, `trado_styles`): embed a fitting style; `save_style` only if the user agrees.
+- Reuse first (`list_catalog`: `trado_songs`, `trado_styles`): embed a fitting style.
+- The drum instrument: if it is not one of Trado's 10 factory maps and has no user map, write its note map from evidence before the song (`references/NOTE-MAPS.md`).
 
 ## Brief & Questions
 
@@ -44,13 +45,12 @@ Read before authoring (also `format_guide("trado")`):
 - `references/SONG-SCHEMA.md`: the `.song` / `.tradosong` JSON schema, 21 instrument roles, the Reza 16-row note map, manual row encoding and a worked example.
 - `references/STYLE-AUTHORING.md`: the embedded Drummer `.style` schema, ASCII tablature rules, `anchor`, `roles`, `euclid`, `dynamics`, `feel`, `repeat`/`flam`/`chance` and `fills`.
 - `references/GROOVE-PALETTE.md`: groove families with backbones and feel, percussion layers, X/Y-ready styles.
+- `references/NOTE-MAPS.md`: the 10 factory maps, evidence for a user map, `create_trado_note_map`, writing songs for a map and applying it.
 
 ## Output Destination
 
-- Standalone default:
-  - Songs: `<valongo_app_support_dir>/Trado/Songs/<slug>.tradosong` (macOS: `~/Library/Application Support/Valongo Audio/Trado/Songs/`).
-  - Styles: `save_style` (`.style`; Trado and Casal also load `.json`).
-- Delegated by `pazo`: `~/Music/Pazo/<slug>/`, referenced in `session.pazo.json`.
+- Always `~/Music/Pazo/<slug>/`: songs `<slug>.tradosong`, styles `<id>.style`, note maps `<kit>.xml`.
+- When done, if it is reusable, ask **once** whether to keep it in Trado (not if already asked for; `pazo` asks for its whole session): `save_to_library` (a style adds `folder="<genre>"`; `.style`, `.json` also loads), then relay its `next`.
 
 ## Validation
 
@@ -60,6 +60,6 @@ Read before authoring (also `format_guide("trado")`):
 
 ## Live Editing
 
-Edit open Trado over Link: `read_live_session()` (`note_map`, `song_mode`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `note_map`, `song_mode`); `payload` only for a new song. The 10 factory maps (`General MIDI`, `BFD (BFD Player)`, `Drumazon 2 / TR-909`, `Groove Agent`, `Logic Drum Kit Designer`, `MODO DRUM`, `MY DRUM CORE`, `Reza`, `Tekno`, `TR-808`) are embedded — never `find` in `Application Support` or probe Trado VST3 params via DAW MCP. Never bypass Trado with DAW MIDI clips; use manual `rows` outside `4/4`. Follow `format_guide("live")`.
+Edit open Trado over Link: `read_live_session()` (`note_map`, `song_mode`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `note_map`, `song_mode`); `payload` only for a new song. Never bypass Trado with DAW MIDI clips; use manual `rows` outside `4/4`. Follow `format_guide("live")`.
 
-**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks; never touch transport on your own): use Link, files, or an optional DAW MCP; if a click is needed (*Reload* in Drummer, BPM, preset, plug-in), ask in one short sentence.
+**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks; never touch transport on your own): use Link, files, or an optional DAW MCP; if a step seems to need a click, check the DAW MCP's tools first; ask in one short sentence only if none can (*Reload* always needs the user).

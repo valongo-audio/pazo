@@ -9,6 +9,9 @@ from pathlib import Path
 
 from fake_pazo_midi import write_fake_pazo_midi
 
+# Tests never write the real support log; runlog tests pass their own env and home.
+os.environ["PAZO_LOG"] = "off"
+
 # Nor the factory styles installed on this machine: a test that wants some points this at its own folder.
 os.environ["PAZO_FACTORY_DIR"] = str(Path(tempfile.gettempdir()) / "pazo-tests-no-factory-styles")
 

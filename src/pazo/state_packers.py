@@ -1,4 +1,4 @@
-"""Pure-Python binary state packers for .dawproject plugin presets.
+"""Pure-Python binary state packers for plugin presets.
 
 All binary layouts here are empirically verified against real DAW exports and plugin binaries:
 - Vital (CLAP, Bitwig 6.1): 25-byte CLAP prefix + compact UTF-8 .vital JSON + NUL.
@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import math
 import struct
-import uuid
 from collections.abc import Sequence
 from typing import Any
 
@@ -63,16 +62,6 @@ JUCE_EMPTY_PRIVATE_TAIL = b"\x00" * 16 + b"JUCEPrivateData"
 assert len(JUCE_EMPTY_PRIVATE_TAIL) == 31
 
 _VST3_HEADER_SIZE = 48
-
-
-def fresh_preset_path(extension: str) -> str:
-    """Return a unique plugins/<uuid>.<ext> archive path.
-
-    Bitwig Studio caches extracted .dawproject preset files by UUID filename,
-    so every generated preset entry must receive a fresh UUID4.
-    """
-    ext = extension.lstrip(".")
-    return f"plugins/{uuid.uuid4()}.{ext}"
 
 
 def pack_vital_clap_preset(vital_preset: dict[str, Any] | str | bytes) -> bytes:

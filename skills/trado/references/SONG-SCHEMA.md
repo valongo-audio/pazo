@@ -17,6 +17,7 @@ Trado uses strict JSON validation: unknown keys or out-of-range numbers reject t
 | `bpm` | int | no | `30..300` (informational metadata; host controls playback tempo). |
 | `tags` | string[] | no | Max 12 unique tags, each `^[a-z0-9-]{1,24}$`. |
 | `styles` | style[] | no | Embedded Drummer styles referenced by `parts[].recipe.style` (see `STYLE-AUTHORING.md`). Omit if no part uses a recipe. |
+| `instruments` | object[] | no | Per-instrument loop length, rotation, direction, rate, swing and offset (below). |
 | `parts` | part[] | **yes** | 1–32 parts in song order. |
 
 ### Per-instrument settings (`instruments`, optional)
@@ -112,7 +113,7 @@ All fields except `instrument` are optional strings:
 | `beat_emphasis` | int `0..20` | `0` | Extra velocity on quarter-note downbeats. |
 | `note_length` | int `10..100` | `50` | Gate length % of step. |
 | `flam_ms` | int `5..50` | `25` | Grace-note spacing in ms. |
-| `rate` | `"1/4"`, `"1/8"`, `"1/16"`, `"1/32"`, `"1/8T"`, `"1/16T"` | `"1/16"` | Use `"1/8"` for swung 8th-note grooves (e.g. jazz ride or slow 74 BPM ballad!). |
+| `rate` | `"1/4"`, `"1/8"`, `"1/16"`, `"1/32"`, `"1/8T"`, `"1/16T"`, `"1/32T"` | `"1/16"` | Use `"1/8"` for swung 8th-note grooves (e.g. jazz ride or slow 74 BPM ballad!). |
 
 ## 6. Minimal Complete Manual + Recipe Song Example
 

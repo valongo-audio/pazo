@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import struct
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -10,7 +9,6 @@ from pathlib import Path
 
 from synth_sketch import surge_sketch
 from pazo.builders.surge_state import (
-    SURGE_MACRO_SLOTS,
     SurgeValidationError,
     build_surge_clap_preset,
     validate_surge_patch,
@@ -19,12 +17,9 @@ from pazo.state_packers import (
     SURGE_WT_MAGIC,
     SURGE_XT_CLAP_ID,
     inspect_surge_wt,
-    pack_surge_sub3,
     unpack_surge_clap_preset,
     unpack_surge_clap_preset_full,
     unpack_surge_fxp_full,
-    unpack_surge_sub3,
-    unpack_surge_sub3_full,
 )
 from pazo.surge_author import (
     SURGE_WAVETABLE_NAMES,

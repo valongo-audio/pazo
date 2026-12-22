@@ -13,19 +13,18 @@ import textwrap
 import unittest
 import zipfile
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
 
 from fake_pazo_midi import read_calls, write_fake_pazo_midi
-from test_reaper import _sample_trado_song
 from pazo.paths import casal_songs_dir, reza_kits_dir, trado_kits_dir
 from synth_sketch import surge_sketch, vital_sketch
 from pazo.mcp_server import (
     create_mcp_server,
     reset_live_session_manager,
     tool_apply_live_edit,
-    tool_build_dawproject,
     tool_create_surge_preset,
     tool_create_trado_note_map,
     tool_create_vital_preset,
@@ -46,10 +45,10 @@ from pazo.mcp_server import (
     tool_validate_trado_note_map,
     tool_write_workspace_file,
 )
+from pazo.builders.trado_state import TradoValidationError
 from pazo.native_check import check_song_natively
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEMO_MANIFEST = REPO_ROOT / "examples/demo-session.pazo.json"
 
 
 def test_wheel_packaged_guides_and_setup(tmp_path):
@@ -89,7 +88,7 @@ def test_wheel_packaged_guides_and_setup(tmp_path):
         assert resolve_repo_root() == package_root
         assert "Valongo Audio" in (package_root / "rules/AGENTS.md").read_text(encoding="utf-8")
         for trado, expected in (
-            (False, {"pazo", "manifest", "template", "live", "trado", "casal", "reza", "vital", "surge", "arturia", "mix"}),
+            (False, {"pazo", "live", "trado", "casal", "reza", "vital", "surge", "arturia"}),
             (True, {"trado", "live"}),
         ):
             listing = tool_format_guide("list", trado=trado)["guides"]
@@ -112,12 +111,12 @@ def test_wheel_packaged_guides_and_setup(tmp_path):
         assert opencode["mcp"]["pazo-mcp"]["command"] == [sys.executable, "-m", "pazo.mcp_server"]
 
         override = Path.cwd() / "override"
-        manifest = override / "skills/pazo/references/MANIFEST.md"
-        manifest.parent.mkdir(parents=True)
-        manifest.write_text("Custom manifest guide")
+        guide = override / "skills/pazo/references/LIVE-EDITING.md"
+        guide.parent.mkdir(parents=True)
+        guide.write_text("Custom live guide")
         os.environ["PAZO_ROOT"] = str(override)
         assert resolve_repo_root() == override
-        assert tool_format_guide("manifest")["content"] == "Custom manifest guide"
+        assert tool_format_guide("live")["content"] == "Custom live guide"
     """)
     verified = subprocess.run(
         [sys.executable, "-c", test, str(installed)],
@@ -322,7 +321,7 @@ def test_trado_note_map_accepted_by_native_reader(trado_map_workspace, trado_map
 
 
 @pytest.fixture
-def trado_profile_workspace(trado_map_workspace, monkeypatch):
+def trado_workspace(trado_map_workspace, monkeypatch):
     from pazo import doctor, mcp_server, style_library, trado_author
 
     root = trado_map_workspace
@@ -344,7 +343,7 @@ def trado_profile_workspace(trado_map_workspace, monkeypatch):
 
 
 @pytest.fixture
-def trado_profile_song():
+def rack_song():
     style = {
         "schema": 1, "type": "style", "id": "only-kick", "name": "Only Kick",
         "start": {"x": 0.5, "y": 0.5, "pieces": ["kick"]},
@@ -369,63 +368,41 @@ def _call_registered(server, name, **arguments):
     return json.loads(content[0].text)
 
 
-def test_trado_profile_registry(trado_profile_workspace, monkeypatch):
-    from pazo import mcp_server
+def _generate_song(root, relative_path, song, map_path):
+    """`pazo trado song generate` without the CLI: write a song checked against a workspace map."""
+    from pazo.trado_author import write_trado_song
 
+    path = root / relative_path
+    try:
+        coverage = write_trado_song(path, song, root / map_path, None)
+    except TradoValidationError as exc:
+        return {"ok": False, "errors": exc.errors}
+    except (OSError, ValueError, RuntimeError) as exc:
+        return {"ok": False, "errors": [str(exc)]}
+    return {"ok": True, "path": str(path), "coverage": coverage}
+
+
+def test_registry(trado_workspace):
     pytest.importorskip("mcp")
-    full = create_mcp_server()
-    trado = create_mcp_server(profile="trado")
-    def tools(server):
-        return {tool.name: tool.model_dump(by_alias=True)["inputSchema"]
-                for tool in asyncio.run(server.list_tools())}
-    full_tools, trado_tools = tools(full), tools(trado)
-    assert full_tools == tools(create_mcp_server(profile="full"))
-    assert set(trado_tools) == {
+    server = create_mcp_server()
+    tools = {tool.name: tool.model_dump(by_alias=True)["inputSchema"] for tool in asyncio.run(server.list_tools())}
+    assert set(tools) == {
         "doctor", "list_catalog", "format_guide", "read_workspace_file", "write_workspace_file",
-        "create_trado_note_map", "validate_trado_note_map", "load_trado_note_map", "generate_trado_song",
-        "validate_asset", "save_style",
+        "create_trado_note_map", "validate_trado_note_map", "validate_asset", "save_to_library", "diagnostics",
         "read_live_session", "read_live_part", "apply_live_edit", "revert_live_edit",
-    }
-    assert set(full_tools) == (set(trado_tools) - {"generate_trado_song"}) | {
         "validate_audio", "compare_preset_audio", "create_vital_preset", "edit_vital_preset",
         "describe_vital_preset", "list_vital_parameters", "create_surge_preset", "edit_surge_preset",
         "describe_surge_preset", "list_surge_parameters", "create_arturia_preset", "describe_arturia_preset",
-        "export_arturia_preset", "list_arturia_parameters", "export_aupreset", "build_dawproject", "build_reaper_project",
-        "build_morningdaw_project", "build_session_bundle", "init_live_session",
+        "export_arturia_preset", "list_arturia_parameters", "export_aupreset", "export_vstpreset",
     }
-    assert [prompt.name for prompt in asyncio.run(full.list_prompts())] == ["pazo"]
-    assert not asyncio.run(trado.list_prompts())
-    assert full_tools["create_trado_note_map"] == trado_tools["create_trado_note_map"]
-    load_schema = trado_tools["load_trado_note_map"]
-    assert full_tools["load_trado_note_map"] == load_schema
-    assert load_schema["required"] == ["relative_path"]
-    assert set(load_schema["properties"]) == {"relative_path", "overwrite", "instance_channel"}
+    assert [prompt.name for prompt in asyncio.run(server.list_prompts())] == ["pazo"]
+    load_schema = tools["save_to_library"]
+    assert load_schema["required"] == ["path"]
+    assert set(load_schema["properties"]) == {"path", "folder", "overwrite", "instance_channel"}
     assert load_schema["properties"]["overwrite"]["default"] is False
-
-    def unexpected(*args, **kwargs):
-        pytest.fail("A suite handler was reached from the Trado profile")
-
-    monkeypatch.setattr(mcp_server, "_run_doctor", unexpected)
-    monkeypatch.setattr(mcp_server, "casal_songs_dir", unexpected)
-    monkeypatch.setattr(mcp_server, "reza_kits_dir", unexpected)
-    monkeypatch.setattr(mcp_server, "detect_and_validate_asset_with_warnings", unexpected)
-    for name, arguments in (
-        ("build_dawproject", {}),
-        ("list_catalog", {"category": "casal_songs"}),
-        ("format_guide", {"kind": "reza"}),
-    ):
-        with pytest.raises(Exception):
-            _call_registered(trado, name, **arguments)
-    for category in ("", "all"):
-        result = _call_registered(trado, "list_catalog", category=category)
-        assert set(result["items"]) == {"trado_songs", "trado_styles"}
-    assert set(mcp_server.tool_list_catalog("trado_styles", trado=True)["items"]) == {"trado_styles"}
-    assert not mcp_server.tool_list_catalog("reza_kits", trado=True)["ok"]
-    assert not mcp_server.tool_format_guide("pazo", trado=True)["ok"]
-    assert set(_call_registered(trado, "format_guide", kind="list")["guides"]) == {"trado", "live"}
-    assert "TRADOKIT" in _call_registered(trado, "format_guide", kind="trado")["content"]
-    assert "queued" in _call_registered(trado, "format_guide", kind="live")["content"]
-    assert {plugin["name"] for plugin in _call_registered(trado, "doctor")["plugins"]} == {"Trado VST3"}
+    assert "trado" in _call_registered(server, "format_guide", kind="list")["guides"]
+    assert "TRADOKIT" in _call_registered(server, "format_guide", kind="trado")["content"]
+    assert "queued" in _call_registered(server, "format_guide", kind="live")["content"]
 
 
 @pytest.fixture
@@ -445,17 +422,16 @@ def trado_map_load_paths(tmp_path, monkeypatch):
     return workspace, folder
 
 
-@pytest.mark.parametrize("profile", ["trado", "full"])
-def test_trado_map_load_mcp(trado_map_load_paths, profile):
+def test_trado_map_load_mcp(trado_map_load_paths):
     pytest.importorskip("mcp")
     workspace, folder = trado_map_load_paths
-    server = create_mcp_server(profile=profile)
+    server = create_mcp_server()
     source = workspace / "Session pads.XML"
     destination = folder / "Session pads.xml"
     xml = b'<?xml version="1.0"?>\r\n<TRADOKIT version="1" name="Pads A"><ROW out="36"/></TRADOKIT>\r\n'
 
     def load(**kwargs):
-        return _call_registered(server, "load_trado_note_map", relative_path=source.name, **kwargs)
+        return _call_registered(server, "save_to_library", path=source.name, **kwargs)
 
     assert not load()["ok"]
     source.write_bytes(b'<TRADOKIT version="1"><ROW out="128"/></TRADOKIT>')
@@ -465,12 +441,12 @@ def test_trado_map_load_mcp(trado_map_load_paths, profile):
     source.write_bytes(xml)
     staged = load()
     assert staged == {
-        "ok": True, "status": "staged", "destination": str(destination),
-        "menu_action": "Note map → Your note maps → Session pads",
+        "ok": True, "kind": "trado-note-map", "status": "saved", "path": str(destination), "warnings": [],
+        "next": "The user selects it in Trado: Note map → Your note maps → Session pads.",
     }
     info = destination.stat()
     assert destination.read_bytes() == xml
-    assert load() == {**staged, "status": "already_staged"}
+    assert load() == {**staged, "status": "already_saved"}
     assert destination.stat().st_ino == info.st_ino
     assert destination.stat().st_mtime_ns == info.st_mtime_ns
 
@@ -497,9 +473,9 @@ def test_trado_map_load_workspace_boundary(trado_map_load_paths):
     outside = workspace.parent / "outside.xml"
     outside.write_bytes(b'<TRADOKIT version="1"><ROW out="36"/></TRADOKIT>')
     (workspace / "escape.xml").symlink_to(outside)
-    server = create_mcp_server(profile="trado")
+    server = create_mcp_server()
     for path, error in ((str(outside), "workspace"), ("../outside.xml", "'..'"), ("escape.xml", "escapes")):
-        refused = _call_registered(server, "load_trado_note_map", relative_path=path, overwrite=True)
+        refused = _call_registered(server, "save_to_library", path=path, overwrite=True)
         assert not refused["ok"] and error in refused["errors"][0]
     assert not folder.exists()
 
@@ -545,7 +521,7 @@ def test_trado_map_load_cli(trado_map_load_paths, capsys):
     destination = folder / source.name
     xml = b'<TRADOKIT version="1"><ROW out="64"/><ROW out="64" ch="3"/></TRADOKIT>'
     source.write_bytes(xml)
-    command = ["--profile", "trado", "trado", "map", "load", str(source)]
+    command = ["trado", "map", "load", str(source)]
 
     assert main(command) == 1
     refused = json.loads(capsys.readouterr().out)
@@ -578,66 +554,51 @@ def test_trado_map_load_cli(trado_map_load_paths, capsys):
     assert list(folder.iterdir()) == [destination]
 
 
-def test_trado_profile_offline_map_song_and_style(
-    trado_profile_workspace, trado_map_mapping, trado_profile_song,
-):
+def test_trado_offline_map_song_and_style(trado_workspace, trado_map_mapping, rack_song):
     pytest.importorskip("mcp")
-    root = trado_profile_workspace
-    server = create_mcp_server(profile="trado")
+    root = trado_workspace
+    server = create_mcp_server()
     mapping = _call_registered(server, "create_trado_note_map", relative_path="fixture.xml",
                                mapping=trado_map_mapping)
     assert mapping["ok"], mapping
-    generated = _call_registered(server, "generate_trado_song", relative_path="fixture.tradosong",
-                                 song=trado_profile_song, map_path="fixture.xml")
+    generated = _generate_song(root, "fixture.tradosong", rack_song, "fixture.xml")
     assert generated["ok"], generated
     used = generated["coverage"]["used_instruments"]
     assert {name: (row["out"], row["effective_channel"]) for name, row in used.items()} == {
         "kick": (64, 10), "tom6": (64, 3), "name:Noise": (127, 10),
     }
-    assert json.loads((root / "fixture.tradosong").read_text()) == trado_profile_song
+    assert json.loads((root / "fixture.tradosong").read_text()) == rack_song
 
-    style = trado_profile_song["styles"][0]
+    style = rack_song["styles"][0]
     assert _call_registered(server, "write_workspace_file", relative_path="drummer.style",
                             content=json.dumps(style))["ok"]
     batch = _call_registered(server, "validate_asset",
-                             paths=["fixture.xml", generated["path"], "drummer.style"])
+                             paths=[str(root / "fixture.xml"), generated["path"], str(root / "drummer.style")])
     assert batch["valid"], batch
     assert [r["kind"] for r in batch["results"]] == ["trado-note-map", "trado-song", "trado-style"]
-    assert "native loading unverified" in batch["results"][1]["warnings"][0]
-    assert _call_registered(create_mcp_server(), "validate_asset", path=mapping["path"])["valid"]
+    assert "Not checked by Trado's own loader" in batch["results"][1]["warnings"][0]
 
-    sources = root / "installed-songs"
-    sources.mkdir()
-    (sources / "legacy.song").write_text(json.dumps(trado_profile_song))
-    (sources / "irrelevant.json").write_text('{"format":"casal-song","type":"song"}')
-    assert [Path(item["path"]).name for item in
-            _call_registered(server, "list_catalog")["items"]["trado_songs"]] == ["legacy.song"]
-    (root / "legacy.song").write_text(json.dumps(trado_profile_song))
-    assert _call_registered(server, "validate_asset", path="legacy.song")["valid"]
-
-    trado_profile_song["parts"][0]["rows"][0]["instrument"] = "hat"
-    failed = _call_registered(server, "generate_trado_song", relative_path="missing.tradosong",
-                              song=trado_profile_song, map_path="fixture.xml")
+    rack_song["parts"][0]["rows"][0]["instrument"] = "hat"
+    failed = _generate_song(root, "missing.tradosong", rack_song, "fixture.xml")
     assert "hat" in failed["errors"][0]
     assert not (root / "missing.tradosong").exists()
-    trado_profile_song["parts"][0]["rows"][0]["instrument"] = "tom6"
+    rack_song["parts"][0]["rows"][0]["instrument"] = "tom6"
     style["start"]["pieces"] = ["snare"]
     style["anchor"][0]["pattern"] = {"snare": "|O--- O--- O--- O---|"}
-    trado_profile_song["parts"][1]["recipe"]["pieces"] = ["snare"]
-    failed = _call_registered(server, "generate_trado_song", relative_path="missing.tradosong",
-                              song=trado_profile_song, map_path="fixture.xml")
+    rack_song["parts"][1]["recipe"]["pieces"] = ["snare"]
+    failed = _generate_song(root, "missing.tradosong", rack_song, "fixture.xml")
     assert "snare" in failed["errors"][0]
     assert not (root / "missing.tradosong").exists()
 
 
 def test_trado_style_bar_limits_and_native_prepublish(
-    trado_profile_workspace, trado_map_mapping, trado_profile_song, monkeypatch,
+    trado_workspace, trado_map_mapping, rack_song, monkeypatch,
 ):
     from fake_pazo_midi import write_fake_pazo_midi
 
     pytest.importorskip("mcp")
-    root = trado_profile_workspace
-    server = create_mcp_server(profile="trado")
+    root = trado_workspace
+    server = create_mcp_server()
     assert _call_registered(server, "create_trado_note_map", relative_path="fixture.xml",
                             mapping=trado_map_mapping)["ok"]
 
@@ -646,152 +607,51 @@ def test_trado_style_bar_limits_and_native_prepublish(
     two_bar = "|O--- O--- O--- O---|O--- O--- O--- O---|"
     one_bar = "|O--- O--- O--- O---|"
 
-    bad_role = copy.deepcopy(trado_profile_song)
+    bad_role = copy.deepcopy(rack_song)
     bad_role["styles"][0]["roles"] = {"tom6": [{"x": [0, 1], "pattern": four_bar}]}
-    failed = _call_registered(server, "generate_trado_song", relative_path="bad-role.tradosong",
-                              song=bad_role, map_path="fixture.xml")
+    failed = _generate_song(root, "bad-role.tradosong", bad_role, "fixture.xml")
     assert not failed["ok"] and any("maximum is 2" in e for e in failed["errors"]), failed
     assert not (root / "bad-role.tradosong").exists()
 
-    bad_anchor = copy.deepcopy(trado_profile_song)
+    bad_anchor = copy.deepcopy(rack_song)
     bad_anchor["styles"][0]["anchor"][0]["pattern"]["kick"] = three_bar
-    failed = _call_registered(server, "generate_trado_song", relative_path="bad-anchor.tradosong",
-                              song=bad_anchor, map_path="fixture.xml")
+    failed = _generate_song(root, "bad-anchor.tradosong", bad_anchor, "fixture.xml")
     assert not failed["ok"] and any("maximum is 2" in e for e in failed["errors"]), failed
     assert not (root / "bad-anchor.tradosong").exists()
 
-    mismatch = copy.deepcopy(trado_profile_song)
+    mismatch = copy.deepcopy(rack_song)
     mismatch["styles"][0]["anchor"][0]["pattern"] = {"kick": one_bar, "snare": two_bar}
-    failed = _call_registered(server, "generate_trado_song", relative_path="mismatch.tradosong",
-                              song=mismatch, map_path="fixture.xml")
+    failed = _generate_song(root, "mismatch.tradosong", mismatch, "fixture.xml")
     assert not failed["ok"] and any("same number of bars" in e for e in failed["errors"]), failed
     assert not (root / "mismatch.tradosong").exists()
 
-    bad_fill = copy.deepcopy(trado_profile_song)
+    bad_fill = copy.deepcopy(rack_song)
     bad_fill["styles"][0]["fills"] = {"beat": [{"id": "pick", "x": [0, 1], "pattern": {"kick": "|O---|O---|"}}]}
-    failed = _call_registered(server, "generate_trado_song", relative_path="bad-fill.tradosong",
-                              song=bad_fill, map_path="fixture.xml")
+    failed = _generate_song(root, "bad-fill.tradosong", bad_fill, "fixture.xml")
     assert not failed["ok"] and any("fills allow at most 1" in e for e in failed["errors"]), failed
     assert not (root / "bad-fill.tradosong").exists()
 
-    # When pazo-midi is available and rejects the song, generate_trado_song leaves no file behind.
+    # When pazo-midi is available and rejects the song, `pazo trado song generate` leaves no file behind.
     if sys.platform != "win32":
         fake_bin = write_fake_pazo_midi(root / "fake-pazo-midi", reject_song="styles[0]: choke collision")
         monkeypatch.setenv("PAZO_MIDI_BIN", str(fake_bin))
-        rejected = _call_registered(server, "generate_trado_song", relative_path="retry.tradosong",
-                                    song=trado_profile_song, map_path="fixture.xml")
+        rejected = _generate_song(root, "retry.tradosong", rack_song, "fixture.xml")
         assert not rejected["ok"] and any("choke collision" in e for e in rejected["errors"]), rejected
         assert not (root / "retry.tradosong").exists()
 
         ok_bin = write_fake_pazo_midi(root / "fake-pazo-midi-ok")
         monkeypatch.setenv("PAZO_MIDI_BIN", str(ok_bin))
-        retried = _call_registered(server, "generate_trado_song", relative_path="retry.tradosong",
-                                   song=trado_profile_song, map_path="fixture.xml")
+        retried = _generate_song(root, "retry.tradosong", rack_song, "fixture.xml")
         assert retried["ok"], retried
         assert (root / "retry.tradosong").exists()
 
 
-def test_trado_profile_workspace_scope(trado_profile_workspace, trado_map_mapping):
-    pytest.importorskip("mcp")
-    root = trado_profile_workspace
-    server = create_mcp_server(profile="trado")
-    for path, content in (
-        ("project.pazo.json", '{"tracks": [], "tempo":120}'),
-        ("renamed.json", '{"format":"casal-song","type":"song"}'),
-        ("renamed.xml", '<REZA />'),
-        ("preset.vital", '{}'),
-    ):
-        assert not _call_registered(server, "write_workspace_file", relative_path=path, content=content)["ok"]
-        assert not (root / path).exists()
-        (root / path).write_text(content)
-        assert not _call_registered(server, "read_workspace_file", relative_path=path)["ok"]
-        assert not _call_registered(server, "validate_asset", path=path)["valid"]
-    assert not _call_registered(server, "validate_asset", path=str(root.parent / "outside.style"))["valid"]
-    assert _call_registered(server, "write_workspace_file", relative_path="evidence.txt",
-                            content="Pad 1: MIDI 64")["ok"]
-    assert not _call_registered(server, "create_trado_note_map",
-                               relative_path="app-support/Trado/Kits/protected.xml",
-                               mapping=trado_map_mapping)["ok"]
-    assert not (root / "app-support").exists()
-
-
-def test_trado_profile_cli(trado_profile_workspace, trado_map_mapping, trado_profile_song, capsys):
-    from pazo.cli import main
-
-    root = trado_profile_workspace
-    mapping, song, kit, out = (str(root / name) for name in
-                               ("mapping.json", "song.json", "map.xml", "generated.tradosong"))
-    Path(mapping).write_text(json.dumps(trado_map_mapping))
-    Path(song).write_text(json.dumps(trado_profile_song))
-    prefix = ["--profile", "trado"]
-    assert main(prefix + ["trado", "map", "create", mapping, "--out", kit]) == 0
-    assert main(prefix + ["trado", "map", "validate", kit]) == 0
-    assert main(prefix + ["trado", "song", "generate", song, "--map", kit, "--out", out]) == 0
-    capsys.readouterr()
-    assert main(prefix + ["validate", out, "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["kind"] == "trado-song"
-    assert main(["validate", kit, "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["kind"] == "trado-note-map"
-    with pytest.raises(SystemExit) as exc:
-        main(prefix + ["setup"])
-    assert exc.value.code == 2
-
-
-def test_trado_profile_live_scope(trado_profile_workspace, trado_profile_song, monkeypatch):
-    from test_link import FakeLinkEnv
-
-    pytest.importorskip("mcp")
-    root = trado_profile_workspace
-    server = create_mcp_server(profile="trado")
-    assert _call_registered(server, "read_live_session")["status"] == "bridge_unavailable"
-    fake = FakeLinkEnv(root, {"mode": "ok", "push_count": 0, "instances": {
-        "drums": {"kind": "trado", "edit_rev": 3, "playing": True, "payload": trado_profile_song},
-        "foreign": {"kind": "casal", "edit_rev": 2, "payload": {}, "force_snap_gen": -1},
-    }})
-    monkeypatch.setenv("PAZO_LINK_BIN", str(fake.bin_path))
-    monkeypatch.setenv("FAKE_LINK_STATE", str(fake.state_path))
-    pulled = _call_registered(server, "read_live_session")
-    assert pulled["ok"] and not pulled["errors"], pulled
-    assert pulled["detected_instance_count"] == 1
-    assert [instance["id"] for instance in pulled["instances"]] == ["drums"]
-    assert _call_registered(server, "read_live_part", id="drums", part=1)["ok"]
-    assert not _call_registered(server, "read_live_part", id="foreign", part=1)["ok"]
-    edit = {"id": "drums", "ops": [{"op": "set", "path": "1/tom6/2", "value": 1}]}
-    assert not _call_registered(server, "apply_live_edit",
-                                edits=[edit, {"id": "foreign", "payload": {}}])["ok"]
-    assert fake.read_state()["push_count"] == 0
-
-    other_patch = fake.live_dir / "foreign.patch.json"
-    other_patch.write_text("{}")
-    busy = _call_registered(server, "apply_live_edit", edits=[edit])
-    assert busy["status"] == "busy", busy
-    assert fake.read_state()["push_count"] == 0
-    assert other_patch.read_text() == "{}"
-    other_patch.unlink()
-
-    applied = _call_registered(server, "apply_live_edit", edits=[edit])
-    assert applied["ok"] and applied["status"] == "queued", applied
-    assert not _call_registered(create_mcp_server(profile="trado"), "revert_live_edit",
-                                edit_id=applied["edit_id"])["ok"]
-    reverted = _call_registered(server, "revert_live_edit", edit_id=applied["edit_id"])
-    assert reverted["ok"], reverted
-    assert fake.read_state()["instances"]["drums"]["payload"] == trado_profile_song
-    assert fake.read_state()["instances"]["foreign"]["payload"] == {}
-
-    state = fake.read_state()
-    state["instances"]["drums"]["edit_rev"] += 1
-    fake.write_state(state)
-    conflict = _call_registered(server, "apply_live_edit", edits=[edit])
-    assert conflict["status"] == "conflict", conflict
-    assert fake.read_state()["push_count"] == state["push_count"]
-
-
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake pazo-link uses a shebang")
-def test_trado_offline_workflow(trado_profile_workspace, monkeypatch):
+def test_trado_offline_workflow(trado_workspace, monkeypatch):
     from test_link import FakeLinkEnv
 
     pytest.importorskip("mcp")
-    root = trado_profile_workspace
+    root = trado_workspace
     home = root / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -799,7 +659,7 @@ def test_trado_offline_workflow(trado_profile_workspace, monkeypatch):
     fixtures = REPO_ROOT / "tests/fixtures/trado_workflow/v1"
     mapping = json.loads((fixtures / "mapping.json").read_text(encoding="utf-8"))
     song = json.loads((fixtures / "song.json").read_text(encoding="utf-8"))
-    server = create_mcp_server(profile="trado")
+    server = create_mcp_server()
 
     map_path = "two-pads.xml"
     created = _call_registered(server, "create_trado_note_map", relative_path=map_path, mapping=mapping)
@@ -813,17 +673,15 @@ def test_trado_offline_workflow(trado_profile_workspace, monkeypatch):
     ]
 
     song_path = "two-pads.tradosong"
-    generated = _call_registered(
-        server, "generate_trado_song", relative_path=song_path, song=song, map_path=map_path,
-    )
+    generated = _generate_song(root, song_path, song, map_path)
     assert generated["ok"], generated
     assert {
         role: (row["out"], row["effective_channel"])
         for role, row in generated["coverage"]["used_instruments"].items()
     } == {"kick": (61, 10), "snare": (73, 3)}
-    checked = _call_registered(server, "validate_asset", path=song_path)
+    checked = _call_registered(server, "validate_asset", path=generated["path"])
     assert checked["valid"] and checked["kind"] == "trado-song", checked
-    assert any("native loading unverified" in warning for warning in checked["warnings"]), checked
+    assert any("Not checked by Trado's own loader" in warning for warning in checked["warnings"]), checked
     if native_bin:
         # Trado's headless reader applies the map before loading the song.
         native = check_song_natively(
@@ -835,10 +693,7 @@ def test_trado_offline_workflow(trado_profile_workspace, monkeypatch):
     assert saved_song == song
     invalid_song = copy.deepcopy(saved_song)
     invalid_song["parts"][0]["rows"][1]["instrument"] = "hat"
-    rejected = _call_registered(
-        server, "generate_trado_song", relative_path="unmapped.tradosong",
-        song=invalid_song, map_path=map_path,
-    )
+    rejected = _generate_song(root, "unmapped.tradosong", invalid_song, map_path)
     assert not rejected["ok"] and "Part 1: 'hat' has no verified route" in rejected["errors"][0], rejected
     assert not (root / "unmapped.tradosong").exists()
 
@@ -878,6 +733,19 @@ def test_trado_offline_workflow(trado_profile_workspace, monkeypatch):
     assert state["push_count"] == 1
     assert state["instances"][instance_id]["payload"] == song
     assert json.loads((root / song_path).read_text(encoding="utf-8")) == saved_song
+
+
+def _sample_trado_song() -> dict[str, Any]:
+    return {
+        "schema": 1,
+        "type": "song",
+        "name": "Pulse",
+        "bpm": 120,
+        "parts": [
+            {"name": "Intro", "length": 16, "bars": 4, "rows": [{"instrument": "kick", "steps": "1000100010001000"}]},
+            {"name": "Drop", "length": 16, "bars": 8, "rows": [{"instrument": "kick", "steps": "1000100010001000"}]},
+        ],
+    }
 
 
 class McpServerToolsTest(unittest.TestCase):
@@ -945,9 +813,7 @@ class McpServerToolsTest(unittest.TestCase):
         self.assertIn("audio_validation", report)
         self.assertIn("live_bridge", report)
         self.assertIn("pazo_link_path", report["live_bridge"])
-        self.assertIn("delivery_paths", report)
-        self.assertIn("path1_bitwig", report["delivery_paths"])
-        self.assertIn("path2_live_template", report["delivery_paths"])
+        self.assertIn("prepared_preset_folders", report["live_bridge"])
 
     def test_surge_authoring_tools_roundtrip_and_guards(self) -> None:
         params_info = tool_list_surge_parameters()
@@ -1020,7 +886,7 @@ class McpServerToolsTest(unittest.TestCase):
         """One call per format returns every packaged reference under client size caps."""
         listing = tool_format_guide("list")
         self.assertTrue(listing["ok"])
-        kinds = ("pazo", "manifest", "template", "live", "trado", "casal", "reza", "vital", "surge", "arturia", "mix")
+        kinds = ("pazo", "live", "trado", "casal", "reza", "vital", "surge", "arturia")
         self.assertEqual(sorted(listing["guides"]), sorted(kinds))
         for kind in kinds:
             res = tool_format_guide(kind)
@@ -1064,7 +930,7 @@ class McpServerToolsTest(unittest.TestCase):
 
         self.assertEqual(set(typing.get_args(FormatGuideKind)), {"list", *_FORMAT_GUIDE_MAP})
         try:
-            server = create_mcp_server(profile="full")
+            server = create_mcp_server()
         except ImportError:
             self.skipTest("optional 'mcp' SDK not installed")
         schema = server._tool_manager._tools["format_guide"].parameters
@@ -1082,18 +948,8 @@ class McpServerToolsTest(unittest.TestCase):
         self.assertIn("read_live_session", content[0].text)
 
     def test_tools_on_the_wrong_file_name_the_right_tool(self) -> None:
-        """U5: validate_asset on a built .rpp said nothing about the builder's own check."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            res = tool_build_dawproject(output_path=str(root / "x.dawproject"), manifest_path=str(DEMO_MANIFEST))
-            self.assertTrue(res["ok"], res)
-            checked = tool_validate_asset(res["output_path"])
-            self.assertTrue(checked["valid"], checked)
-            self.assertIn("report", checked["use"])
-            self.assertIn("build_dawproject", checked["use"])
-            batch = tool_validate_asset(paths=[res["output_path"]])
-            self.assertIn("report", batch["results"][0]["use"])
-
             wav = root / "ref.wav"
             wav.write_bytes(b"RIFF0000WAVE")
             self.assertIn("compare_preset_audio", tool_validate_asset(str(wav))["errors"][0])
@@ -1111,7 +967,7 @@ class McpServerToolsTest(unittest.TestCase):
             os.environ["PAZO_WORKSPACE_DIR"] = tmp
             try:
                 written = tool_write_workspace_file(
-                    "demo-track/session.pazo.json",
+                    "demo-track/notes.json",
                     json.dumps({"name": "Demo", "tempo": 120}, indent=2) + "\n",
                 )
                 self.assertTrue(written["ok"], written)
@@ -1119,14 +975,14 @@ class McpServerToolsTest(unittest.TestCase):
 
                 # overwrite=False refuses clobbering
                 no_clobber = tool_write_workspace_file(
-                    "demo-track/session.pazo.json",
+                    "demo-track/notes.json",
                     "{}",
                     overwrite=False,
                 )
                 self.assertFalse(no_clobber["ok"])
 
                 # Roundtrip read
-                read_back = tool_read_workspace_file("demo-track/session.pazo.json")
+                read_back = tool_read_workspace_file("demo-track/notes.json")
                 self.assertTrue(read_back["ok"], read_back)
                 self.assertIn('"tempo": 120', read_back["content"])
 
@@ -1146,73 +1002,6 @@ class McpServerToolsTest(unittest.TestCase):
                     os.environ.pop("PAZO_WORKSPACE_DIR", None)
                 else:
                     os.environ["PAZO_WORKSPACE_DIR"] = old_ws
-
-    def test_tool_validate_asset_and_build_dawproject(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            bass_preset = root / "bass.vital"
-            self.assertTrue(tool_create_vital_preset(str(bass_preset), "MCP Bass", "bass", **vital_sketch("bass"))["ok"])
-            song_path = root / "bass.casalsong"
-            song_path.write_text(
-                json.dumps(
-                    {
-                        "format": "casal-song",
-                        "version": 1,
-                        "name": "MCP Song",
-                        "parts": [{"name": "Main", "bars": 4}],
-                        "tracks": [{"name": "Bass", "patterns": [{"lanes": {"gate": {"length": 4, "steps": [1, 0, 1, 0]}}}]}],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            manifest_path = root / "session.pazo.json"
-            manifest_path.write_text(
-                json.dumps(
-                    {
-                        "title": "MCP Build Test",
-                        "tempo": 120,
-                        "tracks": [
-                            {
-                                "name": "Bass",
-                                "role": "bass",
-                                "casal": {"song": str(song_path), "track": "Bass"},
-                                "vital": {"preset": str(bass_preset)},
-                            }
-                        ],
-                    }
-                ),
-                encoding="utf-8",
-            )
-
-            val = tool_validate_asset(str(manifest_path))
-            self.assertTrue(val["valid"], val["errors"])
-            self.assertEqual(val["kind"], "pazo-manifest")
-
-            out = root / "mcp-built.dawproject"
-            res = tool_build_dawproject(output_path=str(out), manifest_path=str(manifest_path), daw="bitwig")
-            self.assertTrue(res["ok"], res)
-            self.assertEqual(res["track_count"], 1)
-            self.assertEqual(len(res["plugin_states"]), 2)
-            self.assertTrue(out.is_file())
-
-            val_out = tool_validate_asset(str(out))
-            self.assertTrue(val_out["valid"], val_out["errors"])
-            self.assertEqual(val_out["kind"], "dawproject")
-
-            for daw, expected in (("cubase", "cubase"), ("fender", "studiopro")):
-                out_v = root / f"mcp-{daw}.dawproject"
-                res_v = tool_build_dawproject(output_path=str(out_v), manifest_path=str(manifest_path), daw=daw)
-                self.assertTrue(res_v["ok"], res_v)
-                self.assertEqual(res_v["daw"], expected)
-                self.assertTrue(all(p.endswith(".vstpreset") for p in res_v["plugin_states"]))
-                self.assertTrue(any(w["code"] == "midi_input_manual" for w in res_v["warnings"]), res_v["warnings"])
-
-            res_bad = tool_build_dawproject(output_path=str(root / "bad.dawproject"), manifest_path=str(manifest_path), daw="protools")
-            self.assertFalse(res_bad["ok"])
-
-        # Providing neither manifest nor manifest_path returns clean error
-        err = tool_build_dawproject(output_path="/tmp/unused.dawproject")
-        self.assertFalse(err["ok"])
 
     def test_tool_validate_audio_static_and_batch(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1509,7 +1298,7 @@ class CasalCatalogAndScaleTests(unittest.TestCase):
 
 @unittest.skipIf(sys.platform == "win32", "the fake pazo-midi is a shebang script")
 class NativeSongCheckTests(unittest.TestCase):
-    """validate_asset asks the plugin's own loader, as build_session_bundle does (SPEC 12.1)."""
+    """validate_asset asks the plugin's own loader (SPEC 12.1)."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -1554,19 +1343,18 @@ class NativeSongCheckTests(unittest.TestCase):
         self.assertTrue(res["valid"], res)
         self.assertEqual(len(res["warnings"]), 1)
         self.assertIn("Not checked by Trado's own loader", res["warnings"][0])
-        self.assertIn("build_session_bundle", res["warnings"][0])
 
 if __name__ == "__main__":
     unittest.main()
 
 
-def test_full_profile_is_not_restricted():
+def test_the_server_offers_every_product():
     pytest.importorskip("mcp")
 
     def listed(server):
         return {tool.name: tool.model_dump(by_alias=True) for tool in asyncio.run(server.list_tools())}
 
-    full = create_mcp_server(profile="full")
+    full = create_mcp_server()
     # Reza is offered like any product; a machine without it learns that from doctor, not from a block.
     assert "reza" in json.dumps(listed(full)).lower()
     assert "say so and continue" in full.instructions

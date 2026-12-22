@@ -7,16 +7,16 @@
 - Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>`, `<part>/recipe`, `note_map`, `song_mode`, `synth_profile`, `track/name`, `revert_live_edit`), validated files on disk, or an optional DAW MCP already connected in the client (see §7 below).
 - **Transport guardrail:** never stop, start, pause, record or scrub transport on your own initiative to make an edit (a playing part's edit queues cleanly for its boundary). Only change transport, tempo or meter when the user **explicitly asks**, and never record without explicit consent.
 - If a Link or DAW MCP tool cannot do what is asked, say which limit you hit; never fall back to UI clicks or shell-scanning `Application Support/Valongo Audio/`.
-- If something truly needs a human action in the DAW (press *Reload* in Trado's Drummer browser to see a saved file, pick a preset in a synth's own browser, or change BPM/plugin without a DAW MCP), **stop and ask the user for it in one short sentence**.
+- If a step seems to need a human action in the DAW, **first look through the connected DAW MCP's tools** (every name and description, not only the obvious ones) for one that does it; use it and verify the result. Only if no tool can (or no DAW MCP is connected) **stop and ask the user for it in one short sentence**; *Reload* in Trado's open style browser always needs the user. Never call a step manual without that check.
 
-After delivering via **either Path 1 or Path 2**, when the user asks to edit or iterate on the **already-open DAW session** (without regenerating a `.dawproject`/`.rpp`/`.mdproject` or saving song files first), use Pazo's in-memory **Pull/Push** bridge tools:
+The user adds the tracks they need, in any number and with any names. To fill or edit that **open DAW session** (without saving song files first), use Pazo's in-memory **Pull/Push** bridge tools:
 
 1. **Pull live state first (`read_live_session`):**
    - Pulls every open **Casal**, **Trado**, and **Reza** instance from plugin memory (unsaved tweaks included). Each instance comes as a compact `view`, never a payload: Pazo keeps the payloads. Every part, lane, row and voice carries its `path`; `hidden` counts content that is stored but not shown.
-   - If `status == "bridge_unavailable"`, tell the user `pazo-link` or an open Link session is not available and ask the user to restore Link; offer project-file export if they request it. If `status == "busy"`, ask to retry once the other Pazo session finishes.
+   - If `status == "bridge_unavailable"`, tell the user `pazo-link` or an open Link session is not available and ask the user to restore Link. If `status == "busy"`, ask to retry once the other Pazo session finishes.
    - If `cancelled_patches` is non-empty, say a queued part edit was cancelled because the user edited that part before its boundary, and offer to reapply it.
 2. **Confirm the playback workflow:**
-   - **A, plugin-driven** (the default in every DAW): Trado and Casal play their parts, so a Link edit is heard. **B, clip-driven** (MorningDAW `layout="scenes"`, or MIDI the user recorded or exported to clips): the clips play and the sequencers are bypassed.
+   - **A, plugin-driven** (the default in every DAW): Trado and Casal play their parts, so a Link edit is heard. **B, clip-driven** (MIDI the user recorded or exported to clips): the clips play and the sequencers are bypassed.
    - If unsure whether the session is A or B (e.g. the user may have rebuilt it with scenes), ask once. In B, warn up front that the edit is not heard until the scene or clip is updated.
 3. **Pair parts by position (`1..32`):**
    - Inspect `part_alignment` from `read_live_session()`. Trado and Casal follow each other by part index, not name. Always pair parts by position and treat names as labels; if names or `bars` differ at a position you need to edit, point out the mismatch to the user instead of guessing.
@@ -37,7 +37,9 @@ After delivering via **either Path 1 or Path 2**, when the user asks to edit or 
    - The result gives `edit_id`, the `changes`, and the new `view` of the touched parts, so several edits in a row need no new read. Say which instances applied at once and which are `queued` for the next boundary. `unchanged` means the ops changed nothing and nothing was pushed for that instance.
    - **Queued edits & errors:** when an instance returns `queued` while playing, **do not** immediately fire a second `apply_live_edit` on that same instance in the same turn (and never follow a `recipe` edit with manual lane steps that overwrite it). If `apply_live_edit` returns `status: "timeout"` or `"error"`, inspect `results[id].message` (e.g. unknown note map or rejected patch) instead of assuming Link is down or retrying blindly.
    - **Always report** `revealed` (a longer `length` made old hidden steps audible) and `cancelled_patches` (a queued edit was dropped because the user edited that part); offer to fix or reapply.
-   - **Whole new song or kit only:** send `{"id": ..., "payload": ..., "replace_all": true}`, and only after the user agrees to replace what the instance holds. Without `replace_all`, a payload that drops live content fails with `would_clear`. A new Casal song always needs it, because Pazo's songs have one pattern per part.
+   - **Whole song or kit from a file:** send `{"id": ..., "path": ...}`. The path is relative to `~/Music/Pazo/`, or the absolute `path` that `list_catalog` returns; other folders are refused. Pazo reads and validates the file, so never read it only to send its content. For a Casal song with several tracks add `"track"` (name, or position from 1); without it Pazo takes the track named like the open instance, or asks you to choose.
+   - **Kit Key (Reza):** `{"id": ..., "kit_key": "A"}` sets the Global Tune that puts Kick A on that note, alone or together with `ops`, `path` or `payload`. Never calculate it yourself.
+   - **Replacing content:** use `{"id": ..., "payload": ...}` only when the content is not in a file. For `path` and `payload` alike, add `"replace_all": true` only after the user agrees to replace what the instance holds. Without `replace_all`, a song or kit that drops live content fails with `would_clear`. A new Casal song always needs it, because Pazo's songs have one pattern per part. A Casal payload carries one track: the one for that instance.
    - **Workflow B reminder:** after every successful `apply_live_edit` / `revert_live_edit`, list the scenes or clips to update, with track and part (e.g. *"Update scene 3 `Drop 1A` on Bass and Chords"*).
 5. **Resolve conflicts in chat:**
    - Nothing is pushed on `validation_failed` or `would_clear`. On `conflict` or `conflict_reverted`, never force-overwrite: report which instance the user edited, then offer to re-pull (`read_live_session`) and reapply. On `partial_rollback_failed`, re-pull and tell the user what state each instance is in.
@@ -46,31 +48,41 @@ After delivering via **either Path 1 or Path 2**, when the user asks to edit or 
    - If the turn also changed the DAW via an optional DAW MCP (track insert/rename, synth parameter tweak, mixer/FX), `revert_live_edit` only reverts Trado/Casal/Reza: also undo the relevant DAW changes using the connected MCP if available, or ask the user to undo them in the DAW. Report both sides clearly.
 7. **Synths, new tracks, live mixing & optional DAW MCPs:**
    - Pazo has **no internal dependency** on any DAW MCP and never mutates the DAW project directly or Vital's MIDI Learn.
-   - **Server priority:** if the client exposes both the local stdio `pazo-mcp` server and a remote/tunnel Pazo connector, **always use local `pazo-mcp`**. For Vital/Surge/Arturia preset authoring in Pazo sessions, prefer `pazo-mcp` over any standalone third-party synth MCP so Casal's MIDI contract (`CC 1`, `CC 74`, `±2 st`, `mpe_enabled: 0`) and `validate_audio` stay enforced.
-   - **If no DAW MCP is connected:** consult that MCP's own repository or documentation for installation and connection guidance; if it is unavailable or unclear, ask the user to consult it. For a brand-new track, ask the user to insert the plugin in their DAW and then pull/push into it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth. For Arturia, `.vstpreset` files do not load inside Arturia's own preset browser.
+   - **Server priority:** if the client exposes both the local stdio `pazo-mcp` server and a remote/tunnel Pazo connector, **always use local `pazo-mcp`**. For Vital/Surge/Arturia preset authoring in Pazo sessions, prefer `pazo-mcp` over any standalone third-party synth MCP so the synth profile Casal plays (its CC lanes and `±2 st` bend) and `validate_audio` stay enforced.
+   - **If no DAW MCP is connected:** for a brand-new track, ask the user to insert the plug-in (*Wiring a new track* below), then pull and fill it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth. For Arturia, `.vstpreset` files do not load inside Arturia's own preset browser.
    - **If an optional DAW MCP is connected:** consult its own documentation and discover its available operations; do not assume tool names, routing, preset access, or metering capabilities. Check the available insertion and routing options before asking for a manual action. Verify the resulting track, device order and routing. Route MIDI from Trado or Casal into the downstream instrument. If discovery is incomplete, check other documented discovery or insertion operations before declaring a plugin unavailable.
      - Read the project's tempo, time signature, markers and tracks, and pull Link instances before composing or adding tracks. Align parts and musical settings with the existing session; Trado Drummer recipes require 4/4, so use manual rows for other meters.
      - After inserting, deleting or renaming a Trado, Casal or Reza track, pull `read_live_session()` again before editing. Set a new Trado instance's `note_map` to match the drum instrument; set a new Casal instance's `track/name` and `synth_profile`. Enable `song_mode` when the song has more than one part. Trado and Casal generate MIDI live and do not need a MIDI clip.
      - Never bypass Trado or Casal with DAW MIDI clips unless the user explicitly asks for raw MIDI. If Link fails, stop and report the error. Edit Trado, Casal and Reza internal parameters exclusively through Pazo Link; use the DAW MCP for track and chain management, mixer effects and supported synth parameters.
      - Live synth edits change plugin memory; editing a preset file does not reload it in the plugin. Do not claim a preset was loaded unless the connected tool confirms access to that preset and the result.
      - Report only audio actually heard or measured. When metering is available, measure the relevant section, report the results and verify adjustments; otherwise explain the limitation and ask for listening feedback.
-     - Do not delete user tracks or media, remove effects with user state, or overwrite or render project files without confirmation. Never fall back to UI automation.
+     - Do not delete user tracks or media, remove effects with user state, or overwrite or render project files without confirmation.
+
+## Wiring a new track
+
+When the user adds tracks, give only the line for their DAW. One sequencer per sound, with Link on; a clear track name helps to tell instances apart.
+
+- **Bitwig Studio, REAPER:** Trado or Casal (VST3) directly before the instrument on the same track.
+- **Logic Pro:** the `Trado MIDI` or `Casal MIDI` AU in the **MIDI FX** slot of the instrument's track.
+- **Ableton Live:** sequencer and instrument on separate tracks; on the instrument's track set **MIDI From** to the sequencer's track and plug-in, and **Monitor** to **In**.
+- **Cubase, Fender Studio Pro:** insert Trado or Casal (VST3) and choose its MIDI output as the MIDI input of the instrument's track.
+- **Other hosts:** route the sequencer's MIDI output to the instrument with the host's own MIDI routing.
 
 ## New sections, tracks and sounds
 
-A live request for an intro, a build, a new part or a preset is composition, not a small edit: read `CREATIVE-DIRECTION.md` first (`format_guide("pazo")`), above all *Best Synth per Sound* and *Tension and release*. Start from the part the user already likes and leave it untouched unless asked.
+A live request for an intro, a build, a new part or a preset is composition, not a small edit: read `CREATIVE-DIRECTION.md` first (`format_guide("pazo")`), above all §3 *Instruments & Integration Modes* and *Tension and release*. Start from the part the user already likes and leave it untouched unless asked.
 
 ## Save and export
 
 **What the DAW keeps.** Trado, Casal and Reza hold their songs and kits inside the DAW project, so they last only if the user saves it. A save can also miss Link edits: in Bitwig, Trado and Casal parts changed over Link came back in an older version after saving and reopening. Until the files below exist, do not tell the user the work is safe. If they ask whether closing the DAW loses the work, answer that first, then export.
 
-1. **Ask once**, after the first large edit: the DAW project's name and folder. Use that name for the folder, songs and kit; never invent one. Without an answer, use `~/Music/Pazo/<slug>/`.
+1. **Folder:** the session's `~/Music/Pazo/<slug>/`. Only for a project Pazo did not start, ask once for the DAW project's name and take the slug from it.
 2. **Export** after each large change the user accepts and before they close the DAW. Wait until no edit is `queued`, call `read_live_session`, then `read_live_part` for every part, every `styles/<id>` and, for Reza, `"master"` and voices `0..15`. Drop every `path` key and write with `write_workspace_file`:
    - **Casal**, one `.casalsong` per instance: each part's `name`, `bars`, `key` and `chord` go to `parts[]`; the rest of it (`recipe`, `rate`, `voice`, `lanes`…) to the pattern at the same position in `tracks[0].patterns[]` (without `root` and `scale`, which repeat `key`); styles to `tracks[0].styles`. A CC lane that is off and has no `controller` takes `0`.
    - **Trado**, one `.tradosong`: parts as read, with `rows` turned from an object into a list of `{"instrument": <row>, ...}`; styles to the top-level `styles`.
    - **Reza**, one `.rezakit`: `master` and the 16 voices as the attributes of `<MASTER>` and `<VOICE>` (`format_guide("reza")` has the full file).
    - **Presets:** copy the `.vital` / `.fxp` files you made. Link cannot read a synth: what the user changed in its window is only in the DAW project.
-3. **Check:** `validate_asset` on every file, and the same part count and `bars` as the live view. Then copy the folder next to the DAW project if the client can write there, give the full path, and remind the user to save the project too.
+3. **Check:** `validate_asset` on every file, and the same part count and `bars` as the live view. Give the full path of the folder and remind the user to save the project too.
 4. **After a reopen**, `read_live_session` and compare with the export. If an instance came back older, say which and offer to restore it (`payload` with `replace_all: true`, or the user opens the file in the plug-in).
 
 ## Recipes and styles over Link
@@ -86,4 +98,4 @@ A pulled part carries its recipe **and** the steps it generated (Trado `rows`, C
 - **Add or replace a style.** `{"op": "set", "path": "styles/<id>", "value": <style>}`; `value.id` must equal `<id>` (1..64 of `a-z`, `0-9`, `-`, `_`). It inserts the style, or replaces the one with that id, and every part whose recipe uses it is regenerated. To put a new style to use, send in one batch the style and `{"op": "set", "path": "2/recipe/style", "value": "<id>"}`.
 - **Remove a style.** `{"op": "clear", "path": "styles/<id>"}`; it is rejected while a part's recipe still uses it.
 - **Checks before the push.** The style goes through Pazo's validators and, when the installed `pazo-midi` has `info --style`, through the plugin's own parser (a choke clash of two hi-hats or a gap in the coverage of `anchor` is refused with the plugin's message). Nothing is pushed on `validation_failed`.
-- **Style files on disk.** Trado and Casal load `.style` (preferred) and `.json` user styles. A saved file shows up in Trado's Drummer browser only after the user presses *Reload*: ask for that in one sentence, or put the style into the open song with `styles/<id>` and skip the browser.
+- **Style files on disk.** Trado and Casal load `.style` (preferred) and `.json` user styles. `save_to_library` puts one there when the user wants to keep it; an open instance lists it the next time its style browser opens (if Trado's is already open, the user presses *Reload*). To use a style now, put it into the open song with `styles/<id>`: no file needed.

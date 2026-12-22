@@ -25,8 +25,8 @@ Choose freely from the installed instruments reported by `doctor` (`available_sy
 
 ### What each integration supports (technical capabilities only)
 
-- **Vital, Surge XT:** full authoring from scratch (`create_vital_preset`, `create_surge_preset`, `validate_audio`, `compare_preset_audio`), catalog reuse (`list_catalog`), and direct support in every DAW builder. Exact parameters come from `list_vital_parameters` / `list_surge_parameters`.
-- **Arturia (`authoring_supported: true` in `doctor`):** mapped-panel authoring from `Default` with Casal CC expression (`CC 74/71/77/1`) and AU render verification (`list_arturia_parameters`, `create_arturia_preset`), or catalog export (`list_catalog(category="arturia_presets")`, `export_arturia_preset`).
+- **Vital, Surge XT:** full authoring from scratch (`create_vital_preset`, `create_surge_preset`, `validate_audio`, `compare_preset_audio`), catalog reuse (`list_catalog`), and a Casal synth profile (`vital`, `surge-xt`). Exact parameters come from `list_vital_parameters` / `list_surge_parameters`.
+- **Arturia (`authoring_supported: true` in `doctor`):** mapped-panel authoring from `Default` with the Casal `arturia` profile's CC lanes (`CC 74`, `CC 71`, `CC 77`) and AU render verification (`list_arturia_parameters`, `create_arturia_preset`), or catalog export (`list_catalog(category="arturia_presets")`, `export_arturia_preset`).
 - **Arturia (`authoring_supported: false` in `doctor`):** catalog browse and export (`list_catalog(category="arturia_presets")`, `export_arturia_preset`).
 - **Live runtime (optional DAW MCP connected):** check what the connected DAW MCP supports (plugin insertion, preset loading, live parameter read/write, metering). Keep and sculpt an already-open track synth before suggesting a swap, and consider DAW-native or third-party synths whose parameters are exposed in runtime.
 

@@ -92,13 +92,6 @@ class LiveWiringTest(unittest.TestCase):
             server = create_mcp_server()
         except ImportError:
             self.skipTest("optional 'mcp' package not installed in this interpreter")
-        manifest_dir = self.tmp / "workspace" / "example-link"
-        manifest_dir.mkdir(parents=True)
-        (manifest_dir / "session.pazo.json").write_text(
-            json.dumps({"title": "Example Link Song", "tempo": 90, "tracks": [{"name": "Drums"}, {"name": "Bass"}]}),
-            encoding="utf-8",
-        )
-
         def call(name: str, arguments: dict[str, Any]) -> str:
             result = asyncio.run(server.call_tool(name, arguments))
             self.assertIsNone(getattr(result, "structured_content", None))
@@ -110,7 +103,6 @@ class LiveWiringTest(unittest.TestCase):
         self.assertLessEqual(len(text), 10_000, len(text))
         session = json.loads(text)
         self.assertEqual(session["instance_count"], 4)
-        self.assertIn("matched_manifest", session)
         for instance in session["instances"]:
             self.assertIn("view", instance)
             self.assertNotIn("payload", instance)

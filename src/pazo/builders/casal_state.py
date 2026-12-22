@@ -219,11 +219,12 @@ FACTORY_PASSING: dict[str, tuple[int, int | None, int | None, str, int]] = {
     "dominant-sus": (2, 7, None, "7sus4", 60),
 }
 
-# Built-in synth profile presets (matching casal/data/synths/{vital,surge-xt}.json)
+# Built-in synth profile presets (matching casal/data/synths/{vital,surge-xt,arturia}.json)
 SYNTH_PROFILES: dict[str, tuple[int, int]] = {
     # id -> (bendRange, slideMode)
     "vital": (2, 0),     # 2 semitones, pitch-bend
     "surge-xt": (2, 0),  # 2 semitones, pitch-bend
+    "arturia": (2, 0),   # 2 semitones, pitch-bend
 }
 
 _MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -1693,79 +1694,6 @@ def build_casal_state_xml(
     # Sanity-check XML well-formedness
     ET.fromstring(xml_text)
     return xml_text
-
-
-def apply_casal_arrangement(
-    song_source: dict[str, Any] | str | Path,
-    arrangement: tuple[Any, ...] | list[Any],
-) -> dict[str, Any]:
-    """Return a deep-copied Casal song dict with parts and every track's patterns remapped to arrangement."""
-    from ..manifest import resolve_part_index
-
-    if isinstance(song_source, dict):
-        song = copy.deepcopy(song_source)
-    else:
-        p = Path(song_source).expanduser()
-        if not p.is_file():
-            raise CasalValidationError([f"Casal song file not found: {p}"])
-        song = json.loads(p.read_text(encoding="utf-8"))
-
-    src_parts = song.get("parts")
-    if not isinstance(src_parts, list) or not src_parts:
-        # Fallback for single-track shorthand with root patterns
-        if isinstance(song.get("patterns"), list) and song["patterns"]:
-            src_parts = [
-                {"name": str(p.get("name", f"Part {i + 1}"))} if isinstance(p, dict) else {"name": f"Part {i + 1}"}
-                for i, p in enumerate(song["patterns"])
-            ]
-        else:
-            raise CasalValidationError(["Casal song has no 'parts' list to remap"])
-
-    resolved_indices: list[int] = []
-    new_parts: list[dict[str, Any]] = []
-    for idx, sec in enumerate(arrangement):
-        sec_name = sec.name if hasattr(sec, "name") else str(sec["name"])
-        sec_bars = int(sec.bars if hasattr(sec, "bars") else sec["bars"])
-        selector = sec.casal_part if hasattr(sec, "casal_part") else sec.get("casal_part")
-        src_idx = resolve_part_index(src_parts, selector, idx)
-        if src_idx is None:
-            avail = [f"{i}:{p.get('name', f'Part {i + 1}')}" for i, p in enumerate(src_parts)]
-            raise CasalValidationError(
-                [f"arrangement[{idx}] ({sec_name!r}): casal_part {selector if selector is not None else idx!r} not found (available: {avail})"]
-            )
-        resolved_indices.append(src_idx)
-        remapped_part = copy.deepcopy(src_parts[src_idx])
-        remapped_part["name"] = sec_name
-        remapped_part["bars"] = sec_bars
-        new_parts.append(remapped_part)
-
-    song["parts"] = new_parts
-
-    def _remap_patterns(patterns_list: list[Any]) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
-        for idx, src_idx in enumerate(resolved_indices):
-            sec = arrangement[idx]
-            sec_name = sec.name if hasattr(sec, "name") else str(sec["name"])
-            if 0 <= src_idx < len(patterns_list) and isinstance(patterns_list[src_idx], dict):
-                pat_copy = copy.deepcopy(patterns_list[src_idx])
-            else:
-                pat_copy = {}
-            pat_copy["name"] = sec_name
-            out.append(pat_copy)
-        return out
-
-    if isinstance(song.get("tracks"), list):
-        for tr in song["tracks"]:
-            if isinstance(tr, dict):
-                tr["patterns"] = _remap_patterns(tr.get("patterns", []))
-                if isinstance(tr.get("active"), int) and tr["active"] > len(new_parts):
-                    tr["active"] = 1
-    elif isinstance(song.get("patterns"), list):
-        song["patterns"] = _remap_patterns(song["patterns"])
-        if isinstance(song.get("active"), int) and song["active"] > len(new_parts):
-            song["active"] = 1
-
-    return song
 
 
 def build_casal_vstpreset(

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -57,7 +56,8 @@ PIECE_NAMES: tuple[str, ...] = (
     "perc",
 )
 
-VALID_RATES = ("1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T")
+# Trado's step rates (Source/Pattern.h kLabels): the part's groove rate and a track's own rate.
+VALID_RATES = ("1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T", "1/32T")
 VALID_ICONS = (
     "kick",
     "snare",
@@ -829,45 +829,6 @@ def build_trado_state_xml(
 
     chunks.append("</TRADO>")
     return "".join(chunks)
-
-
-def apply_trado_arrangement(
-    song_source: dict[str, Any] | str | Path,
-    arrangement: tuple[Any, ...] | list[Any],
-) -> dict[str, Any]:
-    """Return a deep-copied Trado song dict remapped to the given shared arrangement sections."""
-    from ..manifest import resolve_part_index
-
-    if isinstance(song_source, dict):
-        song = copy.deepcopy(song_source)
-    else:
-        p = Path(song_source).expanduser()
-        if not p.is_file():
-            raise TradoValidationError([f"Trado song file not found: {p}"])
-        song = json.loads(p.read_text(encoding="utf-8"))
-
-    src_parts = song.get("parts")
-    if not isinstance(src_parts, list) or not src_parts:
-        raise TradoValidationError(["Trado song has no 'parts' list to remap"])
-
-    new_parts: list[dict[str, Any]] = []
-    for idx, sec in enumerate(arrangement):
-        sec_name = sec.name if hasattr(sec, "name") else str(sec["name"])
-        sec_bars = int(sec.bars if hasattr(sec, "bars") else sec["bars"])
-        selector = sec.trado_part if hasattr(sec, "trado_part") else sec.get("trado_part")
-        src_idx = resolve_part_index(src_parts, selector, idx)
-        if src_idx is None:
-            avail = [f"{i}:{p.get('name', f'Part {i + 1}')}" for i, p in enumerate(src_parts)]
-            raise TradoValidationError(
-                [f"arrangement[{idx}] ({sec_name!r}): trado_part {selector if selector is not None else idx!r} not found (available: {avail})"]
-            )
-        remapped = copy.deepcopy(src_parts[src_idx])
-        remapped["name"] = sec_name
-        remapped["bars"] = sec_bars
-        new_parts.append(remapped)
-
-    song["parts"] = new_parts
-    return song
 
 
 def build_trado_vstpreset(

@@ -12,7 +12,7 @@ from unittest import mock
 import pytest
 
 from pazo import link
-from pazo.doctor import check_format_compatibility, run_doctor, run_trado_doctor
+from pazo.doctor import check_format_compatibility, run_doctor
 from pazo.paths import valongo_bin_dir
 
 
@@ -40,15 +40,14 @@ def test_doctor_recognizes_trado_midi_au_only(tmp_path, isolate_system_installat
         (user_plugins / plugin).mkdir(parents=True)
 
     kw = {"home": home, "platform_name": "darwin", "env": {}}
-    for doctor in (run_doctor, run_trado_doctor):
-        assert doctor(**kw)["missing_plugins"] == 1
+    assert run_doctor(**kw)["missing_plugins"] == 1
 
     plugins = isolate_system_installations if system_install else user_plugins
     component = Path("Components/Trado MIDI.component")
     (plugins / component).mkdir(parents=True)
     plugin_path = (Path("/Library/Audio/Plug-Ins") if system_install else user_plugins) / component
 
-    for doctor in (run_doctor, run_trado_doctor):
+    for doctor in (run_doctor,):
         report = doctor(**kw)
         assert report["missing_plugins"] == 0
         assert any(p["name"] == "Trado AU" and p["installed"] and p["path"] == str(plugin_path)
@@ -58,13 +57,11 @@ def test_doctor_recognizes_trado_midi_au_only(tmp_path, isolate_system_installat
 
     full = run_doctor(**kw)
     assert full["ok"]
-    assert not full["delivery_paths"]["path1_bitwig"]["full_suite_ready"]
     vst3 = user_plugins / "VST3/Trado.vst3"
     vst3.mkdir()
-    for doctor in (run_doctor, run_trado_doctor):
+    for doctor in (run_doctor,):
         trado = next(p for p in doctor(**kw)["plugins"] if p["name"].startswith("Trado "))
         assert trado["name"] == "Trado VST3" and trado["installed"] and trado["path"] == str(vst3)
-    assert run_doctor(**kw)["delivery_paths"]["path1_bitwig"]["full_suite_ready"]
 
 
 def test_trado_contract_docs_match_doctor_baseline(tmp_path):
@@ -77,7 +74,7 @@ def test_trado_contract_docs_match_doctor_baseline(tmp_path):
     assert "mpc-3-drumsynth-per-channel.xml" not in contract
     assert "MIDI note 60 across separate channels" in contract
 
-    for doctor in (run_doctor, run_trado_doctor):
+    for doctor in (run_doctor,):
         formats = doctor(home=tmp_path, platform_name="linux", env={})["format_compatibility"]
         trado = formats["checks"]["trado"]
         assert trado["status"] == "ok"
@@ -166,7 +163,7 @@ class DoctorDiagnosticsTests(unittest.TestCase):
                     ["akwf-wt-512", "philippe-favre-2024"],
                 )
 
-    def test_doctor_reports_path1_and_path2_delivery_readiness(self) -> None:
+    def test_doctor_reports_live_bridge_readiness(self) -> None:
         from pazo.paths import (
             valongo_bin_dir,
             reza_kits_dir,
@@ -178,15 +175,9 @@ class DoctorDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             before = run_doctor(home=home, platform_name="darwin", env={})
-            dp_before = before["delivery_paths"]
-            self.assertFalse(dp_before["path1_bitwig"]["ready"])
-            self.assertFalse(dp_before["path2_live_template"]["ready"])
-            self.assertFalse(dp_before["path2_live_template"]["pazo_link_installed"])
-            self.assertEqual(
-                dp_before["path2_live_template"]["template_guide"],
-                "skills/pazo/references/TEMPLATE-GUIDE.md",
-            )
-            folders_before = dp_before["path2_live_template"]["prepared_preset_folders"]
+            bridge_before = before["live_bridge"]
+            self.assertFalse(bridge_before["pazo_link_installed"])
+            folders_before = bridge_before["prepared_preset_folders"]
             self.assertFalse(folders_before["vital_pazo"]["exists"])
             self.assertFalse(folders_before["surge_pazo"]["exists"])
             self.assertFalse(folders_before["reza_pazo"]["exists"])
@@ -210,18 +201,9 @@ class DoctorDiagnosticsTests(unittest.TestCase):
             (reza_pazo / "Demo · Drums.rezakit").write_text("<REZA/>", encoding="utf-8")
 
             after = run_doctor(home=home, platform_name="darwin", env={})
-            dp_after = after["delivery_paths"]
-            self.assertTrue(dp_after["path1_bitwig"]["ready"])
-            self.assertTrue(dp_after["path1_bitwig"]["modular_ready"])
-            self.assertFalse(dp_after["path1_bitwig"]["full_suite_ready"])
-            self.assertIn("Bitwig .dawproject + REAPER .rpp", dp_after["path1_bitwig"]["name"])
-            self.assertIn("MorningDAW .mdproject", dp_after["path1_bitwig"]["name"])
-            self.assertEqual(dp_after["path1_bitwig"]["planned"], [])
-            self.assertIn("reaper (.rpp)", dp_after["path1_bitwig"]["supported"])
-            self.assertIn("morningdaw (.mdproject)", dp_after["path1_bitwig"]["supported"])
-            self.assertTrue(dp_after["path2_live_template"]["ready"])
-            self.assertTrue(dp_after["path2_live_template"]["pazo_link_installed"])
-            folders_after = dp_after["path2_live_template"]["prepared_preset_folders"]
+            bridge_after = after["live_bridge"]
+            self.assertTrue(bridge_after["pazo_link_installed"])
+            folders_after = bridge_after["prepared_preset_folders"]
             self.assertEqual(folders_after["vital_pazo"]["item_count"], 1)
             self.assertEqual(folders_after["surge_pazo"]["item_count"], 1)
             self.assertEqual(folders_after["reza_pazo"]["item_count"], 1)
@@ -309,8 +291,7 @@ if __name__ == "__main__":
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake helpers use a shebang")
-@pytest.mark.parametrize("profile", ["trado", "full"])
-def test_doctor_warns_when_the_two_helpers_come_from_different_builds(tmp_path: Path, profile: str) -> None:
+def test_doctor_warns_when_the_two_helpers_come_from_different_builds(tmp_path: Path) -> None:
     bin_dir = valongo_bin_dir(tmp_path, platform_name="darwin")
     bin_dir.mkdir(parents=True)
     for name, version in (("pazo-link", "build-a"), ("pazo-midi", "build-b")):
@@ -320,8 +301,7 @@ def test_doctor_warns_when_the_two_helpers_come_from_different_builds(tmp_path: 
             encoding="utf-8",
         )
         helper.chmod(0o755)
-    run = run_trado_doctor if profile == "trado" else run_doctor
-    report = run(home=tmp_path, platform_name="darwin", env={})
+    report = run_doctor(home=tmp_path, platform_name="darwin", env={})
     skew = [p for p in report["prerequisites"] if p["id"] == "helpers_version_skew"]
     assert len(skew) == 1 and skew[0]["status"] == "warning"
     assert "build-a" in skew[0]["reason"] and "build-b" in skew[0]["reason"]

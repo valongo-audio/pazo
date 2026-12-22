@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import stat
 import sys
 import zipfile
@@ -11,7 +10,7 @@ from pathlib import Path
 
 from pazo import __version__
 from pazo.cli import main
-from pazo.diagnostics import MAX_LOG_FILE_BYTES, build_diagnostics_bundle, sanitize_obj, sanitize_text
+from pazo.diagnostics import MAX_LOG_FILE_BYTES, build_diagnostics_bundle, sanitize_text
 from pazo.paths import pazo_logs_dir, valongo_bin_dir, trado_logs_dir, trado_songs_dir
 
 
@@ -106,7 +105,6 @@ print(json.dumps({{"name": "pazo-link", "contract": 1, "version": "another-revis
     env = {"HOME": str(fake_home)}
     result = build_diagnostics_bundle(
         out_path=out_zip,
-        profile="trado",
         home=fake_home,
         platform_name="darwin",
         env=env,
@@ -131,7 +129,7 @@ print(json.dumps({{"name": "pazo-link", "contract": 1, "version": "another-revis
             assert "PrivateSong" not in content, f"User song leaked in {name}"
 
         versions = json.loads(zf.read("versions.json").decode("utf-8"))
-        assert versions["profile"] == "trado"
+        assert "profile" not in versions
         assert versions["pazo_version"] == __version__
         assert versions["python"]["version"]
         assert versions["os"]["system"]
@@ -147,7 +145,6 @@ print(json.dumps({{"name": "pazo-link", "contract": 1, "version": "another-revis
         assert versions["helpers"]["version_skew"] is True  # "1.0.0-test" vs "another-revision"
 
         doctor = json.loads(zf.read("doctor.json").decode("utf-8"))
-        assert doctor["profile"] == "trado"
         assert doctor["version"] == __version__
         for prereq in doctor["prerequisites"]:
             assert "alice_private_user" not in prereq["path"]
@@ -166,7 +163,6 @@ def test_diagnostics_bundle_clean_when_logs_absent(tmp_path: Path) -> None:
 
     result = build_diagnostics_bundle(
         out_path=out_zip,
-        profile="trado",
         home=fake_home,
         platform_name="darwin",
         env={"HOME": str(fake_home)},
@@ -192,7 +188,7 @@ def test_diagnostics_bundle_omits_incomplete_line_at_log_tail_boundary(tmp_path:
         b"API_KEY=" + b"x" * MAX_LOG_FILE_BYTES + b"private_suffix\nINFO safe next line\n"
     )
     result = build_diagnostics_bundle(
-        out_path=tmp_path / "bundle.zip", profile="trado", home=tmp_path, platform_name="darwin"
+        out_path=tmp_path / "bundle.zip", home=tmp_path, platform_name="darwin"
     )
     with zipfile.ZipFile(result.out_path) as zf:
         log = zf.read("logs/pazo.log").decode("utf-8")
@@ -201,53 +197,31 @@ def test_diagnostics_bundle_omits_incomplete_line_at_log_tail_boundary(tmp_path:
     assert log.endswith("INFO safe next line\n")
 
 
-def test_cli_diagnostics_both_profile_positions_and_full_profile(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_cli_diagnostics(tmp_path: Path, monkeypatch, capsys) -> None:
     fake_home = tmp_path / "cli_user_home"
     fake_home.mkdir()
     monkeypatch.setenv("HOME", str(fake_home))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
 
-    out1 = tmp_path / "diag1.zip"
-    rc1 = main(["diagnostics", "--profile", "trado", "--out", str(out1)])
-    assert rc1 == 0
-    assert out1.is_file()
-    stdout1 = capsys.readouterr().out
-    assert str(out1.resolve()) in stdout1
-    assert "doctor.json" in stdout1
-    assert "versions.json" in stdout1
-    assert "Zero telemetry" in stdout1
-
-    assert main(["--profile", "trado", "doctor"]) in (0, 1)
-    report = json.loads(capsys.readouterr().out)
-    with zipfile.ZipFile(out1) as zf:
-        assert json.loads(zf.read("doctor.json")) == sanitize_obj(report, home=fake_home)
-
-    out2 = tmp_path / "diag2.zip"
-    rc2 = main(["--profile", "trado", "diagnostics", "--out", str(out2)])
-    assert rc2 == 0
-    assert out2.is_file()
-    capsys.readouterr()
-
-    out3 = tmp_path / "diag3.zip"
-    rc3 = main(["diagnostics", "--profile", "full", "--out", str(out3)])
-    assert rc3 == 0
-    assert out3.is_file()
-    with zipfile.ZipFile(out3, "r") as zf:
-        versions = json.loads(zf.read("versions.json").decode("utf-8"))
+    out = tmp_path / "diag.zip"
+    assert main(["diagnostics", "--out", str(out)]) == 0
+    assert out.is_file()
+    stdout = capsys.readouterr().out
+    assert str(out.resolve()) in stdout
+    assert "doctor.json" in stdout and "versions.json" in stdout
+    assert "Zero telemetry" in stdout
+    with zipfile.ZipFile(out, "r") as zf:
         doctor = json.loads(zf.read("doctor.json").decode("utf-8"))
-        assert versions["profile"] == "full"
         assert "prerequisites" in doctor
         assert "cli_user_home" not in zf.read("doctor.json").decode("utf-8")
 
-    capsys.readouterr()
-    assert main(["--profile", "full", "doctor"]) in (0, 1)
+    assert main(["doctor"]) in (0, 1)
     assert f"pazo {__version__} — environment check" in capsys.readouterr().out
 
 
-def test_full_diagnostics_bundle_reports_reza(tmp_path: Path) -> None:
+def test_diagnostics_bundle_reports_reza(tmp_path: Path) -> None:
     result = build_diagnostics_bundle(
-        out_path=tmp_path / "bundle.zip", profile="full", home=tmp_path, platform_name="darwin", env={}
+        out_path=tmp_path / "bundle.zip", home=tmp_path, platform_name="darwin", env={}
     )
-    assert result.profile == "full"
     with zipfile.ZipFile(result.out_path) as zf:
         assert "reza" in zf.read("doctor.json").decode("utf-8").lower()
