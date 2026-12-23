@@ -145,11 +145,11 @@ class VitalAuthoringTest(unittest.TestCase):
             build_vital_preset_dict("Too Much Unison", "chords", **vital_sketch(params={"osc_1_unison_voices": 12.0}))
         self.assertTrue(any("unison" in e.lower() for e in ctx2.exception.errors))
 
-        with self.assertRaises(VitalValidationError) as ctx3:
-            build_vital_preset_dict(
-                "Wide Bass", "bass", **vital_sketch(params={"osc_1_unison_voices": 2.0, "osc_1_stereo_spread": 0.8})
-            )
-        self.assertTrue(any("stereo_spread" in e for e in ctx3.exception.errors))
+        # A wide bass with full reverb is a mix choice, not a contract error.
+        build_vital_preset_dict(
+            "Wide Bass", "bass",
+            **vital_sketch(params={"osc_1_unison_voices": 2.0, "osc_1_stereo_spread": 0.8, "reverb_on": 1.0, "reverb_pre_low_cutoff": 8.0}),
+        )
 
         with self.assertRaises(VitalValidationError) as ctx4:
             no_cc1 = [m for m in vital_sketch()["modulations"] if m["source"] != "mod_wheel"]
@@ -233,7 +233,7 @@ class VitalAuthoringTest(unittest.TestCase):
         self.assertIn("macros", cat["ui_standard"])
         self.assertIn("oscillators", cat["ui_standard"])
         self.assertIn("lfos", cat["ui_standard"])
-        self.assertIn("mix_hygiene", cat["ui_standard"])
+        self.assertNotIn("mix_hygiene", cat["ui_standard"])
         self.assertIn("custom_wavetable_spec", cat)
         self.assertIn("fold", cat["wavetables"])
 

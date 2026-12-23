@@ -77,7 +77,7 @@ class SurgeAuthorTest(unittest.TestCase):
                 for idx, expected_lbl in enumerate(["Index", "Wobble", "Bloom", "Fold"]):
                     self.assertEqual(summary["macros"][f"macro{idx + 1}"], expected_lbl)
                 self.assertIn("Send 1 (Reverb)", summary["fx_rack"])
-                self.assertIn("Global 2 (Conditioner)", summary["fx_rack"])
+                self.assertFalse(any(k.startswith("Global") for k in summary["fx_rack"]))  # no safety chain
 
                 # Pack to .clap-preset and round-trip
                 xml_out, clap_blob = build_surge_clap_preset(out, role=role)
@@ -145,7 +145,7 @@ class SurgeAuthorTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             describe_surge_preset("/Library/Application Support/Surge XT/patches_factory/Templates/Init Saw.fxp")
 
-        # Invalid role macro / pitch bend / bass width / unwired named macro caught by validator
+        # Invalid author / pitch bend / unwired named macro caught; a wide bass is a mix choice
         xml = build_surge_patch_xml("Tight Sub", "bass", **surge_sketch("bass"))
         root = ET.fromstring(xml)
         root.find("meta").set("author", "someone-else")
@@ -158,7 +158,7 @@ class SurgeAuthorTest(unittest.TestCase):
         joined = "\n".join(errors)
         self.assertIn("Valongo Audio", joined)
         self.assertIn("Pitch bend", joined)
-        self.assertIn("stereo width", joined)
+        self.assertNotIn("width", joined)
         self.assertIn("Macro 1 needs a name", joined)
         self.assertIn("GhostMacro", joined)
 
@@ -166,8 +166,8 @@ class SurgeAuthorTest(unittest.TestCase):
         info = list_surge_parameters()
         self.assertTrue(info["ok"])
         self.assertIn("macros", info["ui_layout_standard"])
-        self.assertIn("mix_hygiene", info["ui_layout_standard"])
-        self.assertIn("role_hygiene", info)
+        self.assertNotIn("mix_hygiene", info["ui_layout_standard"])
+        self.assertIn("role_defaults", info)
         self.assertIn("vintage_ladder", info["filter_types"])
         self.assertIn("fm2", info["oscillator_types"])
         self.assertIn("reverb2", info["fx_types"])

@@ -1,6 +1,6 @@
 # Casal ↔ Vital Contract Reference
 
-The contract only covers what must hold for a preset to plug into Casal and sit in a mix. It never prescribes a timbre: sources, filters, envelopes, LFOs, FX and modulation targets are the sound designer's choice. Every custom `.vital` preset must pass `validate_audio(items=[{"path": ..., "role": ...}])`.
+The contract only covers what must hold for a preset to plug into Casal. It never prescribes a timbre: sources, filters, envelopes, LFOs, FX and modulation targets are the sound designer's choice. Every custom `.vital` preset must pass `validate_audio(items=[{"path": ..., "role": ...}])`.
 
 ## 1. Zero-Config MIDI Map (`mpe_enabled = 0`, Channel 1)
 
@@ -20,20 +20,20 @@ The contract only covers what must hold for a preset to plug into Casal and sit 
 - **No silent routing:** an enabled oscillator routed to `0`/`1`/`2` needs that filter on. Destinations `3` (Effects), `4` (Direct Out) and `5..13` (single FX) are all valid.
 - **Metadata:** `author = "Valongo Audio"`, no third-party brand names, one-line `comments`.
 
-## 3. Role Mix Hygiene & CPU Budget
+## 3. Role Defaults & CPU Budget
 
 | Role | Functional rule (validated) | Defaults the role adds (overridable) | Unison budget (sum of enabled oscs) |
 |---|---|---|---:|
-| `bass` | `osc_N_stereo_spread <= 0.35` when unison > 1 and transpose <= 0; reverb `pre_low_cutoff >= 45`, delay `filter_cutoff >= 55` when on | `polyphony 1`, `legato 1`, `velocity_track 0.3` | `16` |
-| `melody` | — | `polyphony 1`, `legato 1`, EQ high-pass `40` (~82 Hz) | `16` |
-| `arpeggio` | — | `polyphony 8`, EQ high-pass `42` (~92 Hz) | `12` |
-| `chords` | `polyphony >= 4` | `polyphony 16`, EQ high-pass `45` (~110 Hz) | `8` |
-| `pad` | `polyphony >= 4` | `polyphony 16`, EQ high-pass `46` (~117 Hz) | `10` |
+| `bass` | — | `polyphony 1`, `legato 1`, `velocity_track 0.3` | `16` |
+| `melody` | — | `polyphony 1`, `legato 1` | `16` |
+| `arpeggio` | — | `polyphony 8` | `12` |
+| `chords` | `polyphony >= 4` | `polyphony 16` | `8` |
+| `pad` | `polyphony >= 4` | `polyphony 16` | `10` |
 
-All roles: `oversampling <= 1`. Neutral `volume = 6400` (0 dB); level is set by the sound designer against §4.
+All roles: `oversampling <= 1`. Neutral `volume = 6400` (0 dB); level is the sound designer's and the DAW's.
 
 ## 4. Real Audio Validation Pass Criteria (`validate_audio`)
 
-1. **Health:** active RMS in `[-18.0, -9.0] dBFS` (`[-24.0, -10.0]` for `chords`/`pad`, heard stacked), `peak < 0.98`, non-silent (`> -40 dBFS`).
-2. **Velocity (`v = 60` vs `v = 115`), `CC 1` (`0` vs `127`) and `CC 74` (`0` vs `127`):** each must change the sound audibly — any of centroid `>= 5%`, `|Δ > 1 kHz| >= 1.0 dB`, level `>= 1.5 dB`, stereo `>= 0.03`, tail `>= 1.5 dB`, or pitch drift `>= 8 cents` — with `peak < 0.98`.
-3. **Role checks:** 4-note chord at `v = 120` non-silent and `peak < 0.98` (`chords`/`pad`); `< 120 Hz` `S / (M + S) < 0.20` (`bass`).
+1. **Sounds:** non-silent (`> -40 dBFS`). Active RMS, peaks and the bass `< 120 Hz` stereo ratio come back as data, never as a failure: level is set in the DAW.
+2. **Velocity (`v = 60` vs `v = 115`), `CC 1` (`0` vs `127`) and `CC 74` (`0` vs `127`):** each must change the sound audibly — any of centroid `>= 5%`, `|Δ > 1 kHz| >= 1.0 dB`, level `>= 1.5 dB`, stereo `>= 0.03`, tail `>= 1.5 dB`, or pitch drift `>= 8 cents`.
+3. **Role check:** 4-note chord at `v = 120` non-silent (`chords`/`pad`).

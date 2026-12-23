@@ -90,7 +90,7 @@ brew install uv
 #### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.20/pazo-1.0.0b20-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.21/pazo-1.0.0b21-py3-none-any.whl"
 pazo setup
 ```
 
@@ -99,7 +99,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.20 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.21 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh
 ```
@@ -327,9 +327,8 @@ Pazo designs original presets from scratch — it never copies or edits third-pa
 - **CC 1** adds intensity and **CC 74** changes character or space, so Casal's lanes move the sound with no MIDI Learn.
 - Velocity does what the part needs (level, tone, attack, or deliberately nothing).
 - Four named Macros, each with an audible job, and a one-line comment explaining them.
-- Basic clean-up: mono low end on basses, high-pass on poly sounds, controlled FX tails, and a resting level inside Pazo's target window.
 
-**Validation.** On macOS with the AU versions installed, Pazo renders every preset offline and checks level, peaks, low-end mono, velocity and CC response; a preset that is only too loud or too quiet can be corrected automatically. If rendering is not available (or on Linux and Windows), Pazo says that only the static checks ran.
+**Validation.** On macOS with the AU versions installed, Pazo renders every preset offline and checks that it sounds and that velocity and CC change it; level and peaks are reported, not judged, since you set them with the channel fader. If rendering is not available (or on Linux and Windows), Pazo says that only the static checks ran.
 
 **Where they go:** the session's `presets/` folder. If you want to keep one, Pazo saves it to the `Pazo` bank of Vital's user presets (`~/Music/Vital/User/Presets/Pazo/<Role>/`) or Surge XT's user patches.
 

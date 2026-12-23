@@ -19,19 +19,7 @@ An opt-in shortcut for **one** `.fxp` preset. In this mode only, it replaces the
 
 - `doctor`, only if not already checked in this conversation (stop if Surge XT is missing).
 - The write-time contract check of `create_surge_preset` (free; no separate `validate_asset` call).
-- Every Non-Negotiable Rule in `SKILL.md`, and the safe levels below.
-
-## Safe Levels
-
-These caps replace the render. Never go past them in Quick Mode (a brief that needs more, such as screaming acid resonance, belongs to the full flow). Keep `a_vca_level` at `+10 dB` or less and leave the `fx7` soft-clip and `fx8` Conditioner as they come.
-
-| Role | `volume_db` (max) | Unison voices, all oscs (max) | Filter resonance (max) | Waveshaper drive (max) |
-|---|---:|---:|---:|---:|
-| `bass` | `-4` | `16` | `25%` | `8 dB` |
-| `chords` | `-4` | `8` | `25%` | `4 dB` |
-| `arpeggio` | `-4` | `12` | `25%` | `4 dB` |
-| `melody` | `-4` | `16` | `25%` | `4 dB` |
-| `pad` | `-4` | `10` | `25%` | `4 dB` |
+- Every Non-Negotiable Rule in `SKILL.md`.
 
 ## Cost
 

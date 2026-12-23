@@ -13,23 +13,22 @@ Call `doctor` first, once per conversation.
 
 - Required: `Casal VST3` (missing: give `doctor`'s fix hint and stop). It drives ANY instrument; never stop for a missing synth.
 - Reuse first (`list_catalog`: `casal_songs`, `casal_styles`): embed a fitting style.
+- The track: the wiring depends on the DAW. Before inserting Casal or its instrument with a DAW MCP, call `format_guide("live")` and follow its line for the open DAW.
 
 ## Brief & Questions
 
-Get key/scale, tempo, sections (`parts` + `bars`), progressions, tracks/roles, target instrument(s) and mood. Called by `pazo`, ask that agent (`pazo`'s intake rule governs user questions). Called by a person, ask 1–3 closed questions (recommended option first); state minor defaults in the summary. Use the requested scale or say if it does not exist.
+Get key/scale, tempo, `parts` + `bars`, progressions, tracks/roles, target synths and mood. Under `pazo`, ask `pazo` (`pazo`'s intake rule applies). Standalone: ask 1–3 closed questions (recommended first) and state minor defaults. Use the requested scale or say if missing.
 
 ## Musical & Structural Rules
 
-1. Prefer embedded styles (live X/Y and Reroll):
-   - Give each active track 1–2 `track.styles` (`gate.weights` for X, 2–4 `variants` for Reroll, `octave`, inline `voicing`/`strum`/`passing`, baseline `cc1`/`cc2`) and drive repeating parts with `recipe: {"style": "<id>", "seed": 1, "x": 0..100, "y": 0..100}`.
-   - `recipe` expands first; explicit pattern keys override it. Leave silent rest parts as `{}` without `recipe`; use manual patterns only for stops or through-composed solos.
+1. Prefer embedded styles, so the user can play X/Y and Reroll live:
+   - Embedded `track.styles` (`gate.weights` for X, `variants` for Reroll, inline `voicing`/`strum`/`passing`) driven by `recipe: {"style": "<id>", "seed": 1, "x": 0..100, "y": 0..100}`; explicit patterns for exact passages (stops, through-composed solos).
+   - `recipe` expands first; explicit pattern keys override it. A silent part is `{}` without `recipe`.
 2. One `rate` per part: `chord.stepsPerChord` counts steps at each track's own `rate`, so all tracks without `ownHarmony: true` must share the part's `rate`, or one hears chords at half or double speed.
-3. Compute MIDI registers; lines never collide:
-   - Let `R` be the key root's semitones above C (`C=0, C#=1, D=2, D#=3, E=4, F=5, F#=6, G=7, G#=8, A=9, A#=10, B=11`).
-   - Scale degree `d` sounds at `MIDI = 48 + R + 12 * (octave - 2) + scale_semitones(d)` (default `octave = 2`, C3 = 60).
-   - Bass: `MIDI 28..48`, never above 48. `octave = 0` for roots `E..B` (`24 + R`: E=28, A=33, Bb=34), `octave = 1` for `C..D#` (`36 + R`: C=36, D=38).
-   - Chords / Pad (`voice.mode = "chord"`): `registerLow = B + 8` (`B` = the bass's highest note), `registerHigh = registerLow + 12`, so drop voicings clear the bass. A track named `"Chords"` never plays single notes.
-   - Melody / Arp: clear `registerHigh`, at most `96`.
+3. Registers, computed:
+   - Let `R` be the key root's offset from the nearest C (`C=0 … F=5`, `F#=-6 … B=-1`). Scale degree `d` sounds at `MIDI = 48 + R + 12 * (octave - 2) + scale_semitones(d)` (default `octave = 2`, C3 = 60).
+   - Chord tracks (`voice.mode = "chord"`) voice inside `registerLow..registerHigh` (default `48..72`).
+   - Choose each track's register for the music and the patch; compute the notes so you know where lines meet.
 4. Song Mode and chord cycles:
    - Every top-level `"parts"` entry has `"bars"` (`1..64`), matching Trado.
    - Each part's chord cycle (`sum(cell.steps or stepsPerChord)`, in bars) divides the section's `bars` (a 4-bar cycle in 4-, 8- or 16-bar sections), so no section starts mid-progression.
@@ -44,17 +43,12 @@ Get key/scale, tempo, sections (`parts` + `bars`), progressions, tracks/roles, t
      - `"vital"`: cc1 `1` Brightness, cc2 `74` Space.
      - `"surge-xt"`: cc1 `1` Intensity, cc2 `74` Character.
      - `"arturia"`: cc1 `74` Brightness, cc2 `71` Timbre, cc3 `77` Movement.
-   - The song wires them: each lane's `controller` with `"on": true` (Vital: `"lanes": {"cc1": {"controller": 1}, "cc2": {"controller": 74}}`). Never emit `CC 65` or `CC 5`.
-   - Never flat velocity: Bass `76..100` (accents `105..120`), Chords/Arp/Melody `66..102`, Pad `44..77`.
+   - A `cc1..cc3` lane (`"controller"` + `"on": true`) sends that controller; on a preset you did not author it turns a panel knob. The synths ignore `CC 65` and `CC 5`.
    - `slide` (`1`) only on mono lines (`Bass` / `Melody`) with `bendRange: 2`; `bend` within `±2` semitones; never `bend` and `slide` on the same note.
 
 ## Musical Craft
 
-Apply in proportion to the genre; stay minimal or hypnotic if the prompt asks. Choose harmony (also `chromatic` chords), line archetypes per role and X/Y-ready styles from `references/LINE-PALETTE.md` for this brief, never one line shape by habit; give every style weights in three tiers (`100`, `75..90`, `35..65`) and drive sections with recipes whose `x`/`y` follow the song's energy.
-
-1. Micro (step): `velocity` arcs (accents, ghosts), varied `length` (staccato, legato), subtle `offset`, `chance` or `probAB`.
-2. Meso (2–8 bars): if the style wants movement, never hold `cc1`/`cc2` at a static `length: 1` over 8–24 bars. Use slow lanes (`rate: "/2"` or `"/4"`; `32 steps × /4 = 8 bars` per part) on `cc1`, `cc2` and `velocity`, and polymetric lengths (a 7-, 12- or 15-step `velocity`/`cc1`/`probAB` lane over a 16-step `gate`).
-3. Macro (song): grow and subtract density, register (`octave`/voicings), `velocity` ceiling, `cc1` and `cc2` across A/B halves and climaxes; in 1–4 bar transitions use rising `cc1` sweeps (`rate: "/4"`), dominant/suspended turnarounds or rests before a downbeat drop.
+The music is yours and the brief's; Casal only has to be able to play it. `references/LINE-PALETTE.md` shows how musical ideas map to Casal's lanes.
 
 ## Deep References
 
@@ -62,7 +56,7 @@ Read before authoring (also `format_guide("casal")`):
 
 - `references/SONG-SCHEMA.md`: `.casalsong` schema, the 17 lanes with ranges and neutrals, a multi-track example.
 - `references/BLOCKS-AND-STYLES.md`: the 22 factory chord qualities, copy-ready `voicing`/`strum`/`passing`, custom `qualities`/`progressions`, track `styles`.
-- `references/LINE-PALETTE.md`: harmony ideas, rhythm tools, line archetypes per role, styles with real X/Y travel.
+- `references/LINE-PALETTE.md`: how harmony, rhythm and X/Y ideas map to Casal's lanes.
 
 ## Output Destination
 

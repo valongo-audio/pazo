@@ -4,23 +4,21 @@ Detects asset type strictly by file extension:
   - `.vital`     -> Vital preset (JSON contract + AU audio thresholds)
   - `.fxp`       -> Surge XT preset (XML/UI contract + AU audio thresholds)
   - `.rezakit`   -> Reza 16-voice drum kit (XML contract + 16-voice/master/Kick A pitch checks)
-  - `.rezavoice` -> Reza single-voice preset (XML contract + voice health/headroom checks)
+  - `.rezavoice` -> Reza single-voice preset (XML contract + voice health checks)
 
-Enforces identical per-role audio thresholds for Vital and Surge XT. They check mix
-health and that the MIDI lanes are audible, never which timbre the author chose:
-  1. Health: active RMS in [-18.0, -9.0] dBFS ([-24.0, -10.0] for chords/pad, which play
-     stacked), peak < 0.98, non-silent (> -40 dBFS)
-  2. Bass low-end mono (< 120 Hz): S / (M + S) < 0.20
-  3. Velocity response (v=60 -> v=115): any audible change (level, timbre, stereo, tail)
-  4. CC 1 response (0 -> 127): any audible change (level, timbre, stereo, tail, or pitch)
-  5. CC 74 response (0 -> 127): any audible change (level, timbre, stereo, tail, or pitch)
-  6. 4-note chord headroom (chords & pad, v=120): non-silent and peak < 0.98
+Enforces identical per-role audio checks for Vital and Surge XT. They check that the preset
+sounds and that the MIDI lanes Casal sends are audible, never its timbre, level or stereo
+image (level, peaks and mixing belong to the DAW):
+  1. Non-silent (> -40 dBFS); active RMS, peaks and bass low-band stereo are reported as data
+  2. Velocity response (v=60 -> v=115): any audible change (level, timbre, stereo, tail)
+  3. CC 1 response (0 -> 127): any audible change (level, timbre, stereo, tail, or pitch)
+  4. CC 74 response (0 -> 127): any audible change (level, timbre, stereo, tail, or pitch)
+  5. 4-note chord (chords & pad, v=120): non-silent
 
 Enforces Reza audio checks:
   1. No unmuted voice is silent (active RMS > -45 dBFS and peak > 0.01)
-  2. Per-voice peak (< 0.98) and active RMS reported
-  3. Combined master hit (Kick A + Snare A + Clap + Open Hat) does not saturate/clip (peak < 0.98)
-  4. Kick A fundamental within +/- 100 cents of `kit_key` tonic when `kit_key` is provided
+  2. Per-voice and combined-hit peak and active RMS reported as data
+  3. Kick A fundamental within +/- 100 cents of `kit_key` tonic when `kit_key` is provided
 
 Uses Pazo's single optional macOS AudioUnit offline host (`src/pazo/au_render.py`).
 When unavailable (non-macOS, missing Xcode CLT / `swiftc`, or missing AU component),
@@ -33,7 +31,6 @@ import copy
 import hashlib
 import json
 import math
-import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -75,11 +72,6 @@ SILENCE_DB = -40.0
 REZA_VOICE_SILENCE_DB = -45.0
 REZA_VOICE_MIN_PEAK = 0.01
 REZA_KICK_MAX_CENTS_ERROR = 100.0
-PEAK_LIMIT = 0.98
-RMS_MIN_DB = -18.0
-RMS_MAX_DB = -9.0
-# Chords and pads are heard stacked: a single note sits lower so the 4-note chord keeps headroom.
-ROLE_RMS_RANGE_DB: dict[str, tuple[float, float]] = {"chords": (-24.0, -10.0), "pad": (-24.0, -10.0)}
 
 # "Audible change" thresholds shared by velocity, CC 1 and CC 74 checks.
 RESP_CENTROID = 0.05
@@ -88,7 +80,6 @@ RESP_LEVEL_DB = 1.5
 RESP_STEREO = 0.03
 RESP_TAIL_DB = 1.5
 RESP_DRIFT_CENTS = 8.0
-BASS_LOW_STEREO_MAX = 0.20
 
 ROLE_AUDIO_SPEC: dict[str, dict[str, Any]] = {
     "bass": {
@@ -446,26 +437,12 @@ def evaluate_role_audio(
     metrics["peak"] = round(base["peak"], 4)
     metrics["centroid_hz"] = round(base["centroid_hz"], 1) if not math.isnan(base["centroid_hz"]) else None
 
-    rms_lo, rms_hi = ROLE_RMS_RANGE_DB.get(role, (RMS_MIN_DB, RMS_MAX_DB))
     if base["active_rms_db"] <= SILENCE_DB:
         violations.append(
             f"audio(base): silent output (active RMS {base['active_rms_db']:.1f} dBFS <= {SILENCE_DB:.0f} dBFS)"
         )
-    elif not (rms_lo <= base["active_rms_db"] <= rms_hi):
-        violations.append(
-            f"audio(base): active RMS {base['active_rms_db']:.2f} dBFS out of range "
-            f"[{rms_lo:.1f}, {rms_hi:.1f}] dBFS (note RMS {base['note_rms_db']:.2f} dBFS)"
-        )
-    if base["peak"] >= PEAK_LIMIT:
-        violations.append(f"audio(base): clipping peak {base['peak']:.4f} >= {PEAK_LIMIT:.2f}")
-
     if role == "bass":
-        low_st = float(base["low_stereo_120hz"] or 0.0)
-        metrics["bass_low_stereo"] = round(low_st, 4)
-        if low_st >= BASS_LOW_STEREO_MAX:
-            violations.append(
-                f"audio(bass-mono): <120 Hz stereo ratio S/(M+S)={low_st:.3f} >= {BASS_LOW_STEREO_MAX:.2f}"
-            )
+        metrics["bass_low_stereo"] = round(float(base["low_stereo_120hz"] or 0.0), 4)
 
     if quick:
         metrics["quick"] = True
@@ -483,13 +460,11 @@ def evaluate_role_audio(
         violations.append(
             f"audio(velocity): v=60 is silent (active RMS {vlo['active_rms_db']:.1f} dBFS <= {SILENCE_DB:.0f} dBFS)"
         )
-    if vhi["peak"] >= PEAK_LIMIT:
-        violations.append(f"audio(velocity): v=115 clipping peak {vhi['peak']:.4f} >= {PEAK_LIMIT:.2f}")
 
-    for name, label, clip_label, lo, hi in (
-        ("vel", "velocity v60->v115", "", vlo, vhi),
-        ("cc1", "CC 1 0->127", "CC 1=127", base, cc1),
-        ("cc74", "CC 74 0->127", "CC 74=127", base, cc74),
+    for name, label, lo, hi in (
+        ("vel", "velocity v60->v115", vlo, vhi),
+        ("cc1", "CC 1 0->127", base, cc1),
+        ("cc74", "CC 74 0->127", base, cc74),
     ):
         d = _response_deltas(lo, hi, dur_s)
         metrics[f"{name}_centroid_pct"] = round(d["centroid_pct"], 1)
@@ -500,13 +475,11 @@ def evaluate_role_audio(
         metrics[f"{name}_drift_cents"] = round(d["drift_cents"], 1)
         if name != "vel":
             metrics[f"{name}_peak"] = round(hi["peak"], 4)
-            if hi["peak"] >= PEAK_LIMIT:
-                violations.append(f"audio({name}): {clip_label} clipping peak {hi['peak']:.4f} >= {PEAK_LIMIT:.2f}")
         if not _is_audible(d):
             tag = "velocity" if name == "vel" else name
             violations.append(f"audio({tag}): {label} changes nothing audible ({_describe_deltas(d)})")
 
-    # 5. 4-note chord headroom (chords & pad)
+    # 5. 4-note chord (chords & pad)
     if "chord" in res:
         ch_res = res["chord"]
         metrics["chord_rms_db"] = round(ch_res["active_rms_db"], 2)
@@ -514,10 +487,6 @@ def evaluate_role_audio(
         if ch_res["active_rms_db"] <= SILENCE_DB:
             violations.append(
                 f"audio(chord): 4-note chord is silent (active RMS {ch_res['active_rms_db']:.1f} dBFS)"
-            )
-        if ch_res["peak"] >= PEAK_LIMIT:
-            violations.append(
-                f"audio(chord): 4-note chord at v=120 clips (peak {ch_res['peak']:.4f} >= {PEAK_LIMIT:.2f})"
             )
 
     return violations, metrics
@@ -530,7 +499,7 @@ def evaluate_reza_kit_audio(
     *,
     kit_key: str | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
-    """Evaluate Reza 16-voice kit audio: no silent voice, per-voice peak/RMS, master headroom, Kick A pitch."""
+    """Evaluate Reza 16-voice kit audio: no silent voice, per-voice and master peak/RMS as data, Kick A pitch."""
     violations: list[str] = []
     voice_metrics: list[dict[str, Any]] = []
 
@@ -552,15 +521,11 @@ def evaluate_reza_kit_audio(
                 violations.append(
                     f"audio(voice {idx}): silent output (peak {pk:.4f}, active RMS {rms_db:.1f} dBFS)"
                 )
-            if pk >= PEAK_LIMIT:
-                violations.append(f"audio(voice {idx}): clipping peak {pk:.4f} >= {PEAK_LIMIT:.2f}")
 
     master_pk = float(master_analysis["peak"])
     master_rms = float(master_analysis["active_rms_db"])
     if master_rms <= SILENCE_DB:
         violations.append(f"audio(master): combined hit is silent (active RMS {master_rms:.1f} dBFS)")
-    if master_pk >= PEAK_LIMIT:
-        violations.append(f"audio(master): combined hit clips (peak {master_pk:.4f} >= {PEAK_LIMIT:.2f})")
 
     metrics: dict[str, Any] = {
         "master_peak": round(master_pk, 4),
@@ -595,14 +560,12 @@ def evaluate_reza_voice_audio(
     *,
     kit_key: str | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
-    """Evaluate a single Reza `.rezavoice` render: non-silent, headroom, and optional Kick A pitch."""
+    """Evaluate a single Reza `.rezavoice` render: non-silent, peak/RMS as data, and optional Kick A pitch."""
     violations: list[str] = []
     pk = float(analysis["peak"])
     rms_db = float(analysis["active_rms_db"])
     if rms_db <= REZA_VOICE_SILENCE_DB or pk < REZA_VOICE_MIN_PEAK:
         violations.append(f"audio(voice): silent output (peak {pk:.4f}, active RMS {rms_db:.1f} dBFS)")
-    if pk >= PEAK_LIMIT:
-        violations.append(f"audio(voice): clipping peak {pk:.4f} >= {PEAK_LIMIT:.2f}")
 
     metrics: dict[str, Any] = {
         "source_voice": int(voice_meta.get("index", 0)),
@@ -632,13 +595,8 @@ def evaluate_reza_voice_audio(
 
 
 # ---------------------------------------------------------------------------
-# Level fix and passed-result cache (SPEC 6.1)
+# Passed-result cache (SPEC 6.1)
 # ---------------------------------------------------------------------------
-
-LEVEL_FIX_PEAK_DBFS = -1.0
-VITAL_VOLUME_RANGE_DB = (-80.0, 8.0)
-SURGE_VOLUME_RANGE_DB = (-48.0, 6.0)
-_LEVEL_VIOLATION_RE = re.compile(r"^audio\(base\): active RMS .* out of range|clipping peak|clips \(peak")
 
 # Passed, audio-checked results of this process, keyed by file content, kind, role and kit_key.
 _AUDIO_CACHE: dict[tuple[str, str, str | None, str | None], dict[str, Any]] = {}
@@ -664,52 +622,6 @@ def read_output_volume_db(path: str | Path) -> float:
     xml_str, _ = load_surge_xml(p)
     node = ET.fromstring(xml_str).find("parameters/volume")
     return float(node.attrib["value"]) if node is not None else 0.0
-
-
-def _write_output_volume_db(
-    path: Path, kind: str, role: str, db: float, *, boost_scene: bool = False
-) -> None:
-    """Set only the output `volume` through the authoring tools, so the contract stays checked."""
-    if kind == "vital":
-        from .vital_author import edit_vital_preset
-
-        edit_vital_preset(path, role=role, params={"volume_db": round(db, 3)})
-    else:
-        from .surge_author import edit_surge_preset
-
-        surge_params: dict[str, Any] = {"volume_db": round(db, 3)}
-        if boost_scene:
-            surge_params["scene_volume"] = 1.0
-        edit_surge_preset(path, role=role, params=surge_params)
-
-
-def _plan_level_fix(result: dict[str, Any]) -> dict[str, Any] | None:
-    """Gain change that brings RMS to the window centre without a peak over -1 dBFS."""
-    violations = result.get("violations", [])
-    metrics = result.get("metrics", {})
-    if not violations or not result.get("audio_checked") or "rms_db" not in metrics:
-        return None
-    if not all(_LEVEL_VIOLATION_RE.search(v) for v in violations):
-        return {"skip": "other violations besides level; nothing changed"}
-    lo, hi = ROLE_RMS_RANGE_DB.get(result["role"], (RMS_MIN_DB, RMS_MAX_DB))
-    rms = float(metrics["rms_db"])
-    max_peak = max(float(v) for k, v in metrics.items() if k.endswith("peak") and isinstance(v, (int, float)))
-    headroom = LEVEL_FIX_PEAK_DBFS - float(audio_match.db(max(max_peak, 1e-9)))
-    delta = min((lo + hi) / 2.0 - rms, headroom)
-    lo_db, hi_db = VITAL_VOLUME_RANGE_DB if result["kind"] == "vital" else SURGE_VOLUME_RANGE_DB
-    from_db = read_output_volume_db(result["path"])
-    to_db = max(lo_db, min(hi_db, from_db + delta))
-    reason = ""
-    if rms + (to_db - from_db) < lo - 1e-6:
-        reason = (
-            "peak ceiling: the loudest render reaches -1 dBFS before the RMS enters the window; "
-            "reduce the dynamic range (envelope, velocity depth, unison, resonance) instead"
-            if to_db == from_db + delta
-            else f"volume range: {to_db:+.1f} dB is the limit of the parameter"
-        )
-    elif to_db != from_db + delta:
-        reason = f"volume range: {to_db:+.1f} dB is the limit of the parameter"
-    return {"from_db": from_db, "to_db": to_db, "reason": reason}
 
 
 # ---------------------------------------------------------------------------
@@ -863,7 +775,6 @@ def validate_audio_items(
     render: bool = True,
     sample_rate: int = DEFAULT_SAMPLE_RATE,
     platform_name: str | None = None,
-    fix_level: bool = False,
     use_cache: bool = True,
     quick: bool = False,
 ) -> dict[str, Any]:
@@ -871,9 +782,8 @@ def validate_audio_items(
 
     Each item is `{"path": "<file>", "role": "<optional synth role>", "kit_key": "<optional Reza tonic>"}`.
     Returns `status` in `{"passed", "failed", "unavailable"}`.
-    `fix_level` sets the output `volume` of Vital / Surge XT items that fail only on level and
-    renders them again (`level_fix` in the item). With `use_cache`, an unchanged file that already
-    passed in this process is not rendered again (`cached: true`).
+    With `use_cache`, an unchanged file that already passed in this process is not rendered
+    again (`cached: true`).
     """
     if not isinstance(items, list) or not items:
         return {
@@ -1201,59 +1111,6 @@ def validate_audio_items(
             reza_kit_queue, reza_voice_queue, sample_rate=sample_rate, platform_name=platform_name
         ),
     )
-
-    if fix_level:
-        refix: dict[str, list[tuple[int, Path, str]]] = {"vital": [], "surge": []}
-        for idx, path, role in vital_queue + surge_queue:
-            plan = _plan_level_fix(results[idx])
-            if plan is None:
-                continue
-            if "skip" in plan:
-                results[idx]["level_fix"] = {"param": "volume", "reached": False, "reason": plan["skip"]}
-                continue
-            boost_scene = (
-                results[idx]["kind"] == "surge"
-                and plan["to_db"] >= SURGE_VOLUME_RANGE_DB[1] - 1e-6
-                and bool(plan["reason"])
-            )
-            _write_output_volume_db(path, results[idx]["kind"], role, plan["to_db"], boost_scene=boost_scene)
-            to_db = read_output_volume_db(path)
-            results[idx]["level_fix"] = {
-                "param": "volume",
-                "from_db": round(plan["from_db"], 2),
-                "to_db": round(to_db, 2),
-                "delta_db": round(to_db - plan["from_db"], 2),
-                "reached": False,
-                "reason": plan["reason"],
-            }
-            results[idx]["violations"] = []
-            refix[results[idx]["kind"]].append((idx, path, role))
-            if use_cache and not quick:
-                cache_keys[idx] = _cache_key(path, results[idx]["kind"], role, None)
-        for synth, queue in refix.items():
-            _apply_group_results(
-                [i for i, _, _ in queue],
-                lambda synth=synth, queue=queue: _run_synth_au_group(
-                    synth, queue, sample_rate=sample_rate, platform_name=platform_name, quick=quick
-                ),
-            )
-            for idx, _, _ in queue:
-                fix = results[idx]["level_fix"]
-                fix["reached"] = not any(_LEVEL_VIOLATION_RE.search(v) for v in results[idx]["violations"])
-                if fix["reached"]:
-                    fix["reason"] = ""
-                elif not fix["reason"]:
-                    fix["reason"] = "measured level still outside the window after the change"
-
-    if not fix_level:
-        for idx, _, _ in vital_queue + surge_queue:
-            res = results[idx]
-            violations = res["violations"]
-            if res.get("audio_checked") and violations and all(_LEVEL_VIOLATION_RE.search(v) for v in violations):
-                res["fix"] = (
-                    "Only the level fails: call validate_audio again with fix_level=True to set the "
-                    "output volume, instead of re-authoring the preset."
-                )
 
     if not quick:
         for idx, key in cache_keys.items():

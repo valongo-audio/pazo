@@ -450,6 +450,19 @@ class LiveRecipeWiringTest(unittest.TestCase):
             self.assertTrue(self._apply(DRUMS, _set("styles/fresh", trado_style("fresh")))["ok"])
         self.assertEqual([s["id"] for s in self._live(DRUMS)["styles"]][-1], "fresh")
 
+    def test_a_casal_song_the_plugin_rejects_is_never_pushed(self) -> None:
+        binary = write_fake_pazo_midi(self.tmp / "bin" / "pazo-midi", reject_song="Track 1 style 1 strum: offsetsMs must be whole numbers from 0 to 250")
+        with unittest.mock.patch.dict(os.environ, {"PAZO_MIDI_BIN": str(binary)}):
+            self.mgr.read_session()
+            style = {**casal_song()["tracks"][0]["styles"][0], "name": "Rejected"}
+            result = self._apply(BASS, _set("styles/pulse-bass", style))
+            self.assertEqual(result["status"], "validation_failed")
+            self.assertEqual(
+                result["validation_errors"][BASS],
+                ["Casal rejects this song when loading it: Track 1 style 1 strum: offsetsMs must be whole numbers from 0 to 250"],
+            )
+            self.assertEqual(self._count("push_count"), 0)
+
     def test_casal_recipe_by_link_pushes_the_pattern_without_its_old_lanes(self) -> None:
         self.mgr.read_session()
         result = self._apply(BASS, _set("1/recipe/x", 90))
@@ -473,6 +486,8 @@ class LiveRecipeWiringTest(unittest.TestCase):
         self.assertEqual(track["styles"][0]["name"], "Pulse Bass II")
         self.assertNotIn("lanes", track["patterns"][0])
         self.assertIn("lanes", track["patterns"][1])
+        # Casal's Link reads the whole song (its styles may bring their own blocks), so the check does too.
+        self.assertIn("--song", self._midi_calls()[-1]["args"])
         self.assertEqual(self._midi_calls()[-1]["args"][-1], "casal")
 
         self._poke(BASS, payload=casal_song(locked_lane="gate"))

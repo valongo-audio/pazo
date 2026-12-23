@@ -8,7 +8,6 @@ import unittest
 from pathlib import Path
 
 from pazo.builders.reza_state import validate_reza_voice_xml, validate_reza_xml
-from pazo.builders.vital_state import ROLE_CONTRACT
 from pazo.mcp_server import tool_format_guide
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -24,7 +23,6 @@ QUICK_MODE_SUBSECTIONS = (
     "When",
     "What It Skips",
     "What It Keeps",
-    "Safe Levels",
     "Cost",
     "Destination",
     "Closing Line",
@@ -115,13 +113,6 @@ def _quick_mode_stub(skill_name: str) -> str:
     return text[text.index("\n## Quick Mode\n") :]
 
 
-def _table_rows(section: str) -> list[list[str]]:
-    """Data rows of the Safe Levels table, as lists of cells without backticks."""
-    levels = section.split("## Safe Levels", 1)[1].split("\n## ", 1)[0]
-    lines = [line for line in levels.splitlines() if line.startswith("|")]
-    return [[cell.strip().strip("`") for cell in line.strip("|").split("|")] for line in lines[2:]]
-
-
 class QuickModeTests(unittest.TestCase):
     def test_quick_mode_has_identical_subsections_in_all_three_skills(self) -> None:
         for skill_name in QUICK_MODE_SKILLS:
@@ -130,7 +121,6 @@ class QuickModeTests(unittest.TestCase):
             self.assertEqual(_extract_section_headings(section), expected, skill_name)
             for phrase in ("mode=quick", "Never** inside a `pazo` skill session", "audio was not checked"):
                 self.assertIn(phrase, section, f"{skill_name} Quick Mode lacks {phrase!r}")
-            self.assertLessEqual(len(_table_rows(section)), 8, skill_name)
 
     def test_skill_md_keeps_a_short_quick_mode_pointer(self) -> None:
         for skill_name in QUICK_MODE_SKILLS:
@@ -139,15 +129,6 @@ class QuickModeTests(unittest.TestCase):
             for phrase in ("mode=quick", "never inside a `pazo` skill session", "references/QUICK-MODE.md"):
                 self.assertIn(phrase, stub, f"{skill_name} Quick Mode stub lacks {phrase!r}")
             self.assertLess(len(stub), 900, skill_name)
-
-    def test_synth_safe_level_tables_cover_every_role(self) -> None:
-        for skill_name in ("vital-preset", "surge-preset"):
-            rows = _table_rows(_quick_mode(skill_name))
-            self.assertEqual([row[0] for row in rows], list(SYNTH_ROLES), skill_name)
-            for role, volume, unison, resonance, drive in rows:
-                self.assertLess(float(volume), 0.0, f"{skill_name} {role} volume")
-                self.assertLessEqual(int(unison), ROLE_CONTRACT[role]["unison_sum"], f"{skill_name} {role} unison")
-                self.assertTrue(resonance.endswith("%") and drive.endswith("dB"), f"{skill_name} {role}")
 
     def test_pazo_routes_single_assets_without_the_intake_interview(self) -> None:
         text = (SKILLS_ROOT / "pazo/SKILL.md").read_text(encoding="utf-8")

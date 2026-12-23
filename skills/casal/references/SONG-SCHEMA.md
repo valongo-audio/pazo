@@ -118,7 +118,7 @@ Each lane object:
 
 ## 6. Worked Multi-Track Example (Embedded Styles + Recipes + CC Wiring)
 
-A schema demo of how styles, recipes and CC lanes fit together, not a template: take line shapes, harmony and X/Y design from `LINE-PALETTE.md`.
+A schema demo, not a template: the Chords track shows CC syntax only; a song needs no CC lane.
 
 ```json
 {
@@ -139,22 +139,18 @@ A schema demo of how styles, recipes and CC lanes fit together, not a template: 
           { "name": "Root pulse", "voice": "mono", "pitchA": "chord", "lanes": {
             "gate": { "length": 8, "steps": [1,1,1,1,1,1,1,1], "weights": [100,60,85,45,95,55,40,80] },
             "hold": { "length": 8, "steps": [1,1,0,0,1,0,0,0] }, "pitchA": { "length": 8, "steps": [0,0,0,0,0,0,0,2] },
-            "octave": { "length": 1, "steps": [1] }, "velocity": { "length": 4, "steps": [94,78,86,74] },
-            "cc1": { "length": 4, "rate": "/2", "steps": [42,48,52,46] }, "cc2": { "length": 4, "rate": "/4", "steps": [26,28,30,28] }
+            "octave": { "length": 1, "steps": [1] }, "velocity": { "length": 4, "steps": [94,78,86,74] }
           }},
           { "name": "Fifth walk", "voice": "mono", "pitchA": "chord", "lanes": {
             "gate": { "length": 8, "steps": [1,1,1,1,1,1,1,1], "weights": [100,50,80,40,95,65,55,85] },
             "hold": { "length": 8, "steps": [1,0,1,0,1,0,0,0] }, "pitchA": { "length": 8, "steps": [0,0,0,0,2,2,0,2] },
-            "octave": { "length": 1, "steps": [1] }, "velocity": { "length": 4, "steps": [96,80,90,78] },
-            "cc1": { "length": 4, "rate": "/2", "steps": [50,56,62,54] }, "cc2": { "length": 4, "rate": "/4", "steps": [28,32,34,30] }
+            "octave": { "length": 1, "steps": [1] }, "velocity": { "length": 4, "steps": [96,80,90,78] }
           }}
         ]
       }],
       "patterns": [
-        { "recipe": { "style": "warm-ballad-bass", "seed": 1, "x": 45, "y": 48 }, "humanizeTime": 5, "humanizeVelocity": 6,
-          "lanes": { "cc1": { "controller": 1 }, "cc2": { "controller": 74 } } },
-        { "recipe": { "style": "warm-ballad-bass", "seed": 2, "x": 85, "y": 64 }, "humanizeTime": 5, "humanizeVelocity": 6,
-          "lanes": { "cc1": { "controller": 1 }, "cc2": { "controller": 74 } } }
+        { "recipe": { "style": "warm-ballad-bass", "seed": 1, "x": 45, "y": 48 }, "humanizeTime": 5, "humanizeVelocity": 6 },
+        { "recipe": { "style": "warm-ballad-bass", "seed": 2, "x": 85, "y": 64 }, "humanizeTime": 5, "humanizeVelocity": 6 }
       ]
     },
     {

@@ -66,11 +66,11 @@ Played in the final `steps` (`1..8`) before the next chord, shifted from the nex
 
 ## 5. Embedded Track Styles (`track.styles[]`)
 
-Author **1–2 embedded styles per active track** so sections stay compact and the user gets live **X/Y pad** (`x`: Simple ↔ Complex, `y`: Soft ↔ Hard) and **Reroll** (`seed` picks among `variants`; see `SONG-SCHEMA.md` §6 for a complete multi-track example):
+Embedded styles keep sections compact and give the user live **X/Y pad** (`x`: Simple ↔ Complex, `y`: Soft ↔ Hard) and **Reroll** (`seed` picks among `variants`; see `SONG-SCHEMA.md` §6 for a complete multi-track example):
 
 - **XOR:** Define **either** `lanes` (single pattern) **or** `variants` (`1..16` pattern objects chosen by `recipe.seed`), never both.
-- **`gate.weights` (`0..100`):** Controls **X (Simple ↔ Complex)** — step plays when `weight + x >= 100` (`100` = fixed anchor; tied `hold` steps move together). Use `100` anchors, `75..90` secondary hits, `35..65` ornaments.
+- **`gate.weights` (`0..100`):** Controls **X (Simple ↔ Complex)** — step plays when `weight + x >= 100` (`100` = fixed anchor; tied `hold` steps move together).
 - **Y (Soft ↔ Hard):** Scales `velocity` (`0.5×`–`1.5×`), nudges weak `pitchA` notes, scales `probAB` via `probB: [lo, hi]`, and enables `passing` when `y >= passingFrom` (default `50`).
-- **Preserve register & CCs:** Moving X/Y turns off optional lanes absent from the style while keeping `ccNumbers` and `registerLow`/`registerHigh`. Put `octave` and baseline `cc1`/`cc2` (without `on`/`controller`) in the style, and set the profile's controllers on each active recipe pattern (`"lanes": {"cc1": {"controller": 1}, "cc2": {"controller": 74}}` for Vital and Surge XT; SKILL.md rule 6), plus optional sweep overrides.
+- **Register & CCs:** Moving X/Y turns off optional lanes absent from the style while keeping `ccNumbers` and `registerLow`/`registerHigh`. A CC lane in a style sends only if the active pattern sets its `controller` (SKILL.md rule 6).
 - **Metadata:** `tags` ≤ 8 lowercase `[a-z0-9-]` words (`1..24` chars); `description` ≤ 300 chars; `energy` `1..5`; `kind` in `chords|arpeggio|bass|melody|pad`. Never put `key`, `scale`, `progressions`, `figures`, or `chord` in a style.
 - **Character tags:** the browser files a style under *Character* only by its `tags`: include one of these (label word/word): Sustained sustain/sustained; Stabs stabs/chops; Offbeat offbeat/skank; Syncopated syncopated/anticipation; Driving driving/pulse; Sparse sparse/space; Busy sixteenths/fast; Rolling rolling/roll; Swing swing/shuffle; Triplets triplets/triplet; Polyrhythm polyrhythm/three-over-four; Picked pick/picked; Walking walking/root-fifth; Riff riff/hook; Repeated repeated/hypnotic; Octaves octave/octaves; Waltz waltz/three-four; Soft soft/gentle; Warm warm/round; Bright bright/shimmer; Dark dark/minor; Heavy heavy/power; Epic epic/anthem; Evolving evolving/delay.

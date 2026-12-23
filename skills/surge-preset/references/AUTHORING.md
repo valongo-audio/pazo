@@ -1,6 +1,6 @@
 # Surge XT Empirical Authoring Reference
 
-Empirically verified parameter scales, modulation traps, gain-staging rules, the full synthesis palette, frequency rules for the mix for **Surge XT 1.3.x** (`<patch revision="22">`, compatible with `create_surge_preset` and `edit_surge_preset` in `pazo-mcp`).
+Empirically verified parameter scales, modulation traps, gain-staging facts and the full synthesis palette for **Surge XT 1.3.x** (`<patch revision="22">`, compatible with `create_surge_preset` and `edit_surge_preset` in `pazo-mcp`).
 
 ## 1. Verified Display-Unit & Raw XML Parameter Scales
 
@@ -30,9 +30,9 @@ Empirically verified parameter scales, modulation traps, gain-staging rules, the
 - **Avoid saturating cutoff at `v = 100`:** at `v = 100` (`vel = 0.79`), a `velocity -> filter1_cutoff` depth of `+48 st` already adds `+38 st` (~3.2 octaves), leaving little high-frequency headroom for `CC 1` (`0 → 127`).
 - **If you use a low-pass for this:** a resting cutoff a few octaves below the top, velocity at `+24 .. +30 st` and `mod_wheel` at `+44 .. +52 st` keeps both responses audible.
 
-### 2.4 Gain Staging, Conditioner & Safe 4-Note Chord Ceilings
-- Surge XT's raw scene output sits naturally quieter than Vital (~10 dB lower at init), so use `a_vca_level` (`+10..+12 dB`), `a_level_pfg` and `volume_db` to land inside the `validate_audio` window (`-18..-9 dBFS`, `-24..-10` for chords/pad).
-- **Conditioner (`g2`, `fx8`) auto-makeup trap:** setting Conditioner threshold (`p4`) deeply negative (e.g. `-10 dB`) triggers auto-makeup gain that can spike note-on transients above `1.0` before its envelope catches up. Keep `p4 = 0.0` (preserving its clean side low-cut `p8`) and place a transparent **Soft-Clip safety ceiling** on `Global 1` (`g1`, `fx7`: `distortion` with `p0=0, p1=0, p2=0, p10=0`) so even 4-note chords at `v = 120` stay smoothly below `peak = 0.98` without pumping.
+### 2.4 Gain Staging & Conditioner
+- Surge XT's raw scene output sits naturally quieter than Vital (~10 dB lower at init); `a_vca_level`, `a_level_pfg` and `volume_db` set its level.
+- **Conditioner auto-makeup trap:** setting Conditioner threshold (`p4`) deeply negative (e.g. `-10 dB`) triggers auto-makeup gain that can spike note-on transients above `1.0` before its envelope catches up; `p4 = 0.0` avoids it.
 - **Avoid excessive `a_level_pfg` (`> 10 dB`)** before `waveshaper`, which generates static bright harmonics even when Filter 1 is closed and flattens velocity/CC 1 spectral travel.
 
 ### 2.5 Verified Modsource IDs
@@ -88,14 +88,3 @@ Empirically verified parameter scales, modulation traps, gain-staging rules, the
   - `hp12`/`hp24`, `bp12`/`bp24`, `notch12`, `lp_warp`/`hp_warp`, `tripole`, `sample_hold` — or no filter at all
 - **Waveshapers (`waveshaper_type`):** `soft` (warm tanh glue), `ojd` (tube/pedal warmth), `asym` (even-harmonic grit), `sine`, `digital`, `fuzz`, `fold` / `double_fold` / `west_coast` (harmonic folding).
 
-## 4. Frequency Rules for the Mix (the only defaults roles add)
-
-| Role | What the role guarantees | Rules of thumb |
-|---|---|---|
-| `bass` | `mono_st_fp`, Scene width `0.15` (max `0.55`), low cut `28 Hz`, Conditioner side low-cut `140 Hz` | Keep `< 120 Hz` mono; keep reverb/delay sends low or filtered |
-| `melody` | `mono_fp`, low cut `80 Hz` | Room above the bass; vibrato and glide are free choices |
-| `arpeggio` | poly (8), low cut `90 Hz` | Short tails keep repeated notes clear |
-| `chords` | poly (16, min 4), low cut `110 Hz` | Mind the 4-note chord headroom; leave `200–500 Hz` room if the bass is busy there |
-| `pad` | poly (16, min 4), low cut `120 Hz` | Keep its weight above the bass and below the lead's presence band |
-
-Every role also gets the silent send FX (Reverb 2 on `Send 1`, Delay on `Send 2`) and the safety chain (`Global 1` soft clip, `Global 2` Conditioner). Everything else — source, filter, waveshaper, envelope, motion, space — is the sound designer's call.

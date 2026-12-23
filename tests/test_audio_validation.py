@@ -2,7 +2,7 @@
 
 Includes:
 - Fast synthetic WAV unit tests (identical-WAV distance == 0, bright vs dark deltas,
-  Vital/Surge role thresholds, Reza 16-voice/master/Kick A pitch checks, and graceful
+  Vital/Surge role checks, Reza 16-voice/Kick A pitch checks, and graceful
   `status="unavailable"` on non-macOS or missing toolchain).
 - Live macOS AudioUnit integration tests validating `.vital` (5 roles), `.fxp` (5 roles),
   `.rezakit` (with `kit_key`), `.rezavoice`, and `compare_preset_audio` when installed.
@@ -184,7 +184,7 @@ class _FakeAu:
 
 
 class LevelFixAndCacheTests(unittest.TestCase):
-    """Preset level fixed by the tool; validated files are cached and never rendered twice."""
+    """Level and peaks are data; validated files are cached and never rendered twice."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -206,42 +206,26 @@ class LevelFixAndCacheTests(unittest.TestCase):
         ):
             return validate_audio_items(items, **kwargs)
 
-    def test_hot_vital_and_surge_presets_pass_after_one_fix(self) -> None:
+    def test_level_and_peaks_are_data_never_a_failure(self) -> None:
         for path in (self.vital, self.surge):
-            with self.subTest(path.suffix):
-                start_db = read_output_volume_db(path)
-                fake = _FakeAu(ref_db=start_db, base_amp=0.60)  # ~6 dB over the bass window
-                plain = self._run(fake, [{"path": str(path), "role": "bass"}])
-                self.assertEqual(plain["status"], "failed")
-                self.assertTrue(any("out of range" in v for v in plain["results"][0]["violations"]))
-                self.assertEqual(read_output_volume_db(path), start_db)  # no fix unless asked
-                self.assertIn("fix_level=True", plain["results"][0]["fix"])  # the result names the fix
-
-                res = self._run(fake, [{"path": str(path), "role": "bass"}], fix_level=True)
-                item = res["results"][0]
-                self.assertEqual(res["status"], "passed", item)
-                fix = item["level_fix"]
-                self.assertEqual(fix["param"], "volume")
-                self.assertTrue(fix["reached"])
-                self.assertAlmostEqual(fix["from_db"], start_db, places=2)
-                self.assertLess(fix["delta_db"], -4.0)
-                self.assertAlmostEqual(fix["to_db"], read_output_volume_db(path), places=2)
-                self.assertAlmostEqual(fix["to_db"] - fix["from_db"], fix["delta_db"], places=2)
-                self.assertLess(abs(item["metrics"]["rms_db"] - (-13.5)), 1.0)
-
-    def test_peak_bound_preset_reports_not_reached(self) -> None:
-        start_db = read_output_volume_db(self.vital)
-        fake = _FakeAu(ref_db=start_db, base_amp=0.08, vel_high_boost=11.0)  # quiet note, loud v=115
-        res = self._run(fake, [{"path": str(self.vital), "role": "bass"}], fix_level=True)
-        fix = res["results"][0]["level_fix"]
-        self.assertFalse(fix["reached"])
-        self.assertIn("peak", fix["reason"])
-        self.assertEqual(res["status"], "failed")
-        self.assertLess(res["results"][0]["metrics"]["vel_high_peak"], 0.98)
+            for amp in (1.6, 0.03):  # hot (peaks over 0 dBFS) and quiet: both the DAW fader's job
+                with self.subTest(path.suffix, amp=amp):
+                    clear_audio_cache()
+                    start_db = read_output_volume_db(path)
+                    res = self._run(_FakeAu(ref_db=start_db, base_amp=amp), [{"path": str(path), "role": "bass"}])
+                    item = res["results"][0]
+                    self.assertEqual(res["status"], "passed", item)
+                    self.assertEqual(item["violations"], [])
+                    self.assertNotIn("fix", item)
+                    self.assertIn("rms_db", item["metrics"])
+                    self.assertIn("peak", item["metrics"])
+                    self.assertEqual(read_output_volume_db(path), start_db)  # the file is never changed
+        hot = self._run(_FakeAu(ref_db=read_output_volume_db(self.vital), base_amp=1.6), [{"path": str(self.vital), "role": "bass"}])
+        self.assertGreater(hot["results"][0]["metrics"]["peak"], 0.98)
 
     def test_passed_unchanged_file_is_not_rendered_again(self) -> None:
         start_db = read_output_volume_db(self.vital)
-        fake = _FakeAu(ref_db=start_db, base_amp=0.30)  # inside the window
+        fake = _FakeAu(ref_db=start_db, base_amp=0.30)
         first = self._run(fake, [{"path": str(self.vital), "role": "bass"}])
         self.assertEqual(first["status"], "passed", first)
         self.assertNotIn("fix", first["results"][0])
@@ -260,8 +244,8 @@ class LevelFixAndCacheTests(unittest.TestCase):
         self.assertFalse(third["results"][0].get("cached", False))
 
     def test_failed_results_are_never_cached(self) -> None:
-        fake = _FakeAu(ref_db=read_output_volume_db(self.vital), base_amp=0.60)
-        self._run(fake, [{"path": str(self.vital), "role": "bass"}])
+        fake = _FakeAu(ref_db=read_output_volume_db(self.vital), base_amp=1e-4)  # silent
+        self.assertEqual(self._run(fake, [{"path": str(self.vital), "role": "bass"}])["status"], "failed")
         renders = fake.renders
         self._run(fake, [{"path": str(self.vital), "role": "bass"}])
         self.assertGreater(fake.renders, renders)
@@ -329,16 +313,18 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
             l_w, r_w = _synth_tone(f0_hz=65.4, dur_s=dur_s, amp=0.30, stereo_pan_side=0.50)
             write_wav(wp_wide, l_w, r_w, sr=SR)
             bad_stereo["base"] = analyse_wav(wp_wide, dur_s, compute_low_stereo=True)
-            v_wide, _ = evaluate_role_audio("bass", bad_stereo, dur_s)
-            self.assertTrue(any("bass-mono" in v for v in v_wide), v_wide)
+            v_wide, m_wide = evaluate_role_audio("bass", bad_stereo, dur_s)
+            self.assertFalse(any("bass" in v for v in v_wide), v_wide)  # a wide bass is a mix choice
+            self.assertGreater(m_wide["bass_low_stereo"], 0.20)
 
             bad_clip = dict(analysed)
             wp_clip = td_p / "clip.wav"
             l_c, r_c = _synth_tone(f0_hz=65.4, dur_s=dur_s, amp=1.05)
             write_wav(wp_clip, l_c, r_c, sr=SR)
             bad_clip["cc1_high"] = analyse_wav(wp_clip, dur_s)
-            v_clip, _ = evaluate_role_audio("bass", bad_clip, dur_s)
-            self.assertTrue(any("clipping" in v for v in v_clip), v_clip)
+            v_clip, m_clip = evaluate_role_audio("bass", bad_clip, dur_s)
+            self.assertFalse(any("peak" in v or "clip" in v for v in v_clip), v_clip)  # peaks are data
+            self.assertGreater(m_clip["cc1_peak"], 0.98)
 
             bad_vel = dict(analysed)
             bad_vel["vel_high"] = analysed["vel_low"]
@@ -350,7 +336,7 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
             v_cc74, _ = evaluate_role_audio("bass", bad_cc74, dur_s)
             self.assertTrue(any("audio(cc74)" in v for v in v_cc74), v_cc74)
 
-    def test_evaluate_role_audio_melody_vibrato_and_chord_clip(self) -> None:
+    def test_evaluate_role_audio_melody_vibrato_and_chord_peak(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
             dur_s = 0.60
@@ -375,8 +361,9 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
             bad_ch = dict(analysed)
             l_ch, r_ch = _synth_tone(f0_hz=130.8, dur_s=0.80, total_s=1.65, amp=1.02)
             bad_ch["chord"] = analyse_audio_arrays(0.5 * (l_ch + r_ch), 0.5 * (l_ch - r_ch), SR, 0.80, spectral=False)
-            v_ch, _ = evaluate_role_audio("chords", bad_ch, 0.80)
-            self.assertTrue(any("audio(chord)" in v for v in v_ch), v_ch)
+            v_ch, m_ch = evaluate_role_audio("chords", bad_ch, 0.80)
+            self.assertFalse(any("audio(chord)" in v for v in v_ch), v_ch)
+            self.assertGreater(m_ch["chord_peak"], 0.98)
 
     def test_evaluate_reza_kit_and_voice_synthetic(self) -> None:
         voices_meta = [{"index": i, "midi_note": 36 + i, "mute": 0} for i in range(4)]
@@ -404,11 +391,12 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
         v_sil, _ = evaluate_reza_kit_audio(voices_meta, [kick_an, silent_an, hit_an, hit_an], master_an)
         self.assertTrue(any("voice 1" in v and "silent" in v for v in v_sil), v_sil)
 
-        # Master clipping fails
+        # A hot combined hit is data, not a failure
         l_clip, r_clip = _synth_tone(f0_hz=110.0, dur_s=0.20, total_s=0.60, amp=1.05)
         clip_an = analyse_audio_arrays(0.5 * (l_clip + r_clip), 0.5 * (l_clip - r_clip), SR, 0.20, spectral=False)
-        v_mclip, _ = evaluate_reza_kit_audio(voices_meta, [kick_an, hit_an, hit_an, hit_an], clip_an)
-        self.assertTrue(any("audio(master)" in v for v in v_mclip), v_mclip)
+        v_mclip, m_mclip = evaluate_reza_kit_audio(voices_meta, [kick_an, hit_an, hit_an, hit_an], clip_an)
+        self.assertEqual(v_mclip, [], v_mclip)
+        self.assertGreater(m_mclip["master_peak"], 0.98)
 
         # Single voice check passes
         vv_ok, mv_ok = evaluate_reza_voice_audio({"index": 0, "midi_note": 36}, kick_an, kit_key="A")

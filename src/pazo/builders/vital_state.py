@@ -1,14 +1,14 @@
 """Pure-Python validator and packer for Vital presets (.vital JSON -> .clap-preset / .vstpreset).
 
 The contract is deliberately small so the sound itself stays the author's choice.
-It only enforces integration and mix hygiene:
+It only enforces integration:
 - author == "Valongo Audio" (factory "Casal" presets allowed when explicitly permitted)
 - zero third-party synth/brand names in metadata or filename
 - MPE disabled (mpe_enabled == 0, mpe == 0), pitch_bend_range == 2.0
 - active mod_wheel (CC 1) and slide (CC 74) modulations (any destination)
 - 4 named Macros (free names), each actively modulating something
 - a sound source, and no enabled oscillator routed into a disabled filter (silence trap)
-- chords/pad polyphonic; bass low-end mono + filtered reverb/delay sends; CPU budget
+- chords/pad polyphonic; CPU budget
 """
 
 from __future__ import annotations
@@ -162,7 +162,7 @@ def validate_vital_preset(
     preset_path: Path | None = None,
     allow_factory_casal_author: bool = False,
 ) -> list[str]:
-    """Validate a parsed .vital JSON dictionary against the Casal <-> Vital integration and mix-hygiene contract."""
+    """Validate a parsed .vital JSON dictionary against the Casal <-> Vital integration contract."""
     errors: list[str] = []
     if not isinstance(data, dict):
         return ["Vital preset root must be a JSON object"]
@@ -271,13 +271,6 @@ def validate_vital_preset(
 
         uni = _get_num(settings, f"osc_{n}_unison_voices", 1.0) or 1.0
         unison_sum += uni
-        tr = _get_num(settings, f"osc_{n}_transpose", 0.0)
-        if resolved_role == "bass" and uni > 1.0 + TOL and tr is not None and tr <= 0.0 + TOL:
-            spread = _get_num(settings, f"osc_{n}_stereo_spread", 0.0)
-            if spread is None or spread > 0.35 + TOL:
-                errors.append(
-                    f"bass requires osc_{n}_stereo_spread <= 0.35 when unison > 1 and transpose <= 0 (got {settings.get(f'osc_{n}_stereo_spread')!r})"
-                )
 
     if spec is not None and unison_sum > spec["unison_sum"] + TOL:
         errors.append(
@@ -287,20 +280,6 @@ def validate_vital_preset(
     oversampling = _get_num(settings, "oversampling", 0.0)
     if oversampling is None or oversampling > 1.0 + TOL:
         errors.append(f"settings.oversampling must be <= 1.0 (got {settings.get('oversampling')!r})")
-
-    if resolved_role == "bass":
-        if (_get_num(settings, "reverb_on", 0.0) or 0.0) >= 0.5:
-            pre_low = _get_num(settings, "reverb_pre_low_cutoff", 0.0)
-            if pre_low is None or pre_low < 45.0 - TOL:
-                errors.append(
-                    f"bass with reverb_on requires reverb_pre_low_cutoff >= 45.0 (~110 Hz) (got {settings.get('reverb_pre_low_cutoff')!r})"
-                )
-        if (_get_num(settings, "delay_on", 0.0) or 0.0) >= 0.5:
-            d_cut = _get_num(settings, "delay_filter_cutoff", 0.0)
-            if d_cut is None or d_cut < 55.0 - TOL:
-                errors.append(
-                    f"bass with delay_on requires delay_filter_cutoff >= 55.0 (~196 Hz) (got {settings.get('delay_filter_cutoff')!r})"
-                )
 
     return errors
 

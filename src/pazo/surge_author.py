@@ -2,11 +2,11 @@
 
 Synthesizes 100 % original Surge XT 1.3.x (<patch revision="22">) presets from scratch
 with zero third-party preset dependencies. The sound is entirely the author's choice:
-the base patch is a neutral Scene A with no filter, roles only add mix hygiene (voice
-mode, low cut, safety chain), and the validator only checks integration (CC 1, CC 74,
-pitch bend ±2 st, named macros) and mix hygiene (builders/surge_state.py).
+the base patch is a neutral Scene A with no filter, roles only set how the instrument
+plays (voice mode, polyphony, velocity), and the validator only checks integration
+(CC 1, CC 74, pitch bend ±2 st, named macros; builders/surge_state.py).
 FX rack conventions: S1 = Reverb 2 send, S2 = Delay send (both at 0 until the author
-raises a send), G1 = transparent soft-clip ceiling, G2 = Conditioner safety limiter.
+raises a send); every other slot is free.
 """
 
 from __future__ import annotations
@@ -219,8 +219,8 @@ FX_SLOT_LABELS: dict[int, str] = {
     4: "B2",
     5: "Send 1 (Reverb)",
     6: "Send 2 (Delay)",
-    7: "Global 1 (EQ)",
-    8: "Global 2 (Conditioner)",
+    7: "Global 1",
+    8: "Global 2",
 }
 
 MOD_SOURCE_ALIASES: dict[str, int] = {
@@ -926,7 +926,7 @@ def _apply_modulations(
 
 
 # ---------------------------------------------------------------------------
-# Role hygiene: functional mix defaults only (no timbre). Every value can be overridden.
+# Role defaults and send FX. Every value can be overridden.
 # ---------------------------------------------------------------------------
 
 
@@ -961,60 +961,29 @@ def _standard_send_delay(left_log2: float = -1.5, right_log2: float = -2.0, feed
     }
 
 
-def _standard_safety_softclip() -> dict[str, Any]:
-    """Transparent soft-clip safety ceiling on Global 1 so 4-note chords never hard-clip."""
-    return {
-        "p0": 0.0,   # pre-gain dB
-        "p1": 0.0,   # drive dB
-        "p2": 0.0,   # feedback
-        "p10": 0.0,  # out trim dB
-    }
-
-
-def _standard_safety_conditioner(*, side_lowcut_hz: float = 110.0, threshold_db: float = 0.0) -> dict[str, Any]:
-    return {
-        "p0": 0.0,           # bass EQ dB
-        "p1": 0.0,           # treble EQ dB
-        "p2": 1.0,           # stereo width (1.0 = 100%)
-        "p3": 0.0,           # balance
-        "p4": threshold_db,  # limiter threshold dB (0.0 avoids auto-makeup transient pump)
-        "p5": 0.1,           # attack
-        "p6": 0.4,           # release
-        "p7": 0.0,           # gain/makeup dB
-        "p8": hz_to_surge_pitch(side_lowcut_hz),
-    }
-
-
-def _hygiene_fx(side_lowcut_hz: float = 110.0) -> dict[int, tuple[str, dict[str, Any]]]:
-    """Neutral rack: reverb/delay on the sends (silent until a send is raised) + safety chain."""
+def _send_fx() -> dict[int, tuple[str, dict[str, Any]]]:
+    """Reverb and delay on the sends, silent until the author raises `send1` / `send2`."""
     return {
         5: ("reverb2", _standard_send_reverb()),
         6: ("delay", _standard_send_delay()),
-        7: ("distortion", _standard_safety_softclip()),
-        8: ("conditioner", _standard_safety_conditioner(side_lowcut_hz=side_lowcut_hz)),
     }
 
 
-ROLE_HYGIENE: dict[str, dict[str, Any]] = {
-    "bass": {
-        "params": {"polylimit": 4, "playmode": "mono_st_fp", "width": 0.15, "vca_velsense_db": -10.0, "lowcut_hz": 28.0},
-        "fx": _hygiene_fx(side_lowcut_hz=140.0),
-    },
-    "melody": {
-        "params": {"polylimit": 4, "playmode": "mono_fp", "vca_velsense_db": -10.0, "lowcut_hz": 80.0},
-        "fx": _hygiene_fx(),
-    },
+# Role defaults: how the instrument plays (voice mode, polyphony, velocity), never the mix.
+ROLE_DEFAULTS: dict[str, dict[str, Any]] = {
+    "bass": {"params": {"polylimit": 4, "playmode": "mono_st_fp", "vca_velsense_db": -10.0}, "fx": _send_fx()},
+    "melody": {"params": {"polylimit": 4, "playmode": "mono_fp", "vca_velsense_db": -10.0}, "fx": _send_fx()},
     "arpeggio": {
-        "params": {"polylimit": 8, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0, "lowcut_hz": 90.0},
-        "fx": _hygiene_fx(),
+        "params": {"polylimit": 8, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0},
+        "fx": _send_fx(),
     },
     "chords": {
-        "params": {"polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0, "lowcut_hz": 110.0},
-        "fx": _hygiene_fx(),
+        "params": {"polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0},
+        "fx": _send_fx(),
     },
     "pad": {
-        "params": {"polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -8.0, "lowcut_hz": 120.0},
-        "fx": _hygiene_fx(),
+        "params": {"polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -8.0},
+        "fx": _send_fx(),
     },
 }
 
@@ -1554,20 +1523,20 @@ def build_surge_patch_with_wavetables(
 ) -> tuple[str, dict[int, bytes]]:
     """Synthesize Surge XT <patch revision='22'> XML + embedded .wt chunks from scratch.
 
-    Roles add mix hygiene only. The author must choose the type of every unmuted oscillator
+    Roles only set how the instrument plays. The author must choose the type of every unmuted oscillator
     (or supply wavetables for it, which defaults its type to 'wavetable'), route CC 1
     (Mod Wheel) and Macro 3 (CC 74), and give Macros 1-4 names and targets.
     """
     resolved_role = normalize_surge_role(role)
-    if resolved_role is None or resolved_role not in ROLE_HYGIENE:
-        raise ValueError(f"Unknown Surge XT role {role!r}; choose from {sorted(ROLE_HYGIENE)}")
+    if resolved_role is None or resolved_role not in ROLE_DEFAULTS:
+        raise ValueError(f"Unknown Surge XT role {role!r}; choose from {sorted(ROLE_DEFAULTS)}")
 
     if not preset_name or not preset_name.strip():
         raise ValueError("preset_name must be a non-empty string")
     if BRAND_RE.search(preset_name) or (comments and BRAND_RE.search(comments)):
         raise ValueError("Third-party synth/brand names are prohibited in preset metadata")
 
-    hygiene = ROLE_HYGIENE[resolved_role]
+    defaults = ROLE_DEFAULTS[resolved_role]
     macro_labels = [lbl for _, lbl, _ in SURGE_MACRO_SLOTS] + ["-"] * 4
     _apply_macro_names(macro_labels, macro_names)
 
@@ -1585,10 +1554,10 @@ def build_surge_patch_with_wavetables(
     params_el = root.find("parameters")
     assert params_el is not None
 
-    for k, v in hygiene["params"].items():
+    for k, v in defaults["params"].items():
         tag, vtype, vstr = _resolve_param_input(k, v)
         _set_param(params_el, tag, vtype, vstr)
-    for slot_num, (fx_type, fx_p) in hygiene["fx"].items():
+    for slot_num, (fx_type, fx_p) in defaults["fx"].items():
         _set_fx_slot(params_el, slot_num, fx_type, fx_p)
 
     # Pre-resolve user params to detect oscillator types before applying oscillator-specific defaults
@@ -1911,7 +1880,7 @@ def edit_surge_preset(
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: MacroNames | None = None,
 ) -> dict[str, Any]:
-    """Edit an existing Pazo/user Surge XT .fxp preset, checking integration and mix hygiene."""
+    """Edit an existing Pazo/user Surge XT .fxp preset, checking integration."""
     src = Path(preset_path).expanduser()
     assert_allowed_surge_path(src)
     if not src.is_file():
@@ -2065,7 +2034,7 @@ def list_surge_parameters() -> dict[str, Any]:
     return {
         "ok": True,
         "roles": sorted(SURGE_ROLE_CONTRACT.keys()),
-        "role_hygiene": {r: h["params"] for r, h in ROLE_HYGIENE.items()},
+        "role_defaults": {r: h["params"] for r, h in ROLE_DEFAULTS.items()},
         "oscillator_types": sorted(OSC_TYPES.keys()),
         "built_in_wavetables": list(SURGE_WAVETABLE_NAMES),
         "custom_wavetable_spec": (
@@ -2111,8 +2080,6 @@ def list_surge_parameters() -> dict[str, Any]:
             "midi": "Mod Wheel (CC 1) = Casal's intensity lane, Macro 3 (CC 74) = character lane; "
             "route both to whatever fits the sound. Velocity is free.",
             "fx_slots": FX_SLOT_LABELS,
-            "mix_hygiene": "Bass: narrow width, side low cut. Poly roles: Scene low cut ~80-130 Hz. "
-            "Level: resting RMS -18..-9 dBFS (-24..-10 chords/pad), peak < 0.98.",
         },
         "display_unit_suffixes": {
             "_hz": "Frequency in Hz -> Surge XT semitones rel 440 Hz (filters/lowcut) or log2(Hz) (LFO rate)",

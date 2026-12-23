@@ -122,7 +122,7 @@ def cmd_au_render(args: argparse.Namespace) -> int:
 
 
 def cmd_au_preset(args: argparse.Namespace) -> int:
-    """Export any Vital, Surge XT, Reza, or Arturia preset as a verified macOS .aupreset (experimental)."""
+    """Export any Vital, Surge XT, Reza, or Arturia preset as a verified macOS .aupreset."""
     try:
         from .au_render import AuRenderError, AuUnavailableError, export_preset_to_aupreset
 
@@ -609,7 +609,7 @@ def _main(argv: list[str] | None = None) -> int:
 
     p_aupreset = sub.add_parser(
         "au-preset",
-        help="Experimental (macOS AU): export a Vital, Surge XT, Reza, or Arturia preset to a verified .aupreset",
+        help="macOS AU: export a Vital, Surge XT, Reza, or Arturia preset to a verified .aupreset",
     )
     p_aupreset.add_argument("kind", choices=("vital", "surge", "reza", "arturia"), help="Plugin kind")
     p_aupreset.add_argument("preset", help="Source preset (.vital, .fxp, .rezakit, .rezavoice, or Arturia .vstpreset)")

@@ -702,8 +702,12 @@ def native_style_errors(kind: str, before: Any, after: Any) -> list[str]:
     Run after the Python checks, as they are more permissive than the plugin (a choke clash of two
     hi-hats, a gap in the coverage of `anchor`). Without a `pazo-midi` that has `info --style` the
     styles are not checked here and the plugin still decides when it loads the patch.
+
+    Casal is checked as the whole song, as its Link reads the patch: a song's styles may carry
+    voicings, strums and passing chords of their own, which the song adds to the library. A style
+    checked alone knows only the factory blocks and would reject them.
     """
-    from .native_check import check_style_natively  # native_check imports this module
+    from .native_check import check_song_natively, check_style_natively  # native_check imports this module
 
     if kind not in ("casal", "trado") or not isinstance(after, dict):
         return []
@@ -713,6 +717,16 @@ def native_style_errors(kind: str, before: Any, after: Any) -> list[str]:
         if isinstance(s, dict) and isinstance(s.get("id"), str) and known.get(s["id"]) != s
     ]
     errors: list[str] = []
+    if kind == "casal":
+        if not changed:
+            return errors
+        with tempfile.TemporaryDirectory(prefix="pazo-song-") as folder:
+            path = Path(folder) / "song.casalsong"
+            path.write_text(json.dumps(after), encoding="utf-8")
+            check = check_song_natively(path, "casal")
+            if check.status == "rejected":
+                errors.append(f"Casal rejects this song when loading it: {check.message}")
+        return errors
     with tempfile.TemporaryDirectory(prefix="pazo-style-") as folder:
         for style in changed:
             path = Path(folder) / "style.style"
