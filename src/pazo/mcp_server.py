@@ -812,14 +812,12 @@ def tool_validate_asset(
 def tool_validate_audio(
     items: list[dict[str, Any]],
     render: bool = True,
-    fix_level: bool = False,
     quick: bool = False,
 ) -> dict[str, Any]:
     """Validate one or more `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` assets with real offline AU audio.
 
     Each entry in `items` is `{"path": "<file>", "role": "<optional synth role>", "kit_key": "<optional tonic>"}`.
     Returns `status="unavailable"` with a clear reason on non-macOS or when AU tools/plugins are absent.
-    `fix_level=True` corrects the output volume of Vital / Surge XT items that fail only on level (SPEC 6.1).
     """
     if not isinstance(items, list) or not items:
         return {
@@ -852,7 +850,7 @@ def tool_validate_audio(
         entry = dict(item)
         entry["path"] = str(resolved_p)
         resolved_items.append(entry)
-    return _validate_audio_items(resolved_items, render=render, fix_level=fix_level, quick=quick)
+    return _validate_audio_items(resolved_items, render=render, quick=quick)
 
 
 def tool_compare_preset_audio(
@@ -974,7 +972,7 @@ def tool_create_vital_preset(
     aupreset_path: str | None = None,
     vstpreset_path: str | None = None,
 ) -> dict[str, Any]:
-    """Design an original .vital preset from a silent base (author='Valongo Audio'); roles add mix hygiene only."""
+    """Design an original .vital preset from a silent base (author='Valongo Audio'); roles only set how it plays."""
     try:
         target = _resolve_vital_tool_path(output_path)
         res = _create_vital_preset(
@@ -1057,27 +1055,6 @@ def tool_list_vital_parameters() -> dict[str, Any]:
     return _list_vital_parameters()
 
 
-_ARTURIA_EXPERIMENTAL = (
-    "Experimental. Loading generated presets in a DAW or the Arturia "
-    "browser, and changing the preset of a running instance, are not verified/supported. "
-    "An isolated render or state reload does not establish DAW compatibility."
-)
-
-
-def _mark_arturia_experimental(result: dict[str, Any]) -> dict[str, Any]:
-    return {**result, "experimental": True, "experimental_notice": _ARTURIA_EXPERIMENTAL}
-
-
-_AUPRESET_EXPERIMENTAL = (
-    "Experimental: macOS Audio Unit .aupreset export. Isolated AU reload verifies plist structure, "
-    "not DAW playback or listening acceptance."
-)
-
-
-def _mark_aupreset_experimental(result: dict[str, Any]) -> dict[str, Any]:
-    return {**result, "experimental": True, "experimental_notice": _AUPRESET_EXPERIMENTAL}
-
-
 def tool_export_aupreset(
     kind: str,
     source_path: str,
@@ -1099,7 +1076,7 @@ def tool_export_aupreset(
         )
     except (AuUnavailableError, AuRenderError, ValueError, OSError) as exc:
         res = {"ok": False, "error": str(exc)}
-    return _mark_aupreset_experimental(res)
+    return res
 
 
 def tool_create_arturia_preset(
@@ -1113,7 +1090,7 @@ def tool_create_arturia_preset(
         )
     except (ValueError, OSError) as exc:
         res = {"ok": False, "error": str(exc)}
-    return _mark_arturia_experimental(res)
+    return res
 
 
 def tool_describe_arturia_preset(instrument: str, preset_path: str) -> dict[str, Any]:
@@ -1121,7 +1098,7 @@ def tool_describe_arturia_preset(instrument: str, preset_path: str) -> dict[str,
         res = describe_arturia_preset(instrument, _resolve_vital_tool_path(preset_path))
     except (ValueError, OSError) as exc:
         res = {"ok": False, "error": str(exc)}
-    return _mark_arturia_experimental(res)
+    return res
 
 
 def tool_list_arturia_parameters(instrument: str) -> dict[str, Any]:
@@ -1129,7 +1106,7 @@ def tool_list_arturia_parameters(instrument: str) -> dict[str, Any]:
         res = list_arturia_parameters(instrument)
     except ValueError as exc:
         res = {"ok": False, "error": str(exc)}
-    return _mark_arturia_experimental(res)
+    return res
 
 
 def tool_export_arturia_preset(
@@ -1151,7 +1128,7 @@ def tool_export_arturia_preset(
         )
     except (ValueError, OSError) as exc:
         res = {"ok": False, "error": str(exc)}
-    return _mark_arturia_experimental(res)
+    return res
 
 
 def tool_create_surge_preset(
@@ -1453,11 +1430,10 @@ def create_mcp_server() -> Any:
     def validate_audio(
         items: list[dict[str, Any]],
         render: bool = True,
-        fix_level: bool = False,
         quick: bool = False,
     ) -> dict[str, Any]:
-        """Run unified contract + offline macOS AU audio validation on a batch of `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files (`items=[{path, role?, kit_key?}]`). Returns status 'unavailable' with reason if AU rendering is not available. An item that fails only on level carries `fix` naming fix_level=True. fix_level=True: for a Vital / Surge XT item that fails only on level (RMS window, peaks), sets its output volume in place, renders again and returns `level_fix` {param, from_db, to_db, delta_db, reached, reason}; reached=false means the peaks stop it first (reduce dynamics). quick=True renders only the base note (1 render instead of 5+) for fast prototyping. A file that already passed in this session and is unchanged is not rendered again: its result comes back with `cached: true`, so re-run only failing items."""
-        return tool_validate_audio(items=items, render=render, fix_level=fix_level, quick=quick)
+        """Run unified contract + offline macOS AU audio validation on a batch of `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files (`items=[{path, role?, kit_key?}]`). Returns status 'unavailable' with reason if AU rendering is not available. It fails only on what the DAW cannot fix: a silent preset or voice, a velocity / CC 1 / CC 74 lane that changes nothing audible, a Kick A off `kit_key`; level, peaks and low-band stereo come back as data (mixing is the DAW's). quick=True renders only the base note (1 render instead of 5+) for fast prototyping. A file that already passed in this session and is unchanged is not rendered again: its result comes back with `cached: true`, so re-run only failing items."""
+        return tool_validate_audio(items=items, render=render, quick=quick)
 
     @mcp.tool()
     def compare_preset_audio(
@@ -1506,7 +1482,7 @@ def create_mcp_server() -> Any:
         aupreset_path: str | None = None,
         vstpreset_path: str | None = None,
     ) -> dict[str, Any]:
-        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role (bass, chords, arpeggio, melody, pad) only adds mix hygiene. Enable at least one oscillator with a wavetable, route mod_wheel (CC 1, intensity) and slide (CC 74, character) anywhere, and give the 4 macros names (macro_names) and targets. Accepts _hz/_ms/_s/_pct/_db or raw Vital keys, and optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
+        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role (bass, chords, arpeggio, melody, pad) only sets how it plays (voice mode, polyphony, velocity). Enable at least one oscillator with a wavetable, route mod_wheel (CC 1, intensity) and slide (CC 74, character) anywhere, and give the 4 macros names (macro_names) and targets. Accepts _hz/_ms/_s/_pct/_db or raw Vital keys, and optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
         return tool_create_vital_preset(
             output_path=output_path,
             preset_name=preset_name,
@@ -1537,7 +1513,7 @@ def create_mcp_server() -> Any:
         remove_modulations: list[dict[str, str]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
     ) -> dict[str, Any]:
-        """Edit an existing Pazo/user .vital preset (params, wavetables incl. custom frames, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Vital keys; checks integration and mix hygiene only."""
+        """Edit an existing Pazo/user .vital preset (params, wavetables incl. custom frames, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Vital keys; checks integration only."""
         return tool_edit_vital_preset(
             preset_path=preset_path,
             role=role,
@@ -1562,7 +1538,7 @@ def create_mcp_server() -> Any:
 
     @mcp.tool()
     def list_vital_parameters() -> dict[str, Any]:
-        """List Vital parameters (incl. warp/FM, spectral morph, all filter models and FX), display-unit suffixes, role hygiene, built-in wavetables and the custom wavetable frame spec."""
+        """List Vital parameters (incl. warp/FM, spectral morph, all filter models and FX), display-unit suffixes, role defaults, built-in wavetables and the custom wavetable frame spec."""
         return tool_list_vital_parameters()
 
     @mcp.tool()
@@ -1634,7 +1610,7 @@ def create_mcp_server() -> Any:
         aupreset_path: str | None = None,
         vstpreset_path: str | None = None,
     ) -> dict[str, Any]:
-        """Design an original Surge XT .fxp preset from a neutral Scene A (no filter): choose every oscillator algorithm (classic, modern, wavetable, window, fm2, fm3, string, twist, alias, sh_noise, sine), optional synthesized .wt wavetables (built-in names or custom frames embedded directly in the .fxp), FM routing, ring mod, noise, filters, waveshaper, envelopes, LFOs and FX. The role (bass, chords, arpeggio, melody, pad) only adds mix hygiene. Set oscN_type (or pass wavetables) for every unmuted oscillator, route mod_wheel (CC 1, intensity) and macro3 (CC 74, character) anywhere, and name Macros 1-4 (macro_names). Accepts optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
+        """Design an original Surge XT .fxp preset from a neutral Scene A (no filter): choose every oscillator algorithm (classic, modern, wavetable, window, fm2, fm3, string, twist, alias, sh_noise, sine), optional synthesized .wt wavetables (built-in names or custom frames embedded directly in the .fxp), FM routing, ring mod, noise, filters, waveshaper, envelopes, LFOs and FX. The role (bass, chords, arpeggio, melody, pad) only sets how it plays (voice mode, polyphony, velocity). Set oscN_type (or pass wavetables) for every unmuted oscillator, route mod_wheel (CC 1, intensity) and macro3 (CC 74, character) anywhere, and name Macros 1-4 (macro_names). Accepts optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
         return tool_create_surge_preset(
             output_path=output_path,
             preset_name=preset_name,
@@ -1667,7 +1643,7 @@ def create_mcp_server() -> Any:
         remove_modulations: list[dict[str, Any]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
     ) -> dict[str, Any]:
-        """Edit an existing Pazo/user Surge XT .fxp preset (params, embedded .wt wavetables, FX, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Surge XT XML tags; checks integration and mix hygiene only."""
+        """Edit an existing Pazo/user Surge XT .fxp preset (params, embedded .wt wavetables, FX, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Surge XT XML tags; checks integration only."""
         return tool_edit_surge_preset(
             preset_path=preset_path,
             role=role,

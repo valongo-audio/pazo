@@ -1,6 +1,6 @@
 ---
 name: vital-preset
-description: "Open-ended sound design, reference matching and audio validation of original Vital (.vital) synth presets: any timbre the brief calls for, with zero-config MIDI expression and mix-hygiene checks. Works on its own or delegated by Pazo."
+description: "Open-ended sound design, reference matching and audio validation of original Vital (.vital) synth presets: any timbre the brief calls for, with zero-config MIDI expression and audio checks. Works on its own or delegated by Pazo."
 ---
 
 # Vital Preset Authoring
@@ -23,7 +23,7 @@ Before any parameter or file, get from the request:
 - Character: 3–4 concrete adjectives (*warm, woody, resonant, intimate*, not *nice*).
 - Movement over a note and a phrase, from the brief, not habit.
 - Dynamics: what soft notes and accents do (level, timbre, attack, or nothing).
-- Space & finish: built-in FX character/space (fully dry only when the style calls for it).
+- Space: dry or with built-in FX, as the brief asks.
 - Reference: none, a WAV path, a local AU synth (only on macOS, through `pazo au-render`), or a described hardware family.
 - Destination and count (one patch, a pack, or one per `.casalsong` track).
 
@@ -36,9 +36,9 @@ In every mode, pick the output path and each patch's identity first, then author
 ### Mode 1 — From a Musical Description
 
 1. Check `list_catalog(category="vital_presets")` only when reusing an installed preset makes sense; for custom sound design, start from scratch.
-2. Decide each sound's identity: its source (wavetable motion, FM/RM between oscillators, sync, formant/spectral warps, noise, stacked harmonics, custom frames…), whether it needs a filter and which model (Analog, Dirty, Ladder, Digital, Diode, Formant, Comb, Phaser), and its envelope. In a set, every track gets a clearly different architecture unless the brief asks otherwise. If another installed synth clearly suits the sound better, say so first.
+2. Decide each sound's identity: its source (wavetable motion, FM/RM between oscillators, sync, formant/spectral warps, noise, stacked harmonics, custom frames…), whether it needs a filter and which model (Analog, Dirty, Ladder, Digital, Diode, Formant, Comb, Phaser), and its envelope. If another installed synth clearly suits the sound better, say so first.
 3. `list_vital_parameters()` lists unit suffixes (`_hz`, `_ms`, `_s`, `_pct`, `_db`), the built-in wavetables, the custom frame spec, and every warp, spectral-morph, filter and FX option.
-4. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., modulations=..., macro_names=...)`. Enable the oscillators you want and shape a finished patch using the filters and built-in FX that elevate the sound.
+4. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., modulations=..., macro_names=...)`. Enable the oscillators you want and shape the patch.
 
 ### Mode 2 — From a Reference (WAV, Local AU, or Hardware Family)
 
@@ -48,25 +48,23 @@ Capture the recognizable timbral DNA of a reference without cloning or sampling 
 
 1. Read its `name`, `bpm`, `key`, `description`/`tags`/`energy`, and each track's `name`, `voice` and actual MIDI note range.
 2. Make one preset per track, not per part. Take the role from name and voice (`Bass` → `bass`, `Chords` → `chords`, `Arp` → `arpeggio`, `Melody`/`Lead` → `melody`, `Pad` → `pad`) and state any ambiguous call.
-3. Fit pitch range and low-end hygiene to the track's note range, and make `CC 1`, `CC 74`, velocity and `±2 st` pitch bend do something musical where the song uses them.
+3. Fit pitch range to the track's note range, and make `CC 1`, `CC 74`, velocity and `±2 st` pitch bend do something musical where the song uses them.
 
 ## Quality Bar
 
 Valid is not enough. An excellent preset:
 
-- Sounds full, finished and production-ready at rest (`CC 1 = 0`, `CC 74 = 0`, Macros at `0.0`) — not a raw oscillator-and-filter sketch: use Vital's built-in shaping, EQ, dynamics, modulation and spatial FX whenever they serve the brief (controlled tails in multi-track sessions; dry only when that is the point).
+- Sounds finished at rest (`CC 1 = 0`, `CC 74 = 0`, Macros at `0.0`), not like a raw sketch; which shaping and effects get it there is the brief's call.
 - Follows from the brief: source, filter (or none), envelope and space fit the genre, character and role.
-- Has clear `CC 1` and `CC 74` travel with `peak < 0.98` throughout: `CC 1` adds intensity; `CC 74` changes character or space.
+- Responds audibly to `CC 1` and `CC 74` (`validate_audio` checks it); what they change is yours, and whether a song drives them is the music's call.
 - Responds to velocity as the part needs: timbre, level, attack, or deliberately nothing.
 - Names each Macro for what it audibly does.
-- Uses Vital's synthesis and FX depth when it helps (wavetable motion, custom frames, warp/FM/RM, spectral morph, filter models, modulation curves, full FX rack).
-- Is mix-ready: mono low end on `bass`, high-pass `~80–130 Hz` on poly roles, controlled FX tails, resting RMS inside the `validate_audio` window.
 
 ## Synth Strengths & UI Organization
 
 Every parameter is open. `create_vital_preset` / `edit_vital_preset` enforce only these conventions (details in `references/CONTRACT.md`):
 
-- Silent start: oscillators, filters and FX all off. The role adds only mix hygiene (polyphony, legato, `velocity_track`, poly high-pass EQ, filtered reverb/delay sends on bass).
+- Silent start: oscillators, filters and FX all off. The role sets only how it plays (polyphony, legato, `velocity_track`).
 - Every enabled oscillator needs a wavetable chosen in the call: a built-in name or custom `{"name", "frames"}`.
 - Macros 1–4: four macros, each named in `macro_names` and with an active modulation to something audible (the tool rejects either missing), resting at `0.0`.
 - Any routing destination (filters, Effects, Direct Out, single FX), except an enabled oscillator into a disabled filter: that is silent, so it is rejected.
@@ -82,7 +80,7 @@ Every parameter is open. `create_vital_preset` / `edit_vital_preset` enforce onl
 ## Validation
 
 - Use `validate_asset` for static schema and author checks after hand edits. Always validate all authored presets in one `validate_audio(items=[{"path": "...", "role": "<role>"}, ...])` call, so Vital AU is reused across the batch.
-- Fix only failing presets (RMS, peak, bass `< 120 Hz` mono ratio, velocity, `CC 1` or `CC 74` delta, 4-note chord peak) with `edit_vital_preset`, and re-run `validate_audio` on those until `status == "passed"`.
+- Fix only failing presets (a silent output, or a velocity, `CC 1` or `CC 74` lane that changes nothing audible) with `edit_vital_preset`, and re-run `validate_audio` on those until `status == "passed"`. Level, peaks and stereo come back as data: the DAW's fader and tools set them.
 - If `validate_audio` returns `status == "unavailable"`, tell the user that static checks passed but audio was not checked, with the returned `reason`.
 - You do not hear audio: never claim how a preset sounds. Report output paths and only measured metrics from `validate_audio` and `compare_preset_audio` (RMS, peak, centroid/band/stereo/tail deltas, distance terms) and leave the listening verdict to the user.
 
@@ -97,7 +95,7 @@ Every parameter is open. `create_vital_preset` / `edit_vital_preset` enforce onl
 
 Read before authoring or troubleshooting (also `format_guide("vital")`):
 
-- `references/CONTRACT.md`: Casal ↔ Vital MIDI contract, enforced conventions, role mix hygiene, CPU budget, audio thresholds.
+- `references/CONTRACT.md`: Casal ↔ Vital MIDI contract, enforced conventions, role defaults, CPU budget, audio checks.
 - `references/AUTHORING.md`: empirical Vital formulas (`t^0.25` envelopes, `(dB + 80)^2` volume, `log2(s)` portamento, `modulation_N_power < 0` polarity), the synthesis palette (warp/FM/RM, spectral morph, stacks, filter models, custom wavetable frames), mix frequency rules.
 - `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family (it holds the hardware-family DNA tables).
 

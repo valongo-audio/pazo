@@ -35,11 +35,10 @@ def test_export_aupreset_rejects_non_macos_and_wrong_suffix(tmp_path: Path) -> N
             )
 
 
-def test_tool_export_aupreset_returns_experimental_notice_on_error(tmp_path: Path) -> None:
+def test_tool_export_aupreset_reports_error_without_notice(tmp_path: Path) -> None:
     res = tool_export_aupreset("vital", str(tmp_path / "missing.vital"), str(tmp_path / "out.aupreset"))
     assert res["ok"] is False
-    assert res["experimental"] is True
-    assert "experimental" in res["experimental_notice"].lower()
+    assert "experimental" not in res
 
 
 def test_cli_au_preset_dispatches(monkeypatch, tmp_path: Path) -> None:

@@ -1,13 +1,13 @@
 """Pure-Python validator and packer for Surge XT presets (.fxp / <patch> XML -> .clap-preset / .vstpreset).
 
 The contract is deliberately small so the sound itself stays the author's choice.
-It only enforces integration and mix hygiene:
+It only enforces integration:
 - author == "Valongo Audio", zero third-party synth/brand names in metadata or filename
 - MPE disabled (mpeEnabled == 0), pitch bend range == ±2 semitones
 - active Mod Wheel / CC 1 (source=6) and CC 74 (Macro 3 via customcontrol_map, or Timbre) routings
 - Macros 1-4 named (free names), resting at 0.0 and actively wired; Macros 5-8 wired whenever named
 - opens on Scene A with at least one sound source (oscillator, noise or ring modulator)
-- chords/pad polyphonic; bass Scene A width kept narrow for a mono low end
+- chords/pad polyphonic
 """
 
 from __future__ import annotations
@@ -58,14 +58,14 @@ SURGE_MACRO_SLOTS: tuple[tuple[int, str, int], ...] = (
     (3, "Texture", MOD_SOURCE_MACRO_4),
 )
 
-# Per-role rules are functional only (what the role must physically do in a mix).
+# Per-role rules are functional only: roles that play stacked notes must be polyphonic.
 # playmode: 0=Poly, 1=Mono, 2=Mono ST, 3=Mono FP, 4=Mono ST+FP, 5=Latch
 SURGE_ROLE_CONTRACT: dict[str, dict[str, Any]] = {
-    "bass": {"poly_required": False, "max_width": 0.55},
-    "melody": {"poly_required": False, "max_width": None},
-    "arpeggio": {"poly_required": False, "max_width": None},
-    "chords": {"poly_required": True, "max_width": None},
-    "pad": {"poly_required": True, "max_width": None},
+    "bass": {"poly_required": False},
+    "melody": {"poly_required": False},
+    "arpeggio": {"poly_required": False},
+    "chords": {"poly_required": True},
+    "pad": {"poly_required": True},
 }
 MIN_POLY_VOICES = 4
 
@@ -132,14 +132,6 @@ def _parse_int(raw: str | None) -> int | None:
 
 def _param_el(params: ET.Element, tag: str) -> ET.Element | None:
     return params.find(tag)
-
-
-def _param_float(params: ET.Element, tag: str, default: float | None = None) -> float | None:
-    el = params.find(tag)
-    if el is None:
-        return default
-    val = _parse_float(el.get("value"))
-    return val if val is not None else default
 
 
 def _param_int(params: ET.Element, tag: str, default: int | None = None) -> int | None:
@@ -381,12 +373,6 @@ def validate_surge_patch(
                 errors.append(f"Role '{resolved_role}' plays stacked notes: a_polymode must be 0 (Poly), got {playmode!r}")
             if polylimit is None or polylimit < MIN_POLY_VOICES:
                 errors.append(f"Role '{resolved_role}' plays stacked notes: polylimit must be >= {MIN_POLY_VOICES}, got {polylimit!r}")
-        if spec["max_width"] is not None:
-            a_width = _param_float(params, "a_pan2", 1.0)
-            if a_width is not None and abs(a_width) > spec["max_width"] + TOL:
-                errors.append(
-                    f"{resolved_role.title()} Scene A stereo width (a_pan2) must stay <= {spec['max_width']} for a mono low end, got {a_width:.2f}"
-                )
 
     return errors
 

@@ -19,19 +19,7 @@ An opt-in shortcut for **one** `.rezavoice` or **one** `.rezakit`. In this mode 
 
 - `doctor`, only if not already checked in this conversation (stop if Reza VST3 is missing).
 - `validate_asset` on the written file (Reza has no create tool, so this is its contract check).
-- The Core Sound-Design Rules in `SKILL.md`, and the safe levels below.
-
-## Safe Levels
-
-These caps replace the render. Never go past them in Quick Mode. Reza has no unison control.
-
-| Family (slots) | `vol` (max, kits) | `drive` (max) | Resonance: `sculpt_filt_reso`, `syn_noise_reso` (max) |
-|---|---:|---:|---:|
-| Kicks (`0`, `8`) | `0.5 dB` | `28` | `20` |
-| Snares, clap, rim (`1`, `2`, `6`, `9`) | `0 dB` | `6` | `20` |
-| Hats, cymbals, shaker (`3`, `4`, `7`, `13`, `14`) | `-1 dB` | `0` | `20` |
-| Toms, conga, cowbell (`5`, `10`, `11`, `12`, `15`) | `0 dB` | `0` | `20` |
-| `<MASTER>` bus | `master_vol` `0` | `master_drive` `20` | keep `master_clip="1"`, `master_glue` <= `28`, `master_boom` <= `12` |
+- The Core Sound-Design Rules in `SKILL.md`.
 
 ## Cost
 

@@ -19,19 +19,7 @@ An opt-in shortcut for **one** `.vital` preset. In this mode only, it replaces t
 
 - `doctor`, only if not already checked in this conversation (stop if Vital is missing).
 - The write-time contract check of `create_vital_preset` (free; no separate `validate_asset` call).
-- Every Non-Negotiable Rule in `SKILL.md`, and the safe levels below.
-
-## Safe Levels
-
-These caps replace the render. Never go past them in Quick Mode (a brief that needs more, such as screaming acid resonance, belongs to the full flow).
-
-| Role | `volume_db` (max) | Unison voices, all oscs (max) | Filter resonance (max) | Filter / distortion drive (max) |
-|---|---:|---:|---:|---:|
-| `bass` | `-4` | `16` | `36%` | `9 dB` |
-| `chords` | `-11` | `8` | `34%` | `5.5 dB` |
-| `arpeggio` | `-4` | `12` | `36%` | `5.5 dB` |
-| `melody` | `-4` | `16` | `36%` | `5.5 dB` |
-| `pad` | `-11` | `10` | `34%` | `3.5 dB` |
+- Every Non-Negotiable Rule in `SKILL.md`.
 
 ## Cost
 

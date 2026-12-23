@@ -730,8 +730,9 @@ def test_real_installed_arturia_live_expression(tmp_path, instrument, create_par
             jobs.append(
                 {
                     "state_bytes": comp,
-                    "events": [(0.01, 0xB0, cc, val), (0.05, 0x90, 48, 100), (0.45, 0x80, 48, 0)],
-                    "total_s": 0.6,
+                    # The CC waits 100 ms: sent at 10 ms it sometimes lands before the plug-in has loaded the state.
+                    "events": [(0.10, 0xB0, cc, val), (0.15, 0x90, 48, 100), (0.55, 0x80, 48, 0)],
+                    "total_s": 0.7,
                 }
             )
     renders = run_au_render_batch("arturia", jobs, arturia_component=(instrument, ADAPTERS[instrument].au_subtype))

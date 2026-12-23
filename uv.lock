@@ -440,7 +440,7 @@ wheels = [
 
 [[package]]
 name = "pazo"
-version = "1.0.0b20"
+version = "1.0.0b21"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },

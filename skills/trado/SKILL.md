@@ -14,6 +14,7 @@ Call `doctor` first unless the environment was already checked in this conversat
 - Required: `Trado VST3` (or `Trado AU` on macOS). If it is missing, tell the user with `doctor`'s fix hint and stop instead of writing unusable files.
 - Reuse first (`list_catalog`: `trado_songs`, `trado_styles`): embed a fitting style.
 - The drum instrument: if it is not one of Trado's 10 factory maps and has no user map, write its note map from evidence before the song (`references/NOTE-MAPS.md`).
+- The track: the wiring depends on the DAW. Before inserting Trado or its instrument with a DAW MCP, call `format_guide("live")` and follow its line for the open DAW.
 
 ## Brief & Questions
 
@@ -32,11 +33,7 @@ Get groove/subgenre, tempo, meter, sections (`parts` + `bars`), feel (tight or h
 
 ## Musical Craft
 
-The user's prompt wins: keep grooves minimal or hypnotic when asked. Pick the groove family, feel and percussion layers from `references/GROOVE-PALETTE.md` for this brief, never one backbone by habit, and build styles with real X/Y travel (2–4 anchor levels, roles with `x`/`y` ranges, fills of every size).
-
-- Main grooves: prefer `length: 32` or `64` (2–4 bars) over `16`, so bar 4 can carry turnaround kicks, ghost-note variations or Drummer `fills` (`beat`, `half`, `bar`).
-- Transitions: short aligned parts of 1–4 bars (`Pre-Drop`, `Build A/B`, `Turnaround`, `Break Fill`) with `vel` ramps, `rep` (`2`–`4`) snare/tom rolls, 1–2 beat silences (`0000`) before a drop, and a `crash` on the downbeat of bar 1 of a new section.
-- Dynamics across the song: contrast `velocity` accents and ghosts, `beat_emphasis`, `humanize_velocity`, `humanize_timing_ms` and cymbal texture (closed hat → open hat / ride) between intros, verses, builds and climaxes.
+The groove is yours and the brief's; Trado only has to be able to play it. `references/GROOVE-PALETTE.md` shows how groove ideas map to Trado.
 
 ## Deep References
 
@@ -44,7 +41,7 @@ Read before authoring (also `format_guide("trado")`):
 
 - `references/SONG-SCHEMA.md`: the `.song` / `.tradosong` JSON schema, 21 instrument roles, the Reza 16-row note map, manual row encoding and a worked example.
 - `references/STYLE-AUTHORING.md`: the embedded Drummer `.style` schema, ASCII tablature rules, `anchor`, `roles`, `euclid`, `dynamics`, `feel`, `repeat`/`flam`/`chance` and `fills`.
-- `references/GROOVE-PALETTE.md`: groove families with backbones and feel, percussion layers, X/Y-ready styles.
+- `references/GROOVE-PALETTE.md`: how feel, the full map and X/Y map to Trado.
 - `references/NOTE-MAPS.md`: the 10 factory maps, evidence for a user map, `create_trado_note_map`, writing songs for a map and applying it.
 
 ## Output Destination

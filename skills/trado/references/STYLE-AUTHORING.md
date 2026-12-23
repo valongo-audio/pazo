@@ -4,7 +4,7 @@ Styles live inside a `.tradosong`'s top-level `"styles": [...]` array and are pl
 
 ## 1. Style Object Structure
 
-A schema demo, not a default groove: choose the groove family and build X/Y travel with `GROOVE-PALETTE.md`.
+A schema demo, not a default groove.
 
 ```json
 {

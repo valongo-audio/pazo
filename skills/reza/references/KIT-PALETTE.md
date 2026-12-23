@@ -1,12 +1,12 @@
 # Reza Kit Palette
 
-Reza is a 16-voice drum synthesizer with 5 engines that can be mixed per voice, a SCULPT layer (color, filter, snap, exciter), per-voice gear and channel strip, and a master bus with drive modes, room and Kit Key. A kit is a sound-design decision, not a default. Exact attributes are in `KIT-AND-VOICE-SCHEMA.md`.
+Reza is a 16-voice drum synthesizer with 5 engines that can be mixed per voice, a SCULPT layer (color, filter, snap, exciter), per-voice gear and channel strip, and a master bus with drive modes, room and Kit Key. Exact attributes are in `KIT-AND-VOICE-SCHEMA.md`.
 
 ## 1. Reuse or Create
 
-- **Reuse** an installed kit (`list_catalog(category="reza_kits")`) when it already matches the genre's machine idiom and drums are a supporting role.
-- **Customize** an installed kit (copy, then change engines, tuning, SCULPT and master) when it is close but the brief asks for a different character.
-- **Create** when drums are a hero element, the aesthetic is unusual (industrial, organic, lo-fi, cinematic, hybrid), or the groove needs voices the installed kits lack (tuned toms, conga, cowbell, layered kicks).
+- **Reuse** an installed kit (`list_catalog(category="reza_kits")`) as it is.
+- **Customize** a copy: change engines, tuning, SCULPT and master.
+- **Create** a kit from scratch.
 - Say which and why.
 
 ## 2. Engines by Target Sound
@@ -21,25 +21,10 @@ Reza is a 16-voice drum synthesizer with 5 engines that can be mixed per voice, 
 
 REZA ideas: a sine-body kick with long `Drop` for a clean sub; a `Rise` zap on `rim` for electro and trap FX; `Random` mod with gated BP noise for glitch percussion; a saw-body tom with high resonance noise for tribal drums; BP noise with high `syn_noise_reso` tuned to the key as a pitched shaker or wood block.
 
-Mix engines inside one kit: a CLUB kick A with a WARM kick B layered under drops, a PCM snare with a CLUB clap, SNAP hats over REZA percussion.
+Engines mix freely per voice inside one kit.
 
-## 3. Character Recipes
+## 3. The Whole Kit
 
-| Character | Engines | SCULPT and gear | Master |
-|---|---|---|---|
-| Clean club | CLUB kick/clap/hats, WARM kick B | `snap` 15–30 on kick | `glue` 20–35, `room_duck` 20–50 |
-| Distorted trap / drill | WARM long kick B tuned to key, CLUB hats with rolls | kick `drive` 40–70, `Sub` color | `Crunch`, `boom` 10–25 |
-| Industrial / EBM | CLUB + REZA | `Metal` or `Bits` color, high `drive`, `excite` 30–60 | `Hard` drive mode, short room |
-| Lo-fi / dusty | SNAP + PCM | `Bits` color 20–40, LP `filter` on hats, `snap` low | `tilt` negative, `humanize` 40–60 |
-| Organic / acoustic-ish | REZA body kick and toms, CLUB snare | `gear_body_noise` up on snare, LP sculpt on toms | `snare_buzz` 15–30, `room_size` 40–55, `humanize` 35–55 |
-| Dub / roomy | WARM kick, REZA toms tuned to chord tones | long tom decays | `room_size` 60–85, `room_return` 40–60, `damp` high |
-| Minimal / micro | SNAP + REZA clicks | short decays, `snap` 40–70 for clicky transients | `transients` positive, dry |
-| Electro / zap | WARM + REZA `Rise` | `snap` 55–90 (electro zap range) | `Crunch`, tight room |
-| Cinematic | REZA low toms, CLUB crash | `Fold` color on toms, long decays | `boom` 20–40, big room |
-| Afro / latin | WARM conga and cowbell, PCM rim, REZA shaker | tune `perc` and `cowbell` to chord tones | warm room, `humanize` 30–50 |
-
-## 4. Use the Whole Kit
-
-- All 16 slots are playable from Trado: `kick_sub` (Kick B), `snare_alt` (Snare B), `rim`, `perc` (Conga), `cowbell`, `shaker`, three toms, ride and crash. Design the voices the groove will use, and leave the rest musical, never silent junk.
-- Tonal slots follow the Kit Key: offset `tune` on toms, conga, cowbell and rim to chord tones (`+3`/`+4`, `+5`, `+7`, `+10` semitones) so fills and percussion sound in key.
-- Give Kick A and Kick B, and Snare A and Snare B, clearly different jobs (main vs layer, accent vs ghost), so Trado's Y and role swaps change the sound, not just the level.
+- All 16 slots are playable from Trado: `kick_sub` (Kick B), `snare_alt` (Snare B), `rim`, `perc` (Conga), `cowbell`, `shaker`, three toms, ride and crash.
+- `validate_audio` fails a kit with a silent unmuted voice: give every slot a sound or mute it.
+- Tonal slots follow the Kit Key: a `tune` offset on toms, conga, cowbell or rim puts them on chord tones (`+3`/`+4`, `+5`, `+7`, `+10` semitones).

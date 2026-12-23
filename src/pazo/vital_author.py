@@ -2,8 +2,8 @@
 
 Synthesizes 100 % original Vital 1.x/1.6.4 presets from mathematical or author-defined
 wavetables with zero third-party preset or wavetable dependencies. The sound is entirely
-the author's choice: roles only contribute mix hygiene (polyphony, low-end filters) and
-the validator only checks integration and mix hygiene (builders/vital_state.py).
+the author's choice: roles only set how the instrument plays (polyphony, legato,
+velocity) and the validator only checks integration (builders/vital_state.py).
 """
 
 from __future__ import annotations
@@ -74,11 +74,6 @@ VITAL_UI_STANDARD: dict[str, Any] = {
     },
     "envelopes": {"env_1": "Hard-wired to amplitude", "env_2..env_6": "Free modulation sources"},
     "lfos": {"lfo_1..lfo_8, random_1..random_4": "Free modulation sources (shape, sync and target are yours)"},
-    "mix_hygiene": {
-        "bass": "Mono below ~120 Hz; reverb pre-HPF >= ~110 Hz, delay filter >= ~196 Hz when used",
-        "poly_roles": "High-pass below ~80-130 Hz so bass and kick own the low end",
-        "level": "Resting RMS -18..-9 dBFS (-24..-10 chords/pad), peak < 0.98 (checked by validate_audio)",
-    },
 }
 
 
@@ -834,66 +829,15 @@ def _default_tuning() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Role hygiene: functional mix defaults only (no timbre). Every value can be overridden.
+# Role defaults: how the instrument plays (voices, legato, velocity), never the mix. Overridable.
 # ---------------------------------------------------------------------------
 
-ROLE_HYGIENE: dict[str, dict[str, Any]] = {
-    "bass": {
-        "volume": 6400.0,  # 0 dB; level is the author's call
-        "polyphony": 1.0,
-        "legato": 1.0,
-        "velocity_track": 0.3,
-        # Applied only if the author turns reverb/delay on: keep the sub mono and dry.
-        "reverb_pre_low_cutoff": 50.0,
-        "delay_filter_cutoff": 60.0,
-    },
-    "melody": {
-        "volume": 6400.0,  # 0 dB; level is the author's call
-        "polyphony": 1.0,
-        "legato": 1.0,
-        "velocity_track": 0.3,
-        "eq_on": 1.0,
-        "eq_low_mode": 1.0,
-        "eq_low_cutoff": 40.0,
-        "reverb_pre_low_cutoff": 52.0,
-        "delay_filter_cutoff": 60.0,
-    },
-    "arpeggio": {
-        "volume": 6400.0,  # 0 dB; level is the author's call
-        "polyphony": 8.0,
-        "legato": 0.0,
-        "velocity_track": 0.3,
-        "portamento_time": -10.0,
-        "eq_on": 1.0,
-        "eq_low_mode": 1.0,
-        "eq_low_cutoff": 42.0,
-        "reverb_pre_low_cutoff": 54.0,
-        "delay_filter_cutoff": 60.0,
-    },
-    "chords": {
-        "volume": 6400.0,  # 0 dB; level is the author's call
-        "polyphony": 16.0,
-        "legato": 0.0,
-        "velocity_track": 0.35,
-        "portamento_time": -10.0,
-        "eq_on": 1.0,
-        "eq_low_mode": 1.0,
-        "eq_low_cutoff": 45.0,
-        "reverb_pre_low_cutoff": 55.0,
-        "delay_filter_cutoff": 60.0,
-    },
-    "pad": {
-        "volume": 6400.0,  # 0 dB; level is the author's call
-        "polyphony": 16.0,
-        "legato": 0.0,
-        "velocity_track": 0.25,
-        "portamento_time": -10.0,
-        "eq_on": 1.0,
-        "eq_low_mode": 1.0,
-        "eq_low_cutoff": 46.0,
-        "reverb_pre_low_cutoff": 55.0,
-        "delay_filter_cutoff": 60.0,
-    },
+ROLE_DEFAULTS: dict[str, dict[str, Any]] = {
+    "bass": {"volume": 6400.0, "polyphony": 1.0, "legato": 1.0, "velocity_track": 0.3},
+    "melody": {"volume": 6400.0, "polyphony": 1.0, "legato": 1.0, "velocity_track": 0.3},
+    "arpeggio": {"volume": 6400.0, "polyphony": 8.0, "legato": 0.0, "velocity_track": 0.3, "portamento_time": -10.0},
+    "chords": {"volume": 6400.0, "polyphony": 16.0, "legato": 0.0, "velocity_track": 0.35, "portamento_time": -10.0},
+    "pad": {"volume": 6400.0, "polyphony": 16.0, "legato": 0.0, "velocity_track": 0.25, "portamento_time": -10.0},
 }
 
 
@@ -1069,12 +1013,12 @@ def build_vital_preset_dict(
 ) -> dict[str, Any]:
     """Synthesize a .vital JSON dict from a neutral, silent base plus the author's sound design.
 
-    Roles add mix hygiene only. The author must enable at least one source, choose a
+    Roles only set how the instrument plays. The author must enable at least one source, choose a
     wavetable for every enabled oscillator, and route CC 1, CC 74 and the 4 macros.
     """
     resolved_role = normalize_vital_role(role)
-    if resolved_role is None or resolved_role not in ROLE_HYGIENE:
-        raise ValueError(f"Unknown Vital role {role!r}; choose from {sorted(ROLE_HYGIENE)}")
+    if resolved_role is None or resolved_role not in ROLE_DEFAULTS:
+        raise ValueError(f"Unknown Vital role {role!r}; choose from {sorted(ROLE_DEFAULTS)}")
 
     if not preset_name or not preset_name.strip():
         raise ValueError("preset_name must be a non-empty string")
@@ -1093,7 +1037,7 @@ def build_vital_preset_dict(
         settings[f"modulation_{slot}_bypass"] = 0.0
         settings[f"modulation_{slot}_stereo"] = 0.0
 
-    settings.update(ROLE_HYGIENE[resolved_role])
+    settings.update(ROLE_DEFAULTS[resolved_role])
 
     chosen = _apply_wavetables(settings, wavetables) if wavetables else set()
     if params:
@@ -1342,7 +1286,7 @@ def list_vital_parameters() -> dict[str, Any]:
             "_db": "Master volume in dB (volume_db -> 0..7760) or drive/gain in dB",
         },
         "roles": sorted(ROLE_CONTRACT.keys()),
-        "role_hygiene": ROLE_HYGIENE,
+        "role_defaults": ROLE_DEFAULTS,
         "ui_standard": VITAL_UI_STANDARD,
         "parameters": [
             {"key": s.key, "unit": s.unit, "min_raw": s.min_raw, "max_raw": s.max_raw, "desc": s.desc}

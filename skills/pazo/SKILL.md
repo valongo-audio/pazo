@@ -17,11 +17,13 @@ Turn a musical prompt into a session using installed plugins.
 4. No artist, album, song or brand names in the slug, file or track names, `title`, `comment` or metadata. Name things as [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md) §2 says.
 5. Never fake a limit. Say what cannot be built before writing any file, and offer the closest option.
 6. When in doubt, ask, but only in the single question round of step 2. After it, decide, build and report each decision; the only later questions are the confirmations the flow names (replacing an instance's content, an unclear track match, the one save offer).
+7. Creative choices come from the music, the mix and the user's request, never from habit or because a tool exists. The user validates everything: report your picks so they can be changed.
 
 ## Flow
 
 ### 1. Setup
 
+- If `pazo-mcp`'s tools are not available, stop: ask the user to run `pazo setup` and restart the client. Never substitute the CLI, internal binaries or another preset MCP for it.
 - Call `doctor` first. For live work, discover the DAW MCP tools and inspect the project and Link state (see LIVE-EDITING). Report missing products with fix hints and use what is installed; stop if no instrument or sequencer works.
 - Call `list_catalog` only for the categories needed (`reza_kits`, `casal_songs`, `vital_presets`, `arturia_presets`…) with `query`; never `"all"`.
 
@@ -39,19 +41,18 @@ General delegation ("you choose the rest") leaves the DAW open; if delegated too
 
 ### 3. Plan
 
-Follow [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md): three directions, sound first, X/Y plan, checklist.
+Read [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md) first.
 
-- Lock title, BPM, time signature, key (`root` + `scale`) and sections with explicit `bars`. Sketch: 4–6 parts unless the user gives a number. Full track: 8–14 parts, about 2.5–4.5 min.
+- Lock title, BPM, time signature, key (`root` + `scale`) and sections with explicit `bars`.
 - Song Mode: Trado and Casal match part count and `bars` per part. When reusing an installed song, copy it to the session folder and align its parts there; never edit the installed file.
 - Tracks: plan for the instances `read_live_session` lists. If the brief needs more, list the missing tracks (sequencer → instrument) and ask the user to add them, or add them with a DAW MCP. Never assume a fixed layout. Each sequencer's MIDI must reach its instrument, wired as the open host requires ([Wiring a new track](references/LIVE-EDITING.md#wiring-a-new-track)): some hosts use one track, others two.
   - Drums: Trado drives the drum instrument: Reza (tuned to the song root, `reza` skill) or the musician's own. A `.tradosong` with embedded Drummer `styles` + `recipe` (`.style`, `.json`).
   - Another drum instrument: one of Trado's 10 factory maps, or a user map written from evidence (`trado` skill, `NOTE-MAPS.md`); ask for that evidence in step 2.
-  - Bass, chords, arp, melody, pad…: Casal drives the synth, with embedded `styles` + `recipe`, and a role-matched `.vital` or `.fxp`.
-  - Arturia: follow `arturia-preset` (Casal with `synth_profile: "arturia"`). Casal also drives any other synth.
-- Synth per track: honor the user's choice or an open DAW track synth; else pick freely from `doctor` per CREATIVE-DIRECTION §3. Write an identity line per track (source → shaping → motion → space).
-- Arrangement: the brief wins (a requested loop stays a loop). Otherwise split long sections so each half adds or removes a layer, use short aligned transitions (builds, 1–2 bar breaks, turnarounds), and do not play every track in every section.
+  - Bass, chords, arp, melody, pad…: Casal drives any synth, with embedded `styles` + `recipe`: Vital or Surge XT (`.vital`, `.fxp`), Arturia (`arturia-preset`, `synth_profile: "arturia"`), a DAW synth or the musician's own.
+- Synth per track: honor the user's choice or an open DAW track synth; else pick freely from `doctor` per CREATIVE-DIRECTION §3.
+- Arrangement follows the brief (a requested loop stays a loop).
 
-Workspace, unless the user names another folder:
+Workspace, unless the user names another folder (an existing one is earlier work: change it only when asked):
 
 ```text
 ~/Music/Pazo/<slug>/          # lowercase ASCII kebab-case title
@@ -77,7 +78,7 @@ Details, wiring per DAW and DAW MCP use: [references/LIVE-EDITING.md](references
 
 ### 6. Report
 
-What was applied or queued per track, and what the user must still do (BPM, meter, presets to pick); each track's origin (catalog, custom, scratch) and identity line; total bars and duration; `validate_audio` metrics, or "audio not checked"; your picks; each limit (asked, done).
+What was applied or queued per track, and what the user must still do (BPM, meter, presets to pick); each track's origin (catalog, custom, scratch) and what it does; total bars and duration; `validate_audio` metrics, or "audio not checked"; your picks; each limit (asked, done).
 
 Then, only if something is worth reusing, ask **once** for the whole session whether to keep it in the plug-ins' own folders, naming the items ("Shall I save the bass style and the kit to your Casal and Reza libraries?"). On a yes, `save_to_library` per item (`folder` = genre for a style, role for a synth preset) and tell the user what each `next` says. Do not ask during the work; if the user asked for it up front, just do it.
 

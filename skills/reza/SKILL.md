@@ -25,7 +25,7 @@ Before writing XML, get the brief: full kit (`.rezakit`) or single voice (`.reza
 
 ## Five Synthesis Engines (`model`)
 
-Decide reuse, customize or create, and pick engines, SCULPT and master per voice for the brief with `references/KIT-PALETTE.md`; never one machine by habit. Mix engines freely per voice within one kit:
+Engines mix freely per voice within one kit; `references/KIT-PALETTE.md` says what each does:
 
 | `model` | Engine | Kick A Base Pitch | Character & Best Use |
 | :---: | :--- | :---: | :--- |
@@ -42,11 +42,7 @@ Decide reuse, customize or create, and pick engines, SCULPT and master per voice
 3. Kit Key:
    - Saved `.rezakit` files keep `master_macro_tune="0"` and `master_macro_tune_scope="1"` (`Tonal`), so the kit is key-neutral on disk.
    - In a session, tune the live kit with `apply_live_edit(edits=[{"id": ..., "kit_key": "A"}])`, where the note is the song root. Pazo calculates `master/master_macro_tune` from Kick A as Reza's own Kit Key menu does; never calculate it yourself. Clap, Hats, Crash, Ride and Shaker stay unshifted. `validate_audio` with `kit_key` applies its own tuning and does not read the open kit.
-4. Mix hygiene:
-   - `outputBus="0"`, `mute="0"`, `solo="0"`; `chokeGroup="1"` on Closed Hat (`3`) and Open Hat (`4`).
-   - `vol` around `-4..+1.5 dB` and `pan="0"` on Kick A/B and Snare A; subtle pan on hats, toms and percussion.
-   - Kicks dry (`room_send="0"`); `12..35` send on snares, claps and toms into Space/Room; on `<MASTER>`, `master_room_duck` (`20..50` in club genres) plus `master_glue` / `master_drive` / `master_clip="1"` for cohesion.
-   - Acoustic/pop kits (e.g. ballads): subtle `master_humanize` (`30..50`), `master_snare_buzz` (`15..30`), warm `master_room_size` (`35..50`), `master_drive_mode="0"` (Soft).
+4. Routing: `outputBus="0"` (Pazo does not use multi-out), `mute="0"`, `solo="0"`; `chokeGroup="1"` on Closed Hat (`3`) and Open Hat (`4`) so the open hat is cut by the closed one. Levels, pan, room and master processing are sound design for the brief.
 5. Format: `.rezavoice` (`<REZA_VOICE version="1">`, no routing, mixer, room, EQ or comp attributes) for one standalone voice; `.rezakit` (`<REZA version="1">`) for a full 16-voice kit.
 
 ## Deep References
@@ -54,7 +50,7 @@ Decide reuse, customize or create, and pick engines, SCULPT and master per voice
 Read before writing XML (also `format_guide("reza")`):
 
 - `references/KIT-AND-VOICE-SCHEMA.md`: the 21 `<MASTER>` attributes, the 16-voice slot/MIDI map, the 50 `<VOICE>` attributes, the `<REZA_VOICE version="1">` schema, per-instrument recipes and copy-ready XML skeletons.
-- `references/KIT-PALETTE.md`: reuse vs create, engines by target sound, character recipes, tuned percussion.
+- `references/KIT-PALETTE.md`: reuse vs create, engines by target sound, the whole kit and tuned percussion.
 
 ## Output Destination
 
@@ -65,7 +61,7 @@ Read before writing XML (also `format_guide("reza")`):
 ## Validation
 
 1. Check schema and ranges with `validate_asset` (`.rezakit` and `.rezavoice`); fix every error until `valid: true`.
-2. Check real audio with `validate_audio(items=[{"path": "<kit_or_voice>", "kit_key": "<optional tonic>"}])`. It checks that no unmuted voice is silent, reports peak and active RMS per voice, checks master combined-hit headroom (`peak < 0.98`) and, when `kit_key` is passed, that Kick A's fundamental is near the tonic. Iterate on failing voices, headroom or pitch until `status == "passed"`.
+2. Check real audio with `validate_audio(items=[{"path": "<kit_or_voice>", "kit_key": "<optional tonic>"}])`. It checks that no unmuted voice is silent and, when `kit_key` is passed, that Kick A's fundamental is near the tonic; peak and active RMS per voice and for the combined hit come back as data. Iterate on failing voices or pitch until `status == "passed"`.
 3. If `validate_audio` returns `status == "unavailable"`, tell the user that the XML passed but real audio was not checked, with the returned `reason`.
 4. Never claim how a kit or voice sounds: report only measured metrics and leave the listening verdict to the user.
 
