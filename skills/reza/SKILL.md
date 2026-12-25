@@ -42,7 +42,7 @@ Engines mix freely per voice within one kit; `references/KIT-PALETTE.md` says wh
 3. Kit Key:
    - Saved `.rezakit` files keep `master_macro_tune="0"` and `master_macro_tune_scope="1"` (`Tonal`), so the kit is key-neutral on disk.
    - In a session, tune the live kit with `apply_live_edit(edits=[{"id": ..., "kit_key": "A"}])`, where the note is the song root. Pazo calculates `master/master_macro_tune` from Kick A as Reza's own Kit Key menu does; never calculate it yourself. Clap, Hats, Crash, Ride and Shaker stay unshifted. `validate_audio` with `kit_key` applies its own tuning and does not read the open kit.
-4. Routing: `outputBus="0"` (Pazo does not use multi-out), `mute="0"`, `solo="0"`; `chokeGroup="1"` on Closed Hat (`3`) and Open Hat (`4`) so the open hat is cut by the closed one. Levels, pan, room and master processing are sound design for the brief.
+4. Routing: `outputBus="0"` (Pazo does not use multi-out), `mute="0"`, `solo="0"`; `chokeGroup="1"` on Closed Hat (`3`) and Open Hat (`4`) so the open hat is cut by the closed one. Levels, pan, room and master processing are sound design for the brief when you author a kit; on a kit open over Link, change them when the user asks, or propose the change and wait for the OK.
 5. Format: `.rezavoice` (`<REZA_VOICE version="1">`, no routing, mixer, room, EQ or comp attributes) for one standalone voice; `.rezakit` (`<REZA version="1">`) for a full 16-voice kit.
 
 ## Deep References
@@ -69,7 +69,7 @@ Read before writing XML (also `format_guide("reza")`):
 
 To change an open Reza kit over Link: `read_live_session()` returns a view, not XML; call `read_live_part(id, "master" or voice index)` only if needed; `apply_live_edit` with `ops` (`voice/<index>/<attr>`, `master/<attr>`). To load a whole kit send `{"id", "path"}` with its `.rezakit` (yours, or one from `list_catalog`), plus `"kit_key"` if the song has a root. Never edit Reza's internal voice parameters through a DAW MCP's FX parameter tools; when inserting a drum track via a DAW MCP, verify that Trado sends MIDI to Reza. Follow `format_guide("live")`.
 
-**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks; never touch transport on your own): use Link, files, or an optional DAW MCP; if a step seems to need a click, check the DAW MCP's tools first; ask in one short sentence only if none can.
+**Operate the DAW or plug-in UI only when the user asks** (Computer Use, `osascript`, Accessibility clicks or keystrokes), never on your own initiative, and never touch transport on your own: use Link, files, or an optional DAW MCP first; if a step seems to need a click, check the DAW MCP's tools first; if none can, ask in one short sentence: the user does it, or asks you to do it on screen.
 
 ## Quick Mode
 

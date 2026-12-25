@@ -1,4 +1,4 @@
-"""The rule against operating the DAW or plug-in UI is in everything a client reads."""
+"""The rule that the DAW or plug-in UI is operated only on the user's request is in everything a client reads."""
 
 from __future__ import annotations
 
@@ -19,8 +19,10 @@ ASK = "one short sentence"
 def _assert_rule(text: str, where: str, *, daws: bool = True) -> None:
     for marker in MARKERS:
         assert marker in text, f"{where} does not mention {marker!r}"
-    assert "Never operate the DAW or plug-in UI" in text or "NEVER automate" in text, where
-    assert "Reload" in text, f"{where} does not name the Reload click as a request to the user"
+    lowered = text.lower()
+    assert "only when the user" in lowered, f"{where} does not limit UI control to the user's request"
+    assert "own initiative" in lowered, f"{where} does not forbid UI control on the assistant's own initiative"
+    assert "Reload" in text, f"{where} does not name the Reload click as a step for the user"
     if daws:
         for daw in DAWS:
             assert daw in text, f"{where} does not name {daw}"

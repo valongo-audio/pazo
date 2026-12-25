@@ -184,4 +184,4 @@ Casal's `arturia` synth profile names three controllers, one per CC lane: `CC 74
 ## Session Delivery & Notes
 
 - **macOS AU hosts (Logic, Ableton AU, LUNA, Studio Pro AU, REAPER AU):** prefer `.aupreset` (`create_arturia_preset(..., output_path="...aupreset")` or `export_aupreset`).
-- **Standalone load & runtime:** `.vstpreset` files load via compatible hosts' standard VST3 preset loader (Arturia's own browser does not import `.vstpreset`). With an optional DAW MCP connected, live parameter sculpting on the open Arturia instance is preferred for iterative sound shaping.
+- **Standalone load & runtime:** `.vstpreset` files load via compatible hosts' standard VST3 preset loader (Arturia's own browser does not import `.vstpreset`). With an optional DAW MCP connected, when the user asks to reshape the open Arturia instance, live parameter sculpting is preferred; otherwise propose the change in one line and wait for the OK.

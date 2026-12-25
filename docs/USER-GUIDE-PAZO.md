@@ -90,7 +90,7 @@ brew install uv
 #### 2. Install Pazo and register it with your AI apps
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.21/pazo-1.0.0b21-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.22/pazo-1.0.0b22-py3-none-any.whl"
 pazo setup
 ```
 
@@ -99,7 +99,7 @@ Setup registers the local MCP server in every AI app it detects and links Pazo's
 Prefer installing from a local Git checkout?
 
 ```sh
-git clone --branch v1.0.0-beta.21 https://github.com/valongo-audio/pazo.git
+git clone --branch v1.0.0-beta.22 https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh
 ```
@@ -360,7 +360,7 @@ Pazo Link lets your assistant read and edit open **Trado** and **Casal** instanc
 
 Pazo fills the tracks you have open: you add a track with Trado, Casal or Reza, and Pazo writes into it over Link. If your DAW has an MCP server connected to the same AI app, Pazo uses it for the setup steps — adding tracks, inserting plug-ins and routing Trado or Casal into the instrument — and then does its usual work. Pazo neither bundles nor depends on any DAW MCP server: choose one for your DAW and follow its README to install it. Anything the server can't do, Pazo asks you to do in one short sentence.
 
-Trado and Casal keep playing live, so Pazo doesn't replace them with MIDI clips unless you ask for MIDI. It doesn't start or stop the transport unless you ask, and it confirms before deleting or overwriting anything in your project. `pazo setup` manages Pazo's own entries only and leaves other MCP servers in your AI app untouched.
+Trado and Casal keep playing live, so Pazo doesn't replace them with MIDI clips unless you ask for MIDI. It doesn't start or stop the transport, or change levels, effects or a synth's sound, unless you ask (when it thinks a change would help, it suggests it and waits for your OK), and it confirms before deleting or overwriting anything in your project. `pazo setup` manages Pazo's own entries only and leaves other MCP servers in your AI app untouched.
 
 Pazo and your DAW's server sit side by side in your AI app, so you can ask for things that need both: whatever the DAW server can do, the assistant can combine with Pazo. Ask in plain words; if a step isn't possible, it tells you.
 

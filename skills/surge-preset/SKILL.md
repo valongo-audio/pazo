@@ -102,7 +102,7 @@ Read before authoring or troubleshooting (also `format_guide("surge")`):
 
 ## Live Editing
 
-With an optional DAW MCP, prefer live VST3 parameter sculpting on an open Surge XT (read params first) over writing disk files. Live tweaks edit memory only; `create_surge_preset`/`edit_surge_preset` writes `.fxp` to disk without hot-reloading.
+With an optional DAW MCP, when the user asks to change the sound of an open Surge XT, prefer live VST3 parameter sculpting (read params first) over writing disk files; otherwise propose the change in one line and wait for the OK. Live tweaks edit memory only; `create_surge_preset`/`edit_surge_preset` writes `.fxp` to disk without hot-reloading.
 
 ## Quick Mode
 

@@ -19,7 +19,7 @@ Call `doctor` first unless the environment was already checked in this conversat
 
 Clarify before authoring if the prompt leaves these open:
 
-- Target instrument from `doctor` (and any connected DAW MCP), chosen by musical fit and whether authoring (`authoring_supported: true`), catalog export, or live runtime sculpting serves the sound best. If the brief is open, propose 2–3 genuinely contrasted options (recommended first), noting the sonic trade-off and mode.
+- Target instrument from `doctor` (and any connected DAW MCP), chosen by musical fit and whether authoring (`authoring_supported: true`), catalog export, or live runtime sculpting (only when the user asks to change an open synth) serves the sound best. If the brief is open, propose 2–3 genuinely contrasted options (recommended first), noting the sonic trade-off and mode.
 - Role (`bass`, `chords`, `arpeggio`, `melody`, `pad`), genre, tempo, character (3–4 concrete adjectives), envelope shape, and destination.
 - Called by another agent (such as `pazo`): ask that agent; inside `/pazo`, Pazo's intake rule governs user questions.
 - Called by a person: ask one round of 1–3 closed questions with a recommended pick first. Minor defaults (filename, descriptive preset name) need no question; state them in the summary.
@@ -44,4 +44,4 @@ Write `.aupreset` (preferred for macOS AU hosts: Logic, Ableton AU, LUNA, Studio
 1. `create_arturia_preset` keeps primary macros (`Macro 1` / `CC 74`, `Macro 2` / `CC 71`) synced, wires zero-at-rest default expression where needed (`SEM V3`, `OP-Xa V`, `Prophet-5 V`), reloads `Comp`+`Cont` in an isolated VST3 host (and reloads `.aupreset` in a fresh AU when exporting `.aupreset`), and runs an AU render check if installed.
 2. `export_arturia_preset` reloads state in a fresh host before writing.
 3. Report verified `parameters` and `audio` metrics (`rms`, `peak`, `parameters_verified`), or explicitly **"audio not checked"** with the reason.
-4. **Live editing & macOS AU:** With an optional DAW MCP, prefer **live parameter sculpting** on the open Arturia synth (read params first) — especially when iterating on a playing sound — or offer swapping the synth, rather than regenerating offline files. Use the connected MCP’s documented preset operations and verify the loaded preset. For AU hosts, prefer `.aupreset` (`export_aupreset`) over `.vstpreset`, which Arturia's own browser rejects.
+4. **Live editing & macOS AU:** With an optional DAW MCP, when the user asks to change the sound of the open Arturia synth, prefer **live parameter sculpting** (read params first) or offer swapping the synth, rather than regenerating offline files; otherwise propose the change in one line and wait for the OK. Use the connected MCP’s documented preset operations and verify the loaded preset. For AU hosts, prefer `.aupreset` (`export_aupreset`) over `.vstpreset`, which Arturia's own browser rejects.
