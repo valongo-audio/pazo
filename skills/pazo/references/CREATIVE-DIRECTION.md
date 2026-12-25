@@ -24,15 +24,15 @@ Choose freely from the installed instruments reported by `doctor` (`available_sy
 - **Vital, Surge XT:** full authoring from scratch (`create_vital_preset`, `create_surge_preset`, `validate_audio`, `compare_preset_audio`), catalog reuse (`list_catalog`), and a Casal synth profile (`vital`, `surge-xt`). Exact parameters come from `list_vital_parameters` / `list_surge_parameters`.
 - **Arturia (`authoring_supported: true` in `doctor`):** mapped-panel authoring from `Default` (`list_arturia_parameters`, `create_arturia_preset`) with AU render verification and the Casal `arturia` profile, or catalog export (`list_catalog(category="arturia_presets")`, `export_arturia_preset`).
 - **Arturia (`authoring_supported: false` in `doctor`):** catalog browse and export (`list_catalog(category="arturia_presets")`, `export_arturia_preset`).
-- **Live runtime (optional DAW MCP connected):** check what the connected DAW MCP supports (plugin insertion, preset loading, live parameter read/write, metering). Keep and sculpt an already-open track synth before suggesting a swap, and consider DAW-native or third-party synths whose parameters are exposed in runtime.
+- **Live runtime (optional DAW MCP connected):** check what the connected DAW MCP supports (plugin insertion, preset loading, live parameter read/write, metering). When the user asks for a different sound on an already-open track synth, sculpt it before suggesting a swap, and consider DAW-native or third-party synths whose parameters are exposed in runtime.
 
-Pick the workflow mode (`author` from scratch, `catalog` reuse/export, or `runtime` sculpting on an open synth) that gets closest to the target sound.
+Pick the workflow mode (`author` from scratch, `catalog` reuse/export, or `runtime` sculpting on an open synth, when the user asks to change it) that gets closest to the target sound.
 
 ### Sound & Mix
 
 - A preset authored from scratch sounds finished at rest, not like a raw sketch. Which shaping, modulation and effects get it there is the brief's call; dry is a valid answer.
-- A factory, catalog or user preset is already designed: use it as loaded. Change a parameter, add an effect or send a control lane only when the music or the mix needs it, or the user asks.
-- **When in doubt, listen or measure before deciding.** If you can analyze audio, render it. First choice: the connected DAW MCP's export, bounce or record tools (many have one; check yours), which give a track or the mix in context. Second: `pazo au-render` (macOS; Vital, Surge XT, Reza), a preset's notes on their own, measured with `validate_audio` or `compare_preset_audio`. Report only what you rendered and measured. If you cannot, say so and ask the user to listen: their ear has the last word.
+- A factory, catalog or user preset is already designed: use it as loaded. Change a parameter or add an effect when the user asks; when the music or the mix seems to need one, propose it in one line and wait for the OK. Send a control lane only when the music needs it.
+- **When in doubt, listen or measure before deciding.** If you can analyze audio, render it. First choice: the connected DAW MCP's export or bounce tools that neither move the transport nor overwrite files (many have one; check yours), which give a track or the mix in context; recording, or anything that plays the transport, only with the user's OK. Second: `pazo au-render` (macOS; Vital, Surge XT, Reza), a preset's notes on their own, measured with `validate_audio` or `compare_preset_audio`. Measuring is yours to start; what it shows is reported or proposed, never applied unasked. Report only what you rendered and measured. If you cannot, say so and ask the user to listen: their ear has the last word.
 
 ### Decide vs. Propose (when the user names no synth)
 

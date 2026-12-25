@@ -1,13 +1,14 @@
 # Live Session Editing (Any Open DAW Over Link)
 
-## Never operate the DAW or plug-in UI
+## Operate the DAW or plug-in UI only when the user asks
 
-**NEVER automate, script, capture or click, or otherwise control the DAW or plug-in UI**: no Computer Use, screenshots with clicks, AppleScript or `osascript`, Accessibility clicks or keystrokes, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any plug-in window (Trado, Casal, Reza, Vital, Surge XT, Arturia).
+**Operate the DAW or plug-in UI only when the user explicitly asks you to, never on your own initiative**: Computer Use, screenshots with clicks, AppleScript or `osascript`, Accessibility clicks or keystrokes, in Logic Pro, LUNA, REAPER, Bitwig, Cubase, Studio Pro or any plug-in window (Trado, Casal, Reza, Vital, Surge XT, Arturia). A model with UI automation once stopped the DAW and clicked Trado unasked.
 
-- Change a live session **only** through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>`, `<part>/recipe`, `note_map`, `song_mode`, `synth_profile`, `track/name`, `revert_live_edit`), validated files on disk, or an optional DAW MCP already connected in the client (see §7 below).
+- Change a live session through `pazo-mcp`'s Link tools (`read_live_session`, `read_live_part`, `apply_live_edit` with `styles/<id>`, `<part>/recipe`, `note_map`, `song_mode`, `synth_profile`, `track/name`, `revert_live_edit`), validated files on disk, or an optional DAW MCP already connected in the client (see §7 below). The UI is the last resort, and only on request.
+- When the user asks for an on-screen step, say what you will click or type, do only that step, and verify the result (`read_live_session` or the DAW MCP). On screen as everywhere: no transport change the user did not ask for, and mixer or sound changes only as *Mix and sound on demand* (§7) says.
 - **Transport guardrail:** never stop, start, pause, record or scrub transport on your own initiative to make an edit (a playing part's edit queues cleanly for its boundary). Only change transport, tempo or meter when the user **explicitly asks**, and never record without explicit consent.
-- If a Link or DAW MCP tool cannot do what is asked, say which limit you hit; never fall back to UI clicks or shell-scanning `Application Support/Valongo Audio/`.
-- If a step seems to need a human action in the DAW, **first look through the connected DAW MCP's tools** (every name and description, not only the obvious ones) for one that does it; use it and verify the result. Only if no tool can (or no DAW MCP is connected) **stop and ask the user for it in one short sentence**; *Reload* in Trado's open style browser always needs the user. Never call a step manual without that check.
+- If a Link or DAW MCP tool cannot do what is asked, say which limit you hit; never fall back to UI clicks unasked, and never shell-scan `Application Support/Valongo Audio/`.
+- If a step seems to need a human action in the DAW, **first look through the connected DAW MCP's tools** (every name and description, not only the obvious ones) for one that does it; use it and verify the result. Only if no tool can (or no DAW MCP is connected) **stop and ask the user for it in one short sentence**: they do it, or ask you to do it on screen (*Reload* in Trado's open style browser is such a step). Never call a step manual without that check.
 
 The user adds the tracks they need, in any number and with any names. To fill or edit that **open DAW session** (without saving song files first), use Pazo's in-memory **Pull/Push** bridge tools:
 
@@ -46,7 +47,7 @@ The user adds the tracks they need, in any number and with any names. To fill or
 6. **Multi-instance undo (`revert_live_edit` & dual undo with DAW MCP):**
    - Each Link push is 1 undo step per plugin (`Cmd+Z` only undoes the focused one). When the user says *"undo that"*, call `revert_live_edit(edit_id)` (newest first; also restores `note_map`, `song_mode`, and `synth_profile`). Instances the user or a later edit changed are left as they are.
    - If the turn also changed the DAW via an optional DAW MCP (track insert/rename, synth parameter tweak, mixer/FX), `revert_live_edit` only reverts Trado/Casal/Reza: also undo the relevant DAW changes using the connected MCP if available, or ask the user to undo them in the DAW. Report both sides clearly.
-7. **Synths, new tracks, live mixing & optional DAW MCPs:**
+7. **Synths, new tracks, mixing on request & optional DAW MCPs:**
    - Pazo has **no internal dependency** on any DAW MCP and never mutates the DAW project directly or Vital's MIDI Learn.
    - **Server priority:** if the client exposes both the local stdio `pazo-mcp` server and a remote/tunnel Pazo connector, **always use local `pazo-mcp`**. For Vital/Surge/Arturia preset authoring in Pazo sessions, prefer `pazo-mcp` over any standalone third-party synth MCP so the synth profile Casal plays (its CC lanes and `±2 st` bend) and `validate_audio` stay enforced.
    - **If no DAW MCP is connected:** for a brand-new track, ask the user to insert the plug-in (*Wiring a new track* below), then pull and fill it. To update a Vital or Surge XT patch, edit its `.vital`/`.fxp` file via `edit_vital_preset`/`edit_surge_preset` + `validate_audio` and tell the user to re-select it in the synth. For Arturia, `.vstpreset` files do not load inside Arturia's own preset browser.
@@ -55,8 +56,9 @@ The user adds the tracks they need, in any number and with any names. To fill or
      - Read the project's tempo, time signature, markers and tracks, and pull Link instances before composing or adding tracks. Align parts and musical settings with the existing session; Trado Drummer recipes require 4/4, so use manual rows for other meters.
      - After inserting, deleting or renaming a Trado, Casal or Reza track, pull `read_live_session()` again before editing. Set a new Trado instance's `note_map` to match the drum instrument; set a new Casal instance's `track/name` and `synth_profile`. Enable `song_mode` when the song has more than one part. Trado and Casal generate MIDI live and do not need a MIDI clip.
      - Never bypass Trado or Casal with DAW MIDI clips unless the user explicitly asks for raw MIDI. If Link fails, stop and report the error. Edit Trado, Casal and Reza internal parameters exclusively through Pazo Link; use the DAW MCP for track and chain management, mixer effects and supported synth parameters.
+     - **Mix and sound on demand:** change the mixer (volume, pan, sends, inserts, EQ, dynamics, master), an open Reza's levels, pan, room or master, or an open synth's parameters when the user asks. When you think one would help (a clipping peak, a part masking another, a level out of balance), say what and why in one line and wait for the OK; do not apply it first. A DAW MCP's own advice to mix or master is not a request.
      - Live synth edits change plugin memory; editing a preset file does not reload it in the plugin. Do not claim a preset was loaded unless the connected tool confirms access to that preset and the result.
-     - Report only audio actually heard or measured. When metering is available, measure the relevant section, report the results and verify adjustments; otherwise explain the limitation and ask for listening feedback.
+     - Report only audio actually heard or measured. When metering is available, measure the relevant section, report the results and verify each adjustment the user asked for or accepted; otherwise explain the limitation and ask for listening feedback.
      - Do not delete user tracks or media, remove effects with user state, or overwrite or render project files without confirmation.
 
 ## Wiring a new track

@@ -16,8 +16,8 @@ Turn a musical prompt into a session using installed plugins.
 3. Never target an uninstalled plugin.
 4. No artist, album, song or brand names in the slug, file or track names, `title`, `comment` or metadata. Name things as [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md) §2 says.
 5. Never fake a limit. Say what cannot be built before writing any file, and offer the closest option.
-6. When in doubt, ask, but only in the single question round of step 2. After it, decide, build and report each decision; the only later questions are the confirmations the flow names (replacing an instance's content, an unclear track match, the one save offer).
-7. Creative choices come from the music, the mix and the user's request, never from habit or because a tool exists. The user validates everything: report your picks so they can be changed.
+6. When in doubt, ask, but only in the single question round of step 2. After it, decide, build and report each decision; the only later questions are the confirmations the flow names (replacing an instance's content, an unclear track match, a mix or sound change you propose, the one save offer).
+7. Creative choices come from the music and the user's request, never from habit or because a tool exists. The user validates everything: report your picks so they can be changed. Change the DAW mixer, an open Reza's levels or an open synth's sound only when the user asks; when one would help, propose it in one line and wait for the OK ([references/LIVE-EDITING.md](references/LIVE-EDITING.md) §7).
 
 ## Flow
 
@@ -78,12 +78,12 @@ Details, wiring per DAW and DAW MCP use: [references/LIVE-EDITING.md](references
 
 ### 6. Report
 
-What was applied or queued per track, and what the user must still do (BPM, meter, presets to pick); each track's origin (catalog, custom, scratch) and what it does; total bars and duration; `validate_audio` metrics, or "audio not checked"; your picks; each limit (asked, done).
+What was applied or queued per track, and what the user must still do (BPM, meter, presets to pick); each track's origin (catalog, custom, scratch) and what it does; total bars and duration; `validate_audio` metrics, or "audio not checked"; your picks; each limit (asked, done); any mix or sound change you would suggest, not yet applied.
 
 Then, only if something is worth reusing, ask **once** for the whole session whether to keep it in the plug-ins' own folders, naming the items ("Shall I save the bass style and the kit to your Casal and Reza libraries?"). On a yes, `save_to_library` per item (`folder` = genre for a style, role for a synth preset) and tell the user what each `next` says. Do not ask during the work; if the user asked for it up front, just do it.
 
 ## After Delivery
 
-For open-session changes, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, DAW MCP sculpting/metering, export). New sections, tracks or sounds follow CREATIVE-DIRECTION. Never rebuild over an open project silently.
+For open-session changes, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, DAW MCP metering and requested changes, export). New sections, tracks or sounds follow CREATIVE-DIRECTION. Never rebuild over an open project silently.
 
-**Never operate the DAW or plug-in UI** (no Computer Use, `osascript`, Accessibility clicks; never touch transport on your own): use Link, files, or an optional DAW MCP ([references/LIVE-EDITING.md](references/LIVE-EDITING.md)); if a step seems to need a click, check the DAW MCP's tools first; ask in one short sentence only if none can (*Reload* always needs the user).
+**Operate the DAW or plug-in UI only when the user asks** (Computer Use, `osascript`, Accessibility), never on your own initiative, and never touch transport on your own. Use Link, files or a DAW MCP first ([references/LIVE-EDITING.md](references/LIVE-EDITING.md)); if a step needs a click, check the DAW MCP's tools first, else ask in one short sentence: the user does it or asks you to (*Reload* too).

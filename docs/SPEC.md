@@ -416,8 +416,9 @@ A skill's `SKILL.md` is loaded whole when the skill triggers; files under `refer
 
 | Skill | `SKILL.md` max bytes |
 |---|---:|
-| `pazo` | 8 500 |
+| `pazo` | 9 000 |
 | `vital-preset`, `surge-preset` | 10 000 |
+| `arturia-preset` | 6 000 |
 | `reza` | 8 000 |
 | `casal` | 7 500 |
 | `trado` | 6 000 |
@@ -433,7 +434,7 @@ Four test modules run against the real helpers of a casal-trado build, with noth
 |---|---|
 | `tests/test_style_differential.py` | Every factory style of Trado (`pazo validate` and `pazo-midi info --style`) and Casal (`pazo-midi` only: Pazo has no standalone Casal style validator) passes. ~170 seeded mutations (`hat`/`hat_open` choke clashes over the XY pad, holes in the `anchor` coverage, unknown pieces and roles, invalid ASCII patterns, inconsistent bars, missing fields, size limits) give **no style that `pazo validate` accepts and `pazo-midi` rejects**. The Python validator alone is more permissive than the plugin's parser; that is why the plugin check is chained and why, without `pazo-midi`, a style the plugin would reject never gets a silent OK (it carries the "not checked" warning). |
 | `tests/test_midi_invariants.py` | `pazo-midi render` of recipe songs at (0.2, 0.3) and (0.85, 0.85) of the XY pad: non-empty file, a different pattern at each point, every `note_on` closed by a `note_off` of a length above zero, only notes of Trado's default map for the roles the style uses. Files go to `/tmp/valongo-e2e-midi/` and are removed. |
-| `tests/test_mcp_stdio_contract.py` | Spawns `pazo-mcp` over stdio: `initialize` carries the "never operate the DAW or plug-in UI" rule; every tool any skill or reference names exists in `tools/list`; `format_guide("live")` returns the rule and the `styles/<id>` + `recipe` flow and `format_guide("trado")` the note-map guidance. Needs no helper. |
+| `tests/test_mcp_stdio_contract.py` | Spawns `pazo-mcp` over stdio: `initialize` carries the "operate the DAW or plug-in UI only on the user's request, never on your own initiative" rule and "never change the mixer, levels, effects or an open synth's sound unless the user asks; propose and wait for the OK"; every tool any skill or reference names exists in `tools/list`; `format_guide("live")` returns the rule, the on-demand rule for mix and sound changes and the `styles/<id>` + `recipe` flow and `format_guide("trado")` the note-map guidance. Needs no helper. |
 
 
 ### Optional third-party DAW MCP integration

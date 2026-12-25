@@ -101,7 +101,7 @@ Read before authoring or troubleshooting (also `format_guide("vital")`):
 
 ## Live Editing
 
-With an optional DAW MCP connected, prefer **live VST3 parameter sculpting** on an already-open Vital (read params first) over writing disk files when tweaking live. Live tweaks edit plugin memory only; `create_vital_preset`/`edit_vital_preset` writes `.vital` to disk without hot-reloading. Prefer `pazo-mcp` over standalone third-party synth MCPs so Casal's MIDI contract and `validate_audio` stay enforced.
+With an optional DAW MCP connected, when the user asks to change the sound of an already-open Vital, prefer **live VST3 parameter sculpting** (read params first) over writing disk files; otherwise propose the change in one line and wait for the OK. Live tweaks edit plugin memory only; `create_vital_preset`/`edit_vital_preset` writes `.vital` to disk without hot-reloading. Prefer `pazo-mcp` over standalone third-party synth MCPs so Casal's MIDI contract and `validate_audio` stay enforced.
 
 ## Quick Mode
 

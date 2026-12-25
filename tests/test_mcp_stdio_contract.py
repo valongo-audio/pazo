@@ -39,12 +39,13 @@ def _referenced_tools(text: str, universe: set[str]) -> set[str]:
     return found
 
 
-def test_the_handshake_carries_instructions_with_the_ui_prohibition(client):
+def test_the_handshake_carries_instructions_with_the_ui_rule(client):
     init = client.init
     assert field(init, "server_info", "serverInfo").name == "pazo"
     text = init.instructions or ""
     assert text, "the server sent no instructions"
-    for marker in ("NEVER automate", "Computer Use", "AppleScript", "osascript", "Accessibility"):
+    for marker in ("only when the user explicitly asks", "NEVER on your own initiative", "Computer Use", "AppleScript", "osascript", "Accessibility",
+                   "Never change the mixer, levels, effects or an open synth's sound unless the user asks"):
         assert marker in text, f"instructions lack {marker!r}"
     assert "stop and ask" in text.lower() or "stop" in text.lower()
     for tool in ("read_live_session", "apply_live_edit", "revert_live_edit"):
@@ -53,7 +54,7 @@ def test_the_handshake_carries_instructions_with_the_ui_prohibition(client):
 
 def test_apply_live_edit_repeats_the_rule_and_the_recipe_flow(client):
     described = {t.name: t.description or "" for t in client.tools()}
-    assert "NEVER automate" in described["apply_live_edit"]
+    assert "NEVER on your own initiative" in described["apply_live_edit"]
     assert "styles/<id>" in described["apply_live_edit"] and "recipe" in described["apply_live_edit"]
 
 
@@ -74,7 +75,8 @@ def test_the_trado_skill_and_live_guide_name_the_live_tools(tools):
 
 def test_format_guide_live_returns_the_ui_rule_and_the_styles_recipe_flow(client):
     text = str(client.call("format_guide", {"kind": "live"}))
-    for marker in ("NEVER automate", "Computer Use", "AppleScript", "osascript"):
+    for marker in ("only when the user explicitly asks", "own initiative", "Computer Use", "AppleScript", "osascript",
+                   "Mix and sound on demand", "wait for the OK"):
         assert marker in text, f"format_guide('live') lacks {marker!r}"
     assert "styles/<id>" in text and "<part>/recipe" in text
     assert "ask" in text.lower()

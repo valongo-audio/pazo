@@ -33,7 +33,7 @@ MCP_SERVER_PY = REPO_ROOT / "src/pazo/mcp_server.py"
 
 # Size limits documented in docs/SPEC.md §12.2.
 SKILL_MAX_BYTES = {
-    "pazo": 8_500,
+    "pazo": 9_000,
     "vital-preset": 10_000,
     "surge-preset": 10_000,
     "arturia-preset": 6_000,
