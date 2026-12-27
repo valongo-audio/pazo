@@ -11,8 +11,6 @@ Work with your AI app as a creative partner. Develop drum arrangements in Trado,
 
 [![Watch Pazo in action — One riff to a full editable DAW session (1:25)](https://img.youtube.com/vi/A92p1Vq8egw/maxresdefault.jpg)](https://youtu.be/A92p1Vq8egw)
 
-*Watch the [full 1:25 walkthrough](https://youtu.be/A92p1Vq8egw), the [44-second teaser](https://youtu.be/8LyRwRHJvSc), or the [vertical Short](https://youtube.com/shorts/wvp5GqKZfPQ) on [Valongo Audio's YouTube channel](https://www.youtube.com/@ValongoAudio).*
-
 ---
 
 ## Everything Pazo can do for you
@@ -36,6 +34,8 @@ Connects to your AI app through MCP (Model Context Protocol) and runs locally on
 ## How to get started
 
 ### Prerequisites
+
+[![Watch the macOS installation guide (1:10)](https://img.youtube.com/vi/iGjTkvrLKTI/maxresdefault.jpg)](https://youtu.be/iGjTkvrLKTI)
 
 1. Install **[Trado & Casal for macOS](https://valongoaudio.com/download/trado-beta)** (one signed installer that also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory Vital presets). Match the Pazo release to your Trado & Casal installer. On macOS, leave **Pazo — AI assistant** selected in that installer and it installs and registers Pazo for you: skip the install command below.
 2. Have Python 3.12+ (or [uv](https://docs.astral.sh/uv/getting-started/installation/)) and an MCP-compatible AI app (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode, or LM Studio).
