@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import json
 import os
-import stat
 import sys
 import tempfile
 import unittest
@@ -16,6 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
+from fake_pazo_midi import write_fake_executable
 from pazo import link
 from pazo.builders.reza_state import MASTER_PARAM_SPECS, REZA_NUM_VOICES, VOICE_PARAM_SPECS
 from pazo.link import (
@@ -122,8 +122,7 @@ def _valid_reza_xml(kit_name: str = "Basalt Kit", master_vol: float = 0.0) -> st
     return ET.tostring(root, encoding="unicode")
 
 
-_FAKE_PAZO_LINK_SCRIPT = r"""#!{python}
-import json
+_FAKE_PAZO_LINK_SCRIPT = r"""import json
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -304,13 +303,8 @@ class FakeLinkEnv:
         self.live_dir = tmp / "live"
         self.live_dir.mkdir(parents=True, exist_ok=True)
         self.state_path = tmp / "fake_link_state.json"
-        self.bin_path = tmp / "pazo-link"
         self.write_state(initial_state)
-        self.bin_path.write_text(
-            _FAKE_PAZO_LINK_SCRIPT.replace("{python}", sys.executable),
-            encoding="utf-8",
-        )
-        self.bin_path.chmod(self.bin_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        self.bin_path = write_fake_executable(tmp / "pazo-link", _FAKE_PAZO_LINK_SCRIPT)
 
     def write_state(self, state: dict[str, Any]) -> None:
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -862,7 +856,7 @@ if __name__ == "__main__":
 def test_bridge_refuses_a_pazo_link_without_the_helper_contract(tmp_path: Path) -> None:
     env = FakeLinkEnv(tmp_path, _base_state())
     for body in ('{"name": "pazo-link", "version": "old"}', '{"name": "pazo-link", "contract": 2, "version": "new"}'):
-        env.bin_path.write_text(f"#!{sys.executable}\nprint({body!r})\n", encoding="utf-8")
+        env.bin_path = write_fake_executable(env.tmp / "pazo-link", f"print({body!r})\n")
         client = LiveBridgeClient(binary_path=env.bin_path, live_dir=env.live_dir)
         with pytest.raises(BridgeUnavailableError, match="contract"):
             client._run_cli("list")

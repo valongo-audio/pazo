@@ -294,25 +294,58 @@ def casal_styles_dir(
     return valongo_app_support_dir(resolved_home, platform_name=platform_name, env=env) / "Casal/Styles"
 
 
+# Where each installer puts the factory data for the whole computer. Linux has a second place, the per-user one
+# that the tar.gz installer uses: `<app support>/Factory`, apart from the user's own songs, styles and presets.
+_MACOS_SYSTEM_ROOT = Path("/Library/Application Support/Valongo Audio")
+_LINUX_SYSTEM_ROOT = Path("/usr/local/share/valongo-audio")
+
+
+def valongo_system_dir(*, platform_name: str | None = None, env: dict[str, str] | None = None) -> Path:
+    """The computer-wide Valongo Audio folder: helpers in `bin`, factory data next to it."""
+    plat = normalize_platform(platform_name)
+    if plat == "darwin":
+        return _MACOS_SYSTEM_ROOT
+    if plat == "win32":
+        source = env if env is not None else os.environ
+        program_data = source.get("PROGRAMDATA", "").strip() or "C:/ProgramData"
+        return Path(program_data) / "Valongo Audio"
+    return _LINUX_SYSTEM_ROOT
+
+
+def _factory_data_dir(
+    relative: str,
+    *,
+    home: Path | None,
+    platform_name: str | None,
+    env: dict[str, str] | None,
+) -> Path:
+    plat = normalize_platform(platform_name)
+    system = valongo_system_dir(platform_name=plat, env=env) / relative
+    if plat != "linux":
+        return system
+    resolved_home = (home or Path.home()).expanduser()
+    user = valongo_app_support_dir(resolved_home, platform_name=plat, env=env) / "Factory" / relative
+    if not user.is_dir() and system.is_dir():
+        return system
+    return user
+
+
 def factory_styles_dir(
     product: str,
     *,
+    home: Path | None = None,
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
-) -> Path | None:
-    """The factory styles of `product` ("trado" or "casal") as the macOS installer lays them out.
+) -> Path:
+    """The factory styles of `product` ("trado" or "casal") as the installers lay them out.
 
-    `PAZO_FACTORY_DIR` overrides the folder that holds `Trado/Styles` and `Casal/Styles`. None where no
-    installer ships them (Linux, Windows).
+    `PAZO_FACTORY_DIR` overrides the folder that holds `Trado/Styles` and `Casal/Styles`. The folder may not exist.
     """
+    relative = f"{product.title()}/Styles"
     override = (env if env is not None else os.environ).get("PAZO_FACTORY_DIR")
     if override:
-        root = Path(override).expanduser()
-    elif normalize_platform(platform_name) == "darwin":
-        root = Path("/Library/Application Support/Valongo Audio")
-    else:
-        return None
-    return root / product.title() / "Styles"
+        return Path(override).expanduser() / relative
+    return _factory_data_dir(relative, home=home, platform_name=platform_name, env=env)
 
 
 def reza_kits_dir(
@@ -357,32 +390,31 @@ def vital_casal_bank_dir(
 
 def casal_packaged_vital_presets_dir(
     *,
+    home: Path | None = None,
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
-) -> Path | None:
-    """Casal's factory Vital presets as the macOS installer lays them out (`PAZO_CASAL_PRESETS_DIR` overrides).
+) -> Path:
+    """Casal's factory Vital presets as the installers lay them out (`PAZO_CASAL_PRESETS_DIR` overrides).
 
-    `pazo setup` copies them into the user's Vital "Casal" bank (`vital_casal_bank_dir`). None where no
-    installer ships them (Linux, Windows).
+    `pazo setup` copies them into the user's Vital "Casal" bank (`vital_casal_bank_dir`). The folder may not exist.
     """
     override = (env if env is not None else os.environ).get("PAZO_CASAL_PRESETS_DIR")
     if override:
         return Path(override).expanduser()
-    if normalize_platform(platform_name) == "darwin":
-        return Path("/Library/Application Support/Valongo Audio/Casal/Presets/Vital")
-    return None
+    return _factory_data_dir("Casal/Presets/Vital", home=home, platform_name=platform_name, env=env)
 
 
 def casal_packaged_surge_presets_dir(
-    *, platform_name: str | None = None, env: dict[str, str] | None = None,
-) -> Path | None:
-    """Find Casal's installer-provided Surge XT presets."""
+    *,
+    home: Path | None = None,
+    platform_name: str | None = None,
+    env: dict[str, str] | None = None,
+) -> Path:
+    """Find Casal's installer-provided Surge XT presets (`PAZO_CASAL_SURGE_PRESETS_DIR` overrides)."""
     override = (env if env is not None else os.environ).get("PAZO_CASAL_SURGE_PRESETS_DIR")
     if override:
         return Path(override).expanduser()
-    if normalize_platform(platform_name) == "darwin":
-        return Path("/Library/Application Support/Valongo Audio/Casal/Presets/Surge XT")
-    return None
+    return _factory_data_dir("Casal/Presets/Surge XT", home=home, platform_name=platform_name, env=env)
 
 
 def vital_pazo_bank_dir(

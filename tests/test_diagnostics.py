@@ -8,6 +8,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from pazo import __version__
 from pazo.cli import main
 from pazo.diagnostics import MAX_LOG_FILE_BYTES, build_diagnostics_bundle, sanitize_text
@@ -51,6 +53,7 @@ def test_sanitize_text_replaces_home_and_redacts_secrets(tmp_path: Path) -> None
         assert private not in cleaned
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake helpers are shebang scripts")
 def test_diagnostics_bundle_includes_logs_versions_doctor_and_excludes_secrets_and_songs(
     tmp_path: Path, monkeypatch
 ) -> None:

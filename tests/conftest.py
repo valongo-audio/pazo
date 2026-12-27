@@ -21,6 +21,6 @@ os.environ["PAZO_FACTORY_DIR"] = str(Path(tempfile.gettempdir()) / "pazo-tests-n
 _REAL = os.environ.get("PAZO_MIDI_BIN", "").strip()
 if _REAL and not os.environ.get("PAZO_TEST_REAL_MIDI_BIN") and Path(_REAL).is_file():
     os.environ["PAZO_TEST_REAL_MIDI_BIN"] = _REAL
-if sys.platform != "win32" and not os.environ.get("PAZO_TEST_REAL_HELPERS"):
+if not os.environ.get("PAZO_TEST_REAL_HELPERS"):
     _HELPER_DIR = tempfile.TemporaryDirectory(prefix="pazo-tests-")
     os.environ["PAZO_MIDI_BIN"] = str(write_fake_pazo_midi(Path(_HELPER_DIR.name) / "pazo-midi"))

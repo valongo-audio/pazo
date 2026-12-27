@@ -166,7 +166,7 @@ def install_casal_vital_presets(
     """Install or update Casal's packaged Vital bank."""
     resolved_home = (home or Path.home()).expanduser().resolve()
     plat = normalize_platform(platform_name)
-    src = source_dir or casal_packaged_vital_presets_dir(platform_name=plat, env=env)
+    src = source_dir or casal_packaged_vital_presets_dir(home=resolved_home, platform_name=plat, env=env)
     dst = vital_casal_bank_dir(resolved_home, platform_name=plat, env=env)
     return _install_casal_preset_bank(src, dst, extension=".vital", label="Vital Casal Presets",
                                       dry_run=dry_run, uninstall=uninstall, update_existing=True)
@@ -180,7 +180,7 @@ def install_casal_surge_presets(
     """Install missing Casal Surge XT presets, preserving existing user files."""
     resolved_home = (home or Path.home()).expanduser().resolve()
     plat = normalize_platform(platform_name)
-    src = source_dir or casal_packaged_surge_presets_dir(platform_name=plat, env=env)
+    src = source_dir or casal_packaged_surge_presets_dir(home=resolved_home, platform_name=plat, env=env)
     dst = surge_casal_bank_dir(resolved_home, platform_name=plat, env=env)
     return _install_casal_preset_bank(src, dst, extension=".fxp", label="Surge XT Casal Presets",
                                       dry_run=dry_run, uninstall=uninstall, update_existing=False)

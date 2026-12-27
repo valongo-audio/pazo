@@ -37,7 +37,7 @@ from .live_ops import (
 )
 from .live_validate import casal_overridden_edits, validate_casal_live, validate_trado_live
 from .live_view import LivePathError, part_detail, song_styles, summarize
-from .paths import normalize_platform, valongo_app_support_dir
+from .paths import normalize_platform, valongo_app_support_dir, valongo_system_dir
 from .runlog import log_helper_run
 
 SUPPORTED_LIVE_KINDS: frozenset[str] = frozenset({"casal", "trado", "reza"})
@@ -264,7 +264,7 @@ def pazo_link_binary(
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
 ) -> Path:
-    """Resolve `pazo-link` from the override, user home, or macOS system directory."""
+    """Resolve `pazo-link` from the override, user home, or system directory."""
     return _native_helper_binary(
         "pazo-link", "PAZO_LINK_BIN", home=home, platform_name=platform_name, env=env,
         system_fallback=True,
@@ -288,8 +288,12 @@ def _native_helper_binary(
     plat = normalize_platform(platform_name)
     exe_name = f"{name}.exe" if plat == "win32" else name
     user_binary = valongo_app_support_dir(resolved_home, platform_name=plat, env=source) / "bin" / exe_name
-    if system_fallback and plat == "darwin" and not user_binary.is_file():
-        system_binary = _MACOS_SYSTEM_BIN_DIR / exe_name
+    if system_fallback and not user_binary.is_file():
+        if plat == "darwin":
+            system_bin = _MACOS_SYSTEM_BIN_DIR
+        else:
+            system_bin = valongo_system_dir(platform_name=plat, env=source) / "bin"
+        system_binary = system_bin / exe_name
         if system_binary.is_file():
             return system_binary
     return user_binary
@@ -301,7 +305,7 @@ def pazo_midi_binary(
     platform_name: str | None = None,
     env: dict[str, str] | None = None,
 ) -> Path:
-    """Resolve `pazo-midi` from the override, user home, or macOS system directory."""
+    """Resolve `pazo-midi` from the override, user home, or system directory."""
     return _native_helper_binary(
         "pazo-midi", "PAZO_MIDI_BIN", home=home, platform_name=platform_name, env=env,
         system_fallback=True,
@@ -333,7 +337,8 @@ def probe_native_helper(binary: Path, *, timeout: float = 15.0) -> tuple[bool, s
     returncode: int | None = None
     try:
         proc = subprocess.run(
-            [str(binary), "--version"], capture_output=True, text=True, timeout=timeout, check=False
+            [str(binary), "--version"], capture_output=True, encoding="utf-8", errors="replace",
+            timeout=timeout, check=False
         )
         returncode = proc.returncode
         info = json.loads(proc.stdout)
@@ -357,7 +362,8 @@ def helper_build_version(binary: Path, *, timeout: float = 5.0) -> str | None:
     returncode: int | None = None
     try:
         proc = subprocess.run(
-            [str(binary), "--version"], capture_output=True, text=True, timeout=timeout, check=False
+            [str(binary), "--version"], capture_output=True, encoding="utf-8", errors="replace",
+            timeout=timeout, check=False
         )
         returncode = proc.returncode
         info = json.loads(proc.stdout)
@@ -936,7 +942,8 @@ class LiveBridgeClient:
             proc = subprocess.run(
                 [str(exe), command],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=self.timeout_seconds,
                 check=False,
             )

@@ -9,9 +9,13 @@ on:
 
 jobs:
   test:
-    # Hosted CI runs only in the public repository.
-    if: github.repository == 'valongo-audio/pazo'
-    runs-on: ubuntu-latest
+    # Hosted CI runs in the public repository; anywhere else, only when started by hand.
+    if: github.repository == 'valongo-audio/pazo' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
