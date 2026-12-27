@@ -4,10 +4,14 @@
 
 Work with your AI app as a creative partner. Develop drum arrangements in Trado, design kits in Reza, compose harmony and melodies in Casal, and create original Vital and Surge XT presets. Pazo Link brings ideas into your open DAW for live refinement. If your DAW has an MCP server, Pazo can also use it to add the tracks and route the plug-ins for you.
 
-- **Website & overview:** [valongoaudio.com/pazo](https://valongoaudio.com/pazo/)
+- **Website & overview:** [valongoaudio.com/pazo](https://valongoaudio.com/pazo/) · [Watch demo (1:25)](https://youtu.be/A92p1Vq8egw) · [YouTube channel](https://www.youtube.com/@ValongoAudio)
 - **Documentation:** [Pazo User Guide](https://valongoaudio.com/docs/pazo/) · [User Guide (repo)](docs/USER-GUIDE-PAZO.md) · [DAW MCP servers](https://valongoaudio.com/docs/daw-mcp-servers/) · [Trado & Pazo macOS Walkthrough](docs/TRADO-MACOS-WALKTHROUGH.md)
 - **Plug-in guides:** [Trado User Guide](https://valongoaudio.com/docs/trado/) · [Casal User Guide](https://valongoaudio.com/docs/casal/) · [Reza User Guide](https://valongoaudio.com/docs/reza/)
 - **More:** [Example prompts](https://valongoaudio.com/docs/pazo/#example-prompts) · [Pazo and Trado test report](https://valongoaudio.com/docs/pazo-benchmark/)
+
+[![Watch Pazo in action — One riff to a full editable DAW session (1:25)](https://img.youtube.com/vi/A92p1Vq8egw/maxresdefault.jpg)](https://youtu.be/A92p1Vq8egw)
+
+*Watch the [full 1:25 walkthrough](https://youtu.be/A92p1Vq8egw), the [44-second teaser](https://youtu.be/8LyRwRHJvSc), or the [vertical Short](https://youtube.com/shorts/wvp5GqKZfPQ) on [Valongo Audio's YouTube channel](https://www.youtube.com/@ValongoAudio).*
 
 ---
 
