@@ -36,6 +36,7 @@ def installed(tmp_path, monkeypatch):
     home = tmp_path / "home"
     factory = tmp_path / "factory"
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("PAZO_FACTORY_DIR", str(factory))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
     monkeypatch.setattr("pazo.paths.normalize_platform", lambda platform_name=None: "darwin")

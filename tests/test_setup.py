@@ -103,6 +103,7 @@ def test_setup_links_every_skill_and_registers_one_server(tmp_path: Path) -> Non
     assert (surge_pazo_skin_dir(home, platform_name="darwin", env={}) / "skin.xml").is_file()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="install.sh is a POSIX shell script; Windows has install.ps1")
 def test_install_sh_dry_run_touches_nothing(tmp_path: Path) -> None:
     installer = REPO_ROOT / "install.sh"
     home = tmp_path / "home"

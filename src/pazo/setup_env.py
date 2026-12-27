@@ -427,12 +427,13 @@ def _cleanup_stale_repo_skill_links(
         return
     skills_root = skills_src.resolve()
     for entry in sorted(target_dir.iterdir()):
-        if not entry.is_symlink():
+        if not _is_dir_link(entry):
             continue
         if entry.name in active_names:
             continue
         try:
-            raw_target = Path(os.readlink(entry))
+            # Windows prefixes the target with \\?\, which resolve() would keep.
+            raw_target = Path(os.readlink(entry).removeprefix("\\\\?\\"))
             resolved_target = (entry.parent / raw_target).resolve() if not raw_target.is_absolute() else raw_target.resolve()
         except OSError:
             continue
@@ -440,7 +441,7 @@ def _cleanup_stale_repo_skill_links(
             if dry_run:
                 print(f"  [WOULD CLEAN ] {label:18s} {entry}")
             else:
-                entry.unlink()
+                _remove_dir_link(entry)
                 print(f"  [CLEANED     ] {label:18s} {entry}")
 
 

@@ -409,6 +409,7 @@ def trado_map_load_paths(tmp_path, monkeypatch):
     workspace.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("APPDATA", str(home / "AppData/Roaming"))
     monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local/share"))
     monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(workspace))
@@ -651,6 +652,7 @@ def test_trado_offline_workflow(trado_workspace, monkeypatch):
     home = root / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     native_bin = os.environ.get("PAZO_TRADO_TEST_MIDI_BIN")
     fixtures = REPO_ROOT / "tests/fixtures/trado_workflow/v1"
     mapping = json.loads((fixtures / "mapping.json").read_text(encoding="utf-8"))

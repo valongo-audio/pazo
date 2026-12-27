@@ -9,6 +9,11 @@ from pathlib import Path
 
 from fake_pazo_midi import write_fake_pazo_midi
 
+# On Windows these win over the fake home a test passes: without them every path derives from that home.
+if sys.platform == "win32":
+    for _name in ("APPDATA", "LOCALAPPDATA"):
+        os.environ.pop(_name, None)
+
 # Tests never write the real support log; runlog tests pass their own env and home.
 os.environ["PAZO_LOG"] = "off"
 

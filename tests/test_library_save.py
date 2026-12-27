@@ -19,6 +19,7 @@ def place(tmp_path, monkeypatch):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(workspace))
     monkeypatch.setenv("PAZO_FACTORY_DIR", str(tmp_path / "factory"))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
