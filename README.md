@@ -63,7 +63,13 @@ On Windows and Linux, Pazo checks presets and kits statically and says that the 
 
 [![Watch the macOS installation guide (1:10)](https://img.youtube.com/vi/iGjTkvrLKTI/maxresdefault.jpg)](https://youtu.be/iGjTkvrLKTI)
 
-The video shows the macOS installer. Windows and Linux steps, including the SmartScreen warning of the unsigned Windows setup and how to uninstall, are in the [Trado & Casal README](https://github.com/valongo-audio/trado-casal#how-to-get-started).
+On Windows and Linux:
+
+[![Watch the Windows installation guide (1:10)](https://img.youtube.com/vi/WnMy7s0UTRU/maxresdefault.jpg)](https://youtu.be/WnMy7s0UTRU)
+
+[![Watch the Linux installation guide (1:10)](https://img.youtube.com/vi/DnnK8dsDZec/maxresdefault.jpg)](https://youtu.be/DnnK8dsDZec)
+
+The written Windows and Linux steps, including the SmartScreen warning of the unsigned Windows setup and how to uninstall, are in the [Trado & Casal README](https://github.com/valongo-audio/trado-casal#how-to-get-started).
 
 ### Install Pazo
 
