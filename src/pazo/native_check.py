@@ -24,7 +24,8 @@ def _run_midi_info(command: list[str]) -> subprocess.CompletedProcess[str]:
     started = time.monotonic()
     try:
         proc = subprocess.run(
-            command, capture_output=True, encoding="utf-8", errors="replace", timeout=CHECK_TIMEOUT_S, check=False
+            command, capture_output=True, encoding="utf-8", errors="replace", timeout=CHECK_TIMEOUT_S, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         log_helper_run("pazo-midi", "info", started, error=exc)

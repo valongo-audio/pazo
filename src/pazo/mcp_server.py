@@ -43,6 +43,7 @@ from .cli import detect_and_validate_asset_with_warnings
 from .diagnostics import build_diagnostics_bundle, mcp_bundle_path
 from .runlog import instrument_server, setup_logging
 from .doctor import run_doctor as _run_doctor
+from .midi_export import export_song_midi
 from .link import LiveSessionManager
 from .setup_env import resolve_repo_root
 from .style_library import installed_styles
@@ -156,7 +157,9 @@ def _workspace_root() -> Path:
     return pazo_workspace_dir()
 
 
-def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
+def _resolve_workspace_path(
+    relative_path: str, suffixes: frozenset[str] = _ALLOWED_WORKSPACE_SUFFIXES,
+) -> tuple[Path, Path]:
     """Resolve a user-supplied relative path safely inside the Pazo workspace root."""
     raw = (relative_path or "").strip()
     if not raw:
@@ -176,9 +179,9 @@ def _resolve_workspace_path(relative_path: str) -> tuple[Path, Path]:
 
     if candidate == ws_root:
         raise ValueError("relative_path must point to a file inside the workspace, not the root directory.")
-    if candidate.suffix.lower() not in _ALLOWED_WORKSPACE_SUFFIXES:
+    if candidate.suffix.lower() not in suffixes:
         raise ValueError(
-            f"Unsupported file extension {candidate.suffix!r}; allowed: {sorted(_ALLOWED_WORKSPACE_SUFFIXES)}"
+            f"Unsupported file extension {candidate.suffix!r}; allowed: {sorted(suffixes)}"
         )
     return ws_root, candidate
 
@@ -907,12 +910,12 @@ def tool_compare_preset_audio(
     )
 
 
-def _resolve_vital_tool_path(raw_path: str) -> Path:
+def _resolve_vital_tool_path(raw_path: str, suffixes: frozenset[str] = _ALLOWED_WORKSPACE_SUFFIXES) -> Path:
     """Resolve an absolute/~ path directly, or a relative path under ~/Music/Pazo/."""
     p = Path(raw_path).expanduser()
     if p.is_absolute():
         return p
-    _, target = _resolve_workspace_path(raw_path)
+    _, target = _resolve_workspace_path(raw_path, suffixes)
     return target
 
 
@@ -925,6 +928,31 @@ def tool_export_vstpreset(
         )
     except (ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
+
+
+def tool_export_midi(
+    source_path: str,
+    output_path: str,
+    track: str | int | None = None,
+    kit_path: str | None = None,
+    bpm: float | None = None,
+    time_sig: str | None = None,
+    bars: int | None = None,
+    events_json_path: str | None = None,
+    plugin: str | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    try:
+        return export_song_midi(
+            _resolve_vital_tool_path(source_path), _resolve_vital_tool_path(output_path, frozenset({".mid"})),
+            plugin=plugin,
+            track=track, kit_path=_resolve_vital_tool_path(kit_path) if kit_path else None, bpm=bpm,
+            time_sig=time_sig, bars=bars,
+            events_json_path=_resolve_vital_tool_path(events_json_path) if events_json_path else None,
+            overwrite=overwrite,
+        )
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "code": "invalid_input", "error": str(exc)}
 
 
 def _attach_optional_synth_exports(
@@ -1336,7 +1364,7 @@ def _described(text: str) -> Any:
 
 
 _SUITE_INSTRUCTIONS = (
-    "Pazo orchestrates Trado, Reza, Casal, Vital, Surge XT and macOS Arturia: authoring, validation "
+    "Pazo orchestrates Trado, Reza, Casal, Vital, Surge XT and Arturia: authoring, validation "
     "and live editing of open sessions over Link (plus any optional connected DAW MCP). Use what is "
     "installed (see doctor): if a request needs a plug-in or helper that is missing, say so and continue with the "
     "rest. " + _UI_RULE
@@ -1554,7 +1582,7 @@ def create_mcp_server() -> Any:
         instrument: str, output_path: str, preset_name: str, params: dict[str, Any],
         source_path: str | None = None, overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Author an original Arturia preset (.vstpreset or macOS AU .aupreset) from the installed Default template or a prior Valongo Audio preset, with reload and AU render checks."""
+        """Author an original Arturia preset (.vstpreset; on macOS also AU .aupreset) from the installed Default template or a prior Valongo Audio preset, with reload checks, plus an AU render check on macOS."""
         return tool_create_arturia_preset(instrument, output_path, preset_name, params, source_path, overwrite)
 
     @mcp.tool()
@@ -1571,7 +1599,7 @@ def create_mcp_server() -> Any:
         preset_path: str | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Export an indexed preset from the local Arturia catalog into a verified .vstpreset or macOS AU .aupreset file without altering vendor metadata."""
+        """Export an indexed preset from the local Arturia catalog into a verified .vstpreset (on macOS also AU .aupreset) file without altering vendor metadata."""
         return tool_export_arturia_preset(instrument, output_path, preset_id, preset_name, preset_path, overwrite)
 
     @mcp.tool()
@@ -1595,6 +1623,24 @@ def create_mcp_server() -> Any:
     ) -> dict[str, Any]:
         """Convert an existing Vital (.vital), Surge XT (.fxp) or Reza (.rezakit/.rezavoice) preset into a .vstpreset for VST3 hosts, on any OS. The sound and its author are kept. For Arturia use export_arturia_preset."""
         return tool_export_vstpreset(kind, source_path, output_path, overwrite)
+
+    @mcp.tool()
+    def export_midi(
+        source_path: str,
+        output_path: str,
+        track: str | int | None = None,
+        kit_path: str | None = None,
+        bpm: float | None = None,
+        time_sig: str | None = None,
+        bars: int | None = None,
+        events_json_path: str | None = None,
+        plugin: Literal["trado", "casal"] | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """Export a Trado (.tradosong/.song) or Casal (.casalsong) song to a .mid file with the plugins' real engine (`pazo-midi render`), on macOS, Windows and Linux. In a Casal song with several tracks, `track` (name or number) picks one. `kit_path` applies a Trado note map. To export what was edited live, first write the .tradosong/.casalsong from the open session, then call this."""
+        return tool_export_midi(
+            source_path, output_path, track, kit_path, bpm, time_sig, bars, events_json_path, plugin, overwrite
+        )
 
     @mcp.tool()
     def create_surge_preset(

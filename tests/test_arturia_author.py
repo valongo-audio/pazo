@@ -363,7 +363,7 @@ def test_version_platform_and_audio_failure_handling(tmp_path, monkeypatch):
     # Non-macOS platform
     _seed_fake_arturia_env(tmp_path, monkeypatch, instrument="Mini V4")
     monkeypatch.setattr("pazo.arturia_author.normalize_platform", lambda *a, **k: "linux")
-    with pytest.raises(ArturiaPresetError, match="macOS only"):
+    with pytest.raises(ArturiaPresetError, match="macOS and Windows only"):
         create_arturia_preset("Mini V4", tmp_path / "lin.vstpreset", "Linux", {"cutoff": 0.5})
 
     # Host fails to preserve parameter or changes class ID
@@ -553,6 +553,40 @@ def test_export_arturia_preset_preserves_metadata_and_guards(tmp_path, monkeypat
     cli_out = tmp_path / "cli-export.vstpreset"
     assert cli_main(["arturia", "export", "Mini V4", str(cli_out), "--id", "101"]) == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
+
+
+def test_windows_authoring_and_export(tmp_path, monkeypatch):
+    import pazo.arturia_author as aa
+
+    real_validate_audio = aa._validate_audio
+    arturia_dir, root, bundle, _init = _seed_fake_arturia_env(tmp_path, monkeypatch, instrument="Mini V4")
+    monkeypatch.setattr(aa, "normalize_platform", lambda *a, **k: "win32")
+    monkeypatch.setattr(aa, "_validate_audio", real_validate_audio)
+    monkeypatch.setattr(aa, "run_au_render_batch", lambda *a, **k: pytest.fail("rendered an Audio Unit"))
+    monkeypatch.setattr("pazo.arturia_catalog._read_windows_pe_version_info",
+                        lambda binary: ("Arturia", AUTHORING_VERSIONS["Mini V4"]))
+    dll = bundle / "Contents/x86_64-win" / bundle.name
+    dll.parent.mkdir(parents=True)
+    dll.write_bytes(b"MZ")
+    factory = root / "Mini V4/Factory/Factory/Funk Bass"
+    factory.write_bytes(_fake_archive("Mini V4", name="Funk Bass", pack="Factory", author="Arturia"))
+    _seed_fake_catalog_db(root, [(101, "Funk Bass", factory.as_posix(), "Factory", 0)])
+
+    out = tmp_path / "win.vstpreset"
+    created = create_arturia_preset("Mini V4", out, "Windows Bass", {"cutoff": 0.5})
+    assert created["ok"] and created["format"] == "vstpreset" and out.is_file()
+    assert created["audio"] == {"status": "unavailable", "reason": "Offline AU audio validation is macOS-only"}
+    exported = export_arturia_preset("Mini V4", tmp_path / "catalog.vstpreset", preset_id=101)
+    assert exported["ok"] and exported["origin"] == "factory"
+    with pytest.raises(ArturiaPresetError, match="outside the installed Arturia library"):
+        create_arturia_preset("Mini V4", arturia_dir / "bad.vstpreset", "Bad", {"cutoff": 0.5})
+
+    # An Audio Unit preset is refused before any plug-in runs.
+    monkeypatch.setattr(aa, "_roundtrip", lambda *a: pytest.fail("started the VST3 host"))
+    with pytest.raises(ArturiaPresetError, match="use a .vstpreset"):
+        create_arturia_preset("Mini V4", tmp_path / "no.aupreset", "No", {"cutoff": 0.5})
+    with pytest.raises(ArturiaPresetError, match="use a .vstpreset"):
+        export_arturia_preset("Mini V4", tmp_path / "no.aupreset", preset_id=101)
 
 
 def test_real_installed_arturia_catalog_export(tmp_path):

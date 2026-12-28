@@ -389,7 +389,7 @@ def test_registry(trado_workspace):
         "validate_audio", "compare_preset_audio", "create_vital_preset", "edit_vital_preset",
         "describe_vital_preset", "list_vital_parameters", "create_surge_preset", "edit_surge_preset",
         "describe_surge_preset", "list_surge_parameters", "create_arturia_preset", "describe_arturia_preset",
-        "export_arturia_preset", "list_arturia_parameters", "export_aupreset", "export_vstpreset",
+        "export_arturia_preset", "list_arturia_parameters", "export_aupreset", "export_vstpreset", "export_midi",
     }
     assert [prompt.name for prompt in asyncio.run(server.list_prompts())] == ["pazo"]
     load_schema = tools["save_to_library"]

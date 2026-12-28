@@ -54,7 +54,7 @@ Install or update Trado, Casal and Pazo together, from the same release.
 
 ### What needs macOS
 
-Writing and validating songs, styles, note maps, kits and presets, live editing over Pazo Link and `.vstpreset` export work on the three systems. These need macOS: `.aupreset` export, offline audio validation and reference comparison (they render through the Audio Units), and Arturia preset design and catalog export. On Windows and Linux, Pazo checks presets and kits statically and says that the audio was not checked.
+Writing and validating songs, styles, note maps, kits and presets, live editing over Pazo Link and `.vstpreset` export work on the three systems. Arturia preset design and catalog export work on macOS and Windows. These need macOS: `.aupreset` export, offline audio validation and reference comparison (they render through the Audio Units). On Windows and Linux, Pazo checks presets and kits statically and says that the audio was not checked.
 
 ### Folders by system
 
@@ -456,7 +456,7 @@ Host support for preset formats and controls varies. The following workflows are
 
 ## Arturia tools
 
-Pazo's Arturia integration on macOS lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` or `.aupreset` files. Preset authoring adapters in beta 16 cover 20 synths: Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V, SEM V3, Solina V2, MiniBrute V, Memory V, Synthx V, Jup-8000 V, SQ80 V, Prophet-VS V, CZ V, DX7 V, and Matrix-12 V2. Compatibility depends on the installed instrument version.
+Pazo's Arturia integration on macOS and Windows lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` files, or `.aupreset` on macOS. On Windows the audio of a new preset is not checked. Preset authoring adapters in beta 16 cover 20 synths: Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V, SEM V3, Solina V2, MiniBrute V, Memory V, Synthx V, Jup-8000 V, SQ80 V, Prophet-VS V, CZ V, DX7 V, and Matrix-12 V2. Compatibility depends on the installed instrument version.
 
 - `list_catalog` with `arturia_instruments` or `arturia_presets` discovers installed instruments and local preset metadata.
 - `list_arturia_parameters` lists the controls and MIDI CC mappings available for supported authoring instruments.
@@ -513,7 +513,8 @@ If your AI app accepts audio, you can attach a short bounce of your track to pro
 | Trado note maps | `create_trado_note_map`, `validate_trado_note_map` | Build and check a custom kit map. |
 | Vital | `create_vital_preset`, `edit_vital_preset`, `describe_vital_preset`, `list_vital_parameters` | Design, edit and inspect `.vital` presets. |
 | Surge XT | `create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters` | Design, edit and inspect `.fxp` presets. |
-| Arturia (macOS) | `list_catalog`, `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset` | Discover local instruments and presets, inspect supported controls, author and export host presets. |
+| Arturia (macOS, Windows) | `list_catalog`, `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset` | Discover local instruments and presets, inspect supported controls, author and export host presets. |
+| MIDI `.mid` | `export_midi` | Render a Trado or Casal song to a Standard MIDI File with the plug-ins' own engine, on macOS, Windows and Linux. CLI: `pazo export-midi <song> --out <file.mid>`. |
 | VST3 `.vstpreset` | `export_vstpreset`, `create_vital_preset`, `create_surge_preset`, `create_arturia_preset`, `export_arturia_preset` | Write a standard VST3 preset when you create a sound, or convert an existing Vital, Surge XT, Reza or Arturia one. |
 | Audio Unit `.aupreset` (macOS) | `export_aupreset` | Convert a Vital, Surge XT, Reza, or Arturia preset into a reload-verified macOS `.aupreset` plist. |
 | Live DAW editing | `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit` | Read open instances, fill or edit them, and undo. |

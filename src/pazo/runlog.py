@@ -39,7 +39,7 @@ _SAFE_KEYS = frozenset(
 )
 # Closed sets: any other value is written as "other", so a path or a message can never reach the log.
 HELPER_NAMES = frozenset({"pazo-link", "pazo-midi", "pazo-reza"})
-HELPER_SUBCOMMANDS = frozenset({"version", "list", "pull", "push", "info"})
+HELPER_SUBCOMMANDS = frozenset({"version", "list", "pull", "push", "info", "render"})
 HELPER_STATUSES = frozenset({"ok", "nonzero", "timeout", "spawn_failed", "no_link", "busy", "bad_contract"})
 
 _state: dict[str, Any] = {"path": None, "handler": None}
