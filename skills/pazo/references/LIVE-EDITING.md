@@ -94,7 +94,8 @@ A live request for an intro, a build, a new part or a preset is composition, not
    - **Reza**, one `.rezakit`: `master` and the 16 voices as the attributes of `<MASTER>` and `<VOICE>` (`format_guide("reza")` has the full file).
    - **Presets:** copy the `.vital` / `.fxp` files you made. Link cannot read a synth: what the user changed in its window is only in the DAW project.
 3. **Check:** `validate_asset` on every file, and the same part count and `bars` as the live view. Give the full path of the folder and remind the user to save the project too.
-4. **After a reopen**, `read_live_session` and compare with the export. If an instance came back older, say which and offer to restore it (`payload` with `replace_all: true`, or the user opens the file in the plug-in).
+4. **MIDI files.** When the user asks for `.mid` files, or to turn Trado or Casal tracks into editable MIDI clips, export as above and call `export_midi` on the `.tradosong` / `.casalsong` (a Casal song with several tracks: once per `track`). Never approximate the notes by hand or run `pazo-midi` from a shell.
+5. **After a reopen**, `read_live_session` and compare with the export. If an instance came back older, say which and offer to restore it (`payload` with `replace_all: true`, or the user opens the file in the plug-in).
 
 ## Recipes and styles over Link
 

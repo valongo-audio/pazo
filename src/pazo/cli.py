@@ -159,6 +159,26 @@ def cmd_vst_preset(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_export_midi(args: argparse.Namespace) -> int:
+    """Export a Trado or Casal song as a MIDI file through `pazo-midi render`."""
+    from .midi_export import export_song_midi
+
+    try:
+        res = export_song_midi(
+            args.source, args.out, plugin=args.plugin, track=args.track, kit_path=args.kit, bpm=args.bpm,
+            time_sig=args.time_sig, bars=args.bars, events_json_path=args.events_json, overwrite=args.overwrite,
+        )
+    except (OSError, ValueError) as exc:
+        res = {"ok": False, "error": str(exc)}
+    if not res["ok"]:
+        print(f"pazo export-midi: error — {res['error']}")
+        return 1
+    print(f"pazo export-midi: wrote {res['path']} ({res['bars']} bars, {res['events']} events)")
+    if "events_json" in res:
+        print(f"pazo export-midi: wrote {res['events_json']}")
+    return 0
+
+
 def cmd_doctor() -> int:
     """Check installed plugins, prerequisites, AI schema compatibility, audio validation, and live bridge."""
     report = run_doctor()
@@ -624,6 +644,18 @@ def _main(argv: list[str] | None = None) -> int:
     p_vstpreset.add_argument("out", help="Output .vstpreset path")
     p_vstpreset.add_argument("--overwrite", action="store_true", help="Overwrite an existing .vstpreset file")
 
+    p_midi = sub.add_parser("export-midi", help="Export a Trado or Casal song to a .mid file")
+    p_midi.add_argument("source", help="Source song (.tradosong, .song or .casalsong)")
+    p_midi.add_argument("--out", required=True, help="Output .mid path")
+    p_midi.add_argument("--track", help="Casal track, by name or number")
+    p_midi.add_argument("--kit", help="Trado note map to apply")
+    p_midi.add_argument("--bpm", type=float, help="Tempo (20 to 999)")
+    p_midi.add_argument("--time-sig", help="Time signature, for example 4/4 or 7/8")
+    p_midi.add_argument("--bars", type=int, help="Number of bars to render")
+    p_midi.add_argument("--events-json", help="Also write the raw events as .json")
+    p_midi.add_argument("--plugin", choices=("trado", "casal"), help="When the file extension does not tell")
+    p_midi.add_argument("--overwrite", action="store_true", help="Overwrite existing outputs")
+
     args = parser.parse_args(argv)
     log_event("cli", command=args.command or "none")
     if args.command == "doctor":
@@ -662,6 +694,8 @@ def _main(argv: list[str] | None = None) -> int:
         return cmd_au_preset(args)
     if args.command == "vst-preset":
         return cmd_vst_preset(args)
+    if args.command == "export-midi":
+        return cmd_export_midi(args)
 
     parser.print_help()
     return 0

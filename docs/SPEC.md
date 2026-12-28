@@ -441,6 +441,10 @@ Four test modules run against the real helpers of a casal-trado build, with noth
 
 The AI client independently connects to a DAW MCP and discovers its documented tools. Pazo has no dependency on external DAW MCP packages, versions, endpoints or tool schemas. Pazo setup and uninstall manage Pazo's own entries only. See [DAW-MCPS.md](DAW-MCPS.md) for examples and links.
 
+### MIDI export
+
+`export_midi` (MCP) and `pazo export-midi <song> --out <file.mid>` (CLI) render a `.tradosong` / `.song` or `.casalsong` with `pazo-midi render` (contract 1, §11.1), on macOS, Windows and Linux: the plug-ins' own engine, never notes rebuilt by Pazo. `track` picks a Casal track, `kit_path` applies a Trado note map, and `events_json_path` also writes the raw events. To export what was edited live, the song is first written from the open session.
+
 ### `.vstpreset` export
 
 `export_vstpreset` (MCP) and `pazo vst-preset <vital|surge|reza>` (CLI) convert an existing `.vital`, `.fxp`, `.rezakit` or `.rezavoice` with the layouts of §2.3 and §2.4, on any platform. The sound and its author are kept and Pazo's authoring rules are not applied, so third-party presets convert too; a `.rezavoice` is placed alone in a neutral 16-voice kit. Arturia uses `export_arturia_preset`. Trado and Casal have no preset export: Link and their own browsers load songs and styles.

@@ -873,7 +873,8 @@ def _roundtrip(bundle: Path, comp: bytes, cont: bytes) -> tuple[str, bytes, byte
         try:
             proc = subprocess.run([sys.executable, str(Path(__file__).with_name('_arturia_vst3.py')),
                                    str(bundle), str(root / 'input-comp'), str(root / 'input-cont'), td],
-                                  capture_output=True, text=True, timeout=60)
+                                  capture_output=True, text=True, errors='replace', timeout=60,
+                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             if proc.returncode != 0:
                 raise ArturiaPresetError(f'Arturia VST3 host failed (exit {proc.returncode}): {(proc.stderr or proc.stdout)[-500:]}')
             cid = json.loads((root / 'info.json').read_text())['class_id']
@@ -920,6 +921,8 @@ def _verify(raw: bytes, adapter: Adapter, name: str, params: dict[str, float]) -
 
 
 def _validate_audio(instrument: str, adapter: Adapter, state: bytes, params: dict[str, float]) -> dict[str, Any]:
+    if normalize_platform() != 'darwin':
+        return {'status': 'unavailable', 'reason': 'Offline AU audio validation is macOS-only'}
     import numpy as np
 
     try:
@@ -938,11 +941,15 @@ def _validate_audio(instrument: str, adapter: Adapter, state: bytes, params: dic
     return {'status': 'ok', 'sample_rate': sr, 'rms': rms, 'peak': peak, 'parameters_verified': len(params)}
 
 
+_AUPRESET_ELSEWHERE = '.aupreset is a macOS Audio Unit format; use a .vstpreset output on this system'
+
+
 def _installed(instrument: str) -> tuple[Path, Path]:
-    root = arturia_preset_root()
-    if normalize_platform() != 'darwin' or root is None:
-        raise ArturiaPresetError('Arturia authoring is currently verified on macOS only')
-    bundle = arturia_vst3_bundles(default_vst3_dirs()).get(instrument)
+    plat = normalize_platform()
+    root = arturia_preset_root(platform_name=plat)
+    if plat not in ('darwin', 'win32') or root is None:
+        raise ArturiaPresetError('Arturia authoring is supported on macOS and Windows only')
+    bundle = arturia_vst3_bundles(default_vst3_dirs(platform_name=plat), platform_name=plat).get(instrument)
     if bundle is None:
         raise ArturiaPresetError(f'{instrument} VST3 is not installed')
     if bundle['version'] != AUTHORING_VERSIONS[instrument]:
@@ -980,7 +987,7 @@ def create_arturia_preset(instrument: str, output_path: str | Path, preset_name:
                           overwrite: bool = False) -> dict[str, Any]:
     """Create from the vendor's neutral init template or edit a prior Pazo preset.
 
-    Writes `.vstpreset` or macOS Audio Unit `.aupreset` (inferred from `output_path`).
+    Writes `.vstpreset` (macOS and Windows) or Audio Unit `.aupreset` (macOS), inferred from `output_path`.
     No output is published until a fresh plugin instance has reloaded the state and
     the optional AU host has verified the requested controls and audible output.
     """
@@ -992,6 +999,8 @@ def create_arturia_preset(instrument: str, output_path: str | Path, preset_name:
     suffix = target.suffix.lower()
     if suffix not in ('.vstpreset', '.aupreset'):
         raise ArturiaPresetError('Arturia output must be a .vstpreset or .aupreset file')
+    if suffix == '.aupreset' and normalize_platform() != 'darwin':
+        raise ArturiaPresetError(_AUPRESET_ELSEWHERE)
     if target.exists() and not overwrite:
         raise ArturiaPresetError(f'Output already exists: {target}')
     bundle, root = _installed(instrument)
@@ -1085,18 +1094,22 @@ def export_arturia_preset(
     """
     if preset_id is None and not (preset_name and preset_name.strip()) and preset_path is None:
         raise ArturiaPresetError('Provide preset_id, preset_name, or preset_path from the Arturia catalog')
-    root = arturia_preset_root()
-    if normalize_platform() != 'darwin' or root is None:
-        raise ArturiaPresetError('Arturia catalog export is currently verified on macOS only')
+    plat = normalize_platform()
+    root = arturia_preset_root(platform_name=plat)
+    if plat not in ('darwin', 'win32') or root is None:
+        raise ArturiaPresetError('Arturia catalog export is supported on macOS and Windows only')
     target = Path(output_path).expanduser().resolve()
     suffix = target.suffix.lower()
     if suffix not in ('.vstpreset', '.aupreset'):
         raise ArturiaPresetError('Arturia output must be a .vstpreset or .aupreset file')
+    if suffix == '.aupreset' and plat != 'darwin':
+        raise ArturiaPresetError(_AUPRESET_ELSEWHERE)
     if target.exists() and not overwrite:
         raise ArturiaPresetError(f'Output already exists: {target}')
     if target.is_relative_to(root.resolve()) or target.is_relative_to(root.parent.resolve()):
         raise ArturiaPresetError('Choose an output outside the installed Arturia library')
-    catalog = read_arturia_catalog(preset_root=root, vst3_dirs=default_vst3_dirs())
+    catalog = read_arturia_catalog(preset_root=root, vst3_dirs=default_vst3_dirs(platform_name=plat),
+                                   platform_name=plat)
     if catalog.warning:
         raise ArturiaPresetError(catalog.warning)
     by_name = {item['name']: item for item in catalog.instruments}

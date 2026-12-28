@@ -1,6 +1,6 @@
 """A fake `pazo-midi` executable that follows contract 1 (SPEC §11.1).
 
-`--version`, `render --state --out --bpm --time-sig`, `info --state` and
+`--version`, `render --song --out` (with its options), `render --state --out --bpm --time-sig`, `info --state` and
 `info --song --plugin` and `info --style --plugin` print one JSON object and exit 0 ok, 1 input rejected, 2 usage, 3 output I/O, 4 render.
 Every call is appended to `<binary>.log` as one JSON line.
 """
@@ -72,6 +72,22 @@ if command == "info" and "--style" in options:
         fail("invalid_input", CONFIG["reject_style"], 1)
     reply({{"status": "ok", "id": style.get("id", ""), "name": style.get("name", ""),
             "warnings": CONFIG["style_warnings"]}})
+if command == "render" and "--song" in options:
+    known = {{"--song", "--kit", "--track", "--out", "--bpm", "--time-sig", "--bars", "--events-json", "--plugin"}}
+    if set(options) - known or "--out" not in options:
+        fail("usage", "unknown or missing option", 2)
+    with open(__file__ + ".log", "a", encoding="utf-8") as log:
+        log.write(json.dumps({{"args": args}}) + "\\n")
+    if CONFIG["reject_song"]:
+        fail("invalid_input", CONFIG["reject_song"], 1)
+    out = Path(options["--out"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(bytes.fromhex("4d546864000000060000000101e04d54726b0000000400ff2f00"))
+    if "--events-json" in options:
+        Path(options["--events-json"]).write_text('[{{"sample": 0, "bytes": [144, 36, 100]}}]', encoding="utf-8")
+    parts = [dict(part, index=i + 1) for i, part in enumerate(CONFIG["parts"])]
+    bars = int(options.get("--bars", sum(part["bars"] for part in parts)))
+    reply({{"status": "ok", "out": str(out), "bars": bars, "duration_s": bars * 2.0, "events": 2, "parts": parts}})
 allowed = {{"--state", "--time-sig"}} | ({{"--out", "--bpm"}} if command == "render" else set())
 if set(options) - allowed or "--state" not in options:
     fail("usage", "unknown or missing option", 2)

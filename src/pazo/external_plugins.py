@@ -21,7 +21,7 @@ def default_vst3_dirs(
     if plat == "darwin":
         return [Path("/Library/Audio/Plug-Ins/VST3"), h / "Library/Audio/Plug-Ins/VST3"]
     if plat == "win32":
-        common = source.get("COMMONPROGRAMFILES", r"C:\Program Files\Common Files")
+        common = source.get("COMMONPROGRAMFILES", "").strip() or r"C:\Program Files\Common Files"
         local = source.get("LOCALAPPDATA", "").strip()
         dirs = [Path(common) / "VST3"]
         if local:

@@ -1,6 +1,6 @@
 ---
 name: pazo
-description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital, Surge XT and macOS Arturia. Fills and edits the tracks open in the DAW over Link, with an optional DAW MCP. Use to compose or live-edit a session.
+description: Prompt-to-DAW orchestrator for Trado, Reza, Casal, Vital, Surge XT and Arturia. Fills and edits the tracks open in the DAW over Link, with an optional DAW MCP. Use to compose or live-edit a session.
 ---
 
 # Pazo — Prompt-to-DAW Orchestrator
@@ -85,5 +85,7 @@ Then, only if something is worth reusing, ask **once** for the whole session whe
 ## After Delivery
 
 For open-session changes, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, DAW MCP metering and requested changes, export). New sections, tracks or sounds follow CREATIVE-DIRECTION. Never rebuild over an open project silently.
+
+`.mid` files or editable MIDI clips: `export_midi` on the exported song, never by hand or shell.
 
 **Operate the DAW or plug-in UI only when the user asks** (Computer Use, `osascript`, Accessibility), never on your own initiative, and never touch transport on your own. Use Link, files or a DAW MCP first ([references/LIVE-EDITING.md](references/LIVE-EDITING.md)); if a step needs a click, check the DAW MCP's tools first, else ask in one short sentence: the user does it or asks you to (*Reload* too).

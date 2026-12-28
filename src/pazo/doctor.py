@@ -187,9 +187,20 @@ def _arturia_version_mismatches(instruments: list[dict[str, Any]]) -> list[dict[
     ]
 
 
-def _arturia_audio_validation(ready: list[str], home: Path, *, compiler_ready: bool) -> dict[str, Any]:
+def _arturia_audio_validation(
+    ready: list[str], home: Path, *, compiler_ready: bool, platform_name: str | None = None,
+) -> dict[str, Any]:
     """Whether `create_arturia_preset` can render what it writes. Looks for the Audio Units; opens none."""
-    missing = [name for name in ready if not arturia_au_installed(name, home=home)]
+    plat = normalize_platform(platform_name)
+    if plat != "darwin":
+        return {
+            "available": False,
+            "status": "unavailable",
+            "extensions": ".vstpreset",
+            "plugin_path": "",
+            "reason": f"Offline AU audio validation is macOS-only (current platform: {plat}).",
+        }
+    missing = [name for name in ready if not arturia_au_installed(name, home=home, platform_name=plat)]
     if not ready:
         reason = "No installed instrument is in a version verified for authoring."
     elif not compiler_ready:
@@ -223,7 +234,7 @@ def _check_bundle_capabilities(
             "midi_export",
             "pazo-midi MIDI Export",
             pazo_midi_binary,
-            "Trado/Casal song and style checks by the plugin's own loader",
+            "Trado/Casal song and style checks by the plugin's own loader, and song to MIDI export (`export_midi`)",
             "Install Trado/Casal with MIDI export support (`pazo-midi` in Valongo Audio/bin, or set PAZO_MIDI_BIN).",
         ),
         (
@@ -556,7 +567,7 @@ def run_doctor(
     ready = [i["name"] for i in arturia.instruments if i["authoring_supported"]]
     if arturia.instruments:
         audio_validation["by_type"]["arturia"] = _arturia_audio_validation(
-            ready, resolved_home, compiler_ready=audio_validation["compiler_ready"]
+            ready, resolved_home, compiler_ready=audio_validation["compiler_ready"], platform_name=plat
         )
     report: dict[str, Any] = {
         "version": __version__,

@@ -1,19 +1,19 @@
 ---
 name: arturia-preset
-description: "Design and validate original .vstpreset / .aupreset patches for twenty verified Arturia V Collection synths on macOS, browse the read-only Arturia catalog, and export catalog presets."
+description: "Design and validate original .vstpreset / .aupreset patches for twenty verified Arturia V Collection synths on macOS and Windows (.aupreset: macOS), browse the read-only Arturia catalog, and export catalog presets."
 ---
 
 # Arturia Preset Authoring
 
-Design original `.vstpreset` or macOS `.aupreset` patches from Arturia's neutral `Default` init templates, or export indexed catalog presets with `pazo-mcp` (`list_catalog`, `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset`, `export_aupreset`), standalone or for a Pazo session.
+Design original `.vstpreset` (macOS, Windows) or `.aupreset` (macOS) patches from Arturia's neutral `Default` init templates, or export indexed catalog presets with `pazo-mcp` (`list_catalog`, `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset`, `export_aupreset`), standalone or for a Pazo session.
 
 ## Prerequisites
 
 Call `doctor` first unless the environment was already checked in this conversation.
 
-- Required for authoring: macOS and one of the twenty verified Arturia VST3 models reported with `authoring_supported: true` in `doctor().arturia.instruments` (see `references/AUTHORING.md` for the full list).
-- Recommended: the matching Audio Unit (`.component`) for offline AU parameter and audible-render checks during creation, and `.aupreset` export for macOS AU hosts.
-- Catalog-only instruments (`authoring_supported: false` in `doctor`) can be queried via `list_catalog(category="arturia_presets")` / `list_catalog(category="arturia_instruments")` and exported to `.vstpreset`/`.aupreset` via `export_arturia_preset`, never authored from scratch.
+- Required for authoring: macOS or Windows and one of the twenty verified Arturia VST3 models reported with `authoring_supported: true` in `doctor().arturia.instruments` (see `references/AUTHORING.md` for the full list).
+- macOS only: the matching Audio Unit (`.component`, recommended) for offline AU parameter and audible-render checks during creation, and `.aupreset` export. On Windows, report the audio as not checked.
+- Catalog-only instruments (`authoring_supported: false` in `doctor`) can be queried via `list_catalog(category="arturia_presets")` / `list_catalog(category="arturia_instruments")` and exported to `.vstpreset` (or `.aupreset` on macOS) via `export_arturia_preset`, never authored from scratch.
 
 ## Brief & Questions
 
@@ -37,7 +37,7 @@ Read `references/AUTHORING.md` (or `format_guide("arturia")`) for per-synth cont
 
 ## Output Destination
 
-Write `.aupreset` (preferred for macOS AU hosts: Logic, Ableton AU, LUNA, Studio Pro AU, REAPER AU) or `.vstpreset` to `~/Music/Pazo/<slug>/presets/` or the user's path. Never write inside `/Library/Arturia`. Existing files require `overwrite=true`.
+Write `.aupreset` (preferred for macOS AU hosts: Logic, Ableton AU, LUNA, Studio Pro AU, REAPER AU) or `.vstpreset` (the only format on Windows) to `~/Music/Pazo/<slug>/presets/` or the user's path. Never write inside `/Library/Arturia` or `C:\ProgramData\Arturia`. Existing files require `overwrite=true`.
 
 ## Validation
 

@@ -1,4 +1,4 @@
-"""Private macOS subprocess for Arturia VST3 state I/O.
+"""Private macOS and Windows subprocess for Arturia VST3 state I/O.
 
 Uses the VST3 factory, IComponent, IEditController and IBStream interfaces.
 The parent process applies timeouts and never loads native plugin code itself.
@@ -10,22 +10,46 @@ import ctypes as C
 import json
 import os
 import plistlib
+import struct
 import sys
+import traceback
 from pathlib import Path
 
 
+IS_WIN = sys.platform == 'win32'
+FUNCTYPE = C.WINFUNCTYPE if IS_WIN else C.CFUNCTYPE
 IUnknown = C.c_void_p
 Result = C.c_int32
-IID_UNKNOWN = bytes.fromhex('0000000000000000C000000000000046')
-IID_PF2 = bytes.fromhex('0007B650F24B4C0BA464EDB9F00B2ABB')
-IID_STREAM = bytes.fromhex('C3BF6EA2309947529B6BF9901EE33E9B')
-IID_COMPONENT = bytes.fromhex('E831FF31F2D54301928EBBEE25697802')
-IID_CONTROLLER = bytes.fromhex('DCD7BBE37742448DA874AACC979C759E')
+# The SDK builds Windows plug-ins COM_COMPATIBLE: other TUID byte order and HRESULT codes.
+K_NO_INTERFACE = -2147467262 if IS_WIN else -1
+K_INVALID_ARGUMENT = -2147024809 if IS_WIN else 2
+
+
+def _swap_guid(raw16: bytes, source: str, target: str) -> bytes:
+    return struct.pack(target + 'IHH8s', *struct.unpack(source + 'IHH8s', raw16))
+
+
+def _tuid(hex32: str, com: bool = IS_WIN) -> bytes:
+    """Native TUID bytes of a class or interface ID written as `FUID::toString()` does."""
+    raw = bytes.fromhex(hex32)
+    return _swap_guid(raw, '>', '<') if com else raw
+
+
+def _cid_to_fuid_hex(raw16: bytes, com: bool = IS_WIN) -> str:
+    """The canonical hex form, as stored in `.vstpreset` files, of native TUID bytes."""
+    return (_swap_guid(raw16, '<', '>') if com else raw16).hex().upper()
+
+
+IID_UNKNOWN = _tuid('0000000000000000C000000000000046')
+IID_PF2 = _tuid('0007B650F24B4C0BA464EDB9F00B2ABB')
+IID_STREAM = _tuid('C3BF6EA2309947529B6BF9901EE33E9B')
+IID_COMPONENT = _tuid('E831FF31F2D54301928EBBEE25697802')
+IID_CONTROLLER = _tuid('DCD7BBE37742448DA874AACC979C759E')
 
 
 def method(obj, index, result, *arguments):
     table = C.cast(obj, C.POINTER(C.POINTER(IUnknown)))[0]
-    function = C.CFUNCTYPE(result, IUnknown, *arguments)(table[index])
+    function = FUNCTYPE(result, IUnknown, *arguments)(table[index])
     return lambda *args: function(obj, *args)
 
 
@@ -64,11 +88,11 @@ class MemoryStream:
                 obj[0] = this
                 return 0
             obj[0] = None
-            return -1
+            return K_NO_INTERFACE
 
         def read(this, buffer, count, actual):
             if count < 0:
-                return 2
+                return K_INVALID_ARGUMENT
             chunk = bytes(self.data[self.position:self.position + count])
             if chunk:
                 C.memmove(buffer, chunk, len(chunk))
@@ -79,7 +103,7 @@ class MemoryStream:
 
         def write(this, buffer, count, actual):
             if count < 0:
-                return 2
+                return K_INVALID_ARGUMENT
             end = self.position + count
             if end > len(self.data):
                 self.data.extend(b'\0' * (end - len(self.data)))
@@ -91,7 +115,7 @@ class MemoryStream:
 
         def seek(this, offset, mode, actual):
             if mode not in (0, 1, 2):
-                return 2
+                return K_INVALID_ARGUMENT
             self.position = max(0, (0, self.position, len(self.data))[mode] + offset)
             if actual:
                 actual[0] = self.position
@@ -102,13 +126,13 @@ class MemoryStream:
                 actual[0] = self.position
             return 0
 
-        ref = C.CFUNCTYPE(C.c_uint32, IUnknown)
-        rw = C.CFUNCTYPE(Result, IUnknown, IUnknown, Result, C.POINTER(Result))
+        ref = FUNCTYPE(C.c_uint32, IUnknown)
+        rw = FUNCTYPE(Result, IUnknown, IUnknown, Result, C.POINTER(Result))
         self.callbacks = [
-            C.CFUNCTYPE(Result, IUnknown, IUnknown, C.POINTER(IUnknown))(query),
+            FUNCTYPE(Result, IUnknown, IUnknown, C.POINTER(IUnknown))(query),
             ref(lambda _: 1), ref(lambda _: 1), rw(read), rw(write),
-            C.CFUNCTYPE(Result, IUnknown, C.c_int64, Result, C.POINTER(C.c_int64))(seek),
-            C.CFUNCTYPE(Result, IUnknown, C.POINTER(C.c_int64))(tell),
+            FUNCTYPE(Result, IUnknown, C.c_int64, Result, C.POINTER(C.c_int64))(seek),
+            FUNCTYPE(Result, IUnknown, C.POINTER(C.c_int64))(tell),
         ]
         self.table = (IUnknown * len(self.callbacks))(*(C.cast(cb, IUnknown) for cb in self.callbacks))
         self.object = (IUnknown * 1)(C.cast(self.table, IUnknown))
@@ -128,7 +152,51 @@ def get_state(obj, index, operation):
     return bytes(stream.data)
 
 
+def resolve_windows_vst3_dll(bundle: Path) -> Path:
+    """The DLL of a Windows VST3: the file itself, or the one inside a bundle folder."""
+    if bundle.is_file():
+        return bundle
+    inside = bundle / 'Contents/x86_64-win' / bundle.name
+    if inside.is_file():
+        return inside
+    raise RuntimeError(f'No Windows x64 VST3 binary in {bundle}')
+
+
+def _open_windows_factory(bundle: Path):
+    dll = resolve_windows_vst3_dll(bundle)
+    # This file runs as a script: make the package that holds it importable.
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+    from pazo.arturia_catalog import _read_windows_pe_version_info
+
+    info = _read_windows_pe_version_info(dll)
+    if not info or not info[0].casefold().startswith('arturia'):
+        raise RuntimeError('Expected an Arturia VST3 plugin')
+    ole32 = C.WinDLL('ole32')
+    ole32.CoInitializeEx.argtypes = [C.c_void_p, C.c_uint32]
+    ole32.CoInitializeEx.restype = Result
+    started = ole32.CoInitializeEx(None, 2)
+    if started not in (0, 1, -2147417850):  # done, already done, or done in another apartment mode
+        raise RuntimeError(f'CoInitializeEx returned {started}')
+    directory = os.add_dll_directory(str(dll.parent))
+    library = C.WinDLL(str(dll))
+    library._pazo_dll_directory = directory  # keep the search path alive as long as the DLL
+    init = getattr(library, 'InitDll', None)
+    if init is not None:
+        init.argtypes = []
+        init.restype = C.c_bool
+        if not init():
+            raise RuntimeError('VST3 InitDll failed')
+    library.GetPluginFactory.argtypes = []
+    library.GetPluginFactory.restype = IUnknown
+    factory = library.GetPluginFactory()
+    if not factory:
+        raise RuntimeError('VST3 factory unavailable')
+    return library, factory
+
+
 def open_factory(bundle: Path):
+    if IS_WIN:
+        return _open_windows_factory(bundle)
     info = plistlib.loads((bundle / 'Contents/Info.plist').read_bytes())
     if not info['CFBundleIdentifier'].lower().startswith('com.arturia.'):
         raise RuntimeError('Expected an Arturia VST3 bundle')
@@ -172,7 +240,7 @@ def inspect_bundle(bundle: Path) -> dict:
             subs = [part.strip() for part in sub_raw.split('|') if part.strip()]
             cls_vendor = info.vendor.decode('utf-8', errors='replace').strip() or vendor
             classes.append({
-                'class_id': bytes(info.cid).hex().upper(),
+                'class_id': _cid_to_fuid_hex(bytes(info.cid)),
                 'name': info.name.decode('utf-8', errors='replace').strip() or bundle.stem,
                 'vendor': cls_vendor,
                 'sub_categories': subs,
@@ -184,7 +252,7 @@ def inspect_bundle(bundle: Path) -> dict:
             if info.category != b'Audio Module Class':
                 continue
             classes.append({
-                'class_id': bytes(info.cid).hex().upper(),
+                'class_id': _cid_to_fuid_hex(bytes(info.cid)),
                 'name': info.name.decode('utf-8', errors='replace').strip() or bundle.stem,
                 'vendor': vendor,
                 'sub_categories': [],
@@ -215,16 +283,27 @@ def open_component(bundle: Path):
         IID_CONTROLLER, C.byref(controller)), 'queryInterface(IEditController)')
     if not controller:
         raise RuntimeError('No edit controller returned')
-    return library, cid.hex().upper(), component, controller
+    return library, _cid_to_fuid_hex(cid), component, controller
+
+
+def _hard_exit(code: int = 0):
+    """End the process without global teardown: it aborts on macOS and deadlocks in DllMain on Windows."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if IS_WIN:
+        kernel32 = C.WinDLL('kernel32')
+        kernel32.GetCurrentProcess.restype = C.c_void_p
+        kernel32.TerminateProcess.argtypes = [C.c_void_p, C.c_uint32]
+        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code)
+    else:
+        os._exit(code)
 
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--inspect':
         payload = inspect_bundle(Path(sys.argv[2]))
         sys.stdout.write(json.dumps(payload))
-        sys.stdout.flush()
-        sys.stderr.flush()
-        os._exit(0)
+        _hard_exit()
     bundle, comp_input, cont_input, result_dir = map(Path, sys.argv[1:])
     library, cid, component, controller = open_component(bundle)
     comp = comp_input.read_bytes()
@@ -235,12 +314,13 @@ def main():
     (result_dir / 'component').write_bytes(get_state(component, 13, 'IComponent::getState'))
     (result_dir / 'controller').write_bytes(get_state(controller, 7, 'IEditController::getState'))
     (result_dir / 'info.json').write_text(json.dumps({'class_id': cid}), encoding='utf-8')
-    # The isolated process owns the native runtime. Some builds abort during
-    # global C++ teardown; all state I/O has completed before this exit.
-    sys.stdout.flush()
-    sys.stderr.flush()
-    os._exit(0)
+    # The isolated process owns the native runtime, and all state I/O is complete.
+    _hard_exit()
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception:  # a normal exit after a failure would hang or abort the same way
+        traceback.print_exc()
+        _hard_exit(1)

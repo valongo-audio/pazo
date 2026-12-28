@@ -1,6 +1,6 @@
 # Arturia Preset Authoring Reference
 
-Detailed parameter reference and delivery notes for Pazo's macOS Arturia integration (`format_guide("arturia")`).
+Detailed parameter reference and delivery notes for Pazo's Arturia integration on macOS and Windows (`format_guide("arturia")`). `.aupreset` and AU audio checks are macOS only.
 
 ## Verified Models & Controls
 
@@ -178,8 +178,8 @@ Casal's `arturia` synth profile names three controllers, one per CC lane: `CC 74
 - Authoring starts from the vendor's installed `Factory/Factory/Default` init file (or a prior `"Valongo Audio"` `.vstpreset` via `source_path`), never from third-party presets.
 - Primary performance macros (`Macro 1` Brightness and `Macro 2` Timbre, plus single-target `Macro 3`/`Macro 4`) are kept mapped and linearly synced to the edited control value so `CC 74` / `CC 71` keep working on `Mini V4` and KeyLab/MiniLab MIDI configs; only conflicting secondary or multi-slot macro targets are cleared. On create from `Default`, Pazo also wires zero-at-rest live expression on `SEM V3` (`Macro 1`/`2`/`4` + Mod Wheel), `OP-Xa V` (`ModWheel -> Filter Frequency`), and `Prophet-5 V` (`FilterWheelModSwitch`).
 - An isolated VST3 subprocess applies `IComponent::setState`, `IEditController::setComponentState`, and `IEditController::setState`, writes both `Comp` and `Cont` chunks into a standard `.vstpreset`, and reloads that packed `.vstpreset` in a fresh VST3 instance before publishing the file.
-- `export_arturia_preset` exports any visible indexed preset from the local Arturia catalog (for any installed macOS Arturia instrument) into a verified `.vstpreset` or `.aupreset` outside `/Library/Arturia`, keeping original vendor/user metadata untouched.
-- When the matching Audio Unit component is installed on macOS, `create_arturia_preset` renders a test note (`C4`, MIDI 60) and checks every requested AU parameter address plus finite, non-silent RMS/peak levels.
+- `export_arturia_preset` exports any visible indexed preset from the local Arturia catalog (for any installed Arturia instrument) into a verified `.vstpreset` (or `.aupreset` on macOS) outside `/Library/Arturia` and `C:\ProgramData\Arturia`, keeping original vendor/user metadata untouched.
+- When the matching Audio Unit component is installed on macOS, `create_arturia_preset` renders a test note (`C4`, MIDI 60) and checks every requested AU parameter address plus finite, non-silent RMS/peak levels. On Windows the state is verified by reload and the audio is reported as not checked.
 
 ## Session Delivery & Notes
 

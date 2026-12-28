@@ -22,11 +22,11 @@ CATALOG_ONLY = _instrument("Pigments", "1.0")
 
 @pytest.fixture
 def run(tmp_path, monkeypatch, capsys):
-    def _run(instruments, *, au=(), swiftc="/usr/bin/swiftc"):
+    def _run(instruments, *, au=(), swiftc="/usr/bin/swiftc", platform="darwin"):
         monkeypatch.setattr(doctor, "read_arturia_catalog", lambda **_: ArturiaCatalog(instruments, [], None))
         monkeypatch.setattr(doctor, "arturia_au_installed", lambda name, **_: name in au)
         monkeypatch.setattr(doctor.shutil, "which", lambda _: swiftc)
-        report = doctor.run_doctor(home=tmp_path, platform_name="darwin")
+        report = doctor.run_doctor(home=tmp_path, platform_name=platform)
         monkeypatch.setattr(cli, "run_doctor", lambda: report)
         cli.cmd_doctor()
         return report, capsys.readouterr().out
@@ -61,6 +61,15 @@ def test_audio_unavailable_says_why(run, instruments, au, swiftc, reason) -> Non
     report, _ = run(instruments, au=au, swiftc=swiftc)
     audio = report["audio_validation"]["by_type"]["arturia"]
     assert audio["status"] == "unavailable" and reason in audio["reason"]
+
+
+def test_windows_reports_no_audio_check_without_xcode_advice(run) -> None:
+    report, out = run(VERIFIED, au=("Mini V4",), swiftc=None, platform="win32")
+    audio = report["audio_validation"]["by_type"]["arturia"]
+    assert not audio["available"] and audio["status"] == "unavailable" and audio["extensions"] == ".vstpreset"
+    assert "macOS-only" in audio["reason"]
+    assert "swiftc" not in audio["reason"] and "xcode-select" not in audio["reason"]
+    assert "Arturia: 2 instruments (2 ready for authoring, 0 catalog-only)" in out
 
 
 def test_without_arturia_there_is_no_audio_line(run) -> None:
