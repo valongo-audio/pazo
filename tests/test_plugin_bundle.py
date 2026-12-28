@@ -6,6 +6,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -58,6 +59,7 @@ class PluginBundleTest(unittest.TestCase):
             self.assertTrue(refs_dir.is_dir(), f"Missing references/ dir for skill {skill}")
             self.assertGreaterEqual(len(list(refs_dir.glob("*.md"))), 1, f"Empty references/ for skill {skill}")
 
+    @unittest.skipIf(sys.platform == "win32", "install.sh is a POSIX shell script; Windows has install.ps1")
     def test_install_script_is_executable_and_dry_run_succeeds(self) -> None:
         installer = REPO_ROOT / "install.sh"
         self.assertTrue(installer.is_file())
@@ -140,7 +142,8 @@ class PluginBundleTest(unittest.TestCase):
             self.assertEqual(claude_data["userID"], "keep-me")
             self.assertIn("vital-mcp", claude_data["mcpServers"])
             self.assertIn("pazo-mcp", claude_data["mcpServers"])
-            self.assertEqual(stat.S_IMODE(claude_json.stat().st_mode), 0o600)
+            if sys.platform != "win32":  # no POSIX modes there
+                self.assertEqual(stat.S_IMODE(claude_json.stat().st_mode), 0o600)
 
             vscode_data = json.loads(vscode_mcp.read_text(encoding="utf-8"))
             self.assertIn("vital-mcp", vscode_data["servers"])
@@ -208,7 +211,8 @@ class PluginBundleTest(unittest.TestCase):
             cd_data = json.loads(cd_cfg.read_text(encoding="utf-8"))
             self.assertEqual(cd_data["preferences"]["theme"], "dark")
             self.assertIn("pazo-mcp", cd_data["mcpServers"])
-            self.assertEqual(stat.S_IMODE(cd_cfg.stat().st_mode), 0o600)
+            if sys.platform != "win32":  # no POSIX modes there
+                self.assertEqual(stat.S_IMODE(cd_cfg.stat().st_mode), 0o600)
 
             # Codex TOML merged safely, valid TOML, mode preserved, existing tables intact
             codex_data = tomllib.loads(codex_toml.read_text(encoding="utf-8"))
@@ -216,7 +220,8 @@ class PluginBundleTest(unittest.TestCase):
             self.assertIn("other", codex_data["mcp_servers"])
             self.assertIn("pazo-mcp", codex_data["mcp_servers"])
             self.assertEqual(codex_data["mcp_servers"]["pazo-mcp"]["env"]["PAZO_ROOT"], str(REPO_ROOT))
-            self.assertEqual(stat.S_IMODE(codex_toml.stat().st_mode), 0o600)
+            if sys.platform != "win32":  # no POSIX modes there
+                self.assertEqual(stat.S_IMODE(codex_toml.stat().st_mode), 0o600)
 
             # OpenCode JSONC updated with type=local, command list, environment, enabled=true
             oc_data = json.loads(oc_cfg.read_text(encoding="utf-8"))

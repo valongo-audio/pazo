@@ -509,9 +509,7 @@ def run_doctor(
 
     prerequisites += _check_bundle_capabilities(resolved_home, platform_name=plat, env=env)
     for product in ("trado", "casal"):
-        directory = factory_styles_dir(product, **kw)
-        if directory is None:
-            continue
+        directory = factory_styles_dir(product, home=resolved_home, **kw)
         count = _count_files(directory, (".json", ".style"))
         prerequisites.append({
             "id": f"{product}_factory_styles",

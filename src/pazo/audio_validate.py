@@ -152,23 +152,52 @@ def _low_band_stereo_ratio(mono: np.ndarray, side: np.ndarray, sr: int, cutoff_h
     return (s_rms / denom) if denom > 1e-12 else 0.0
 
 
-def measure_kick_fundamental_hz(
-    mono: np.ndarray,
-    sr: int,
-    *,
-    lead_in_s: float = LEAD_IN_S,
-    win_start_s: float = 0.035,
-    win_end_s: float = 0.220,
-) -> float | None:
-    """Estimate Kick A body fundamental frequency in Hz (28..130 Hz) after the attack transient."""
+# Kick A pitch: windows of this length, this far apart, starting after the attack.
+_KICK_WINDOW_S = 0.150
+_KICK_HOP_S = 0.050
+_KICK_FIRST_START_S = 0.035
+_KICK_LAST_END_S = 0.550
+# Two windows that agree this closely: the pitch sweep has come to rest.
+_KICK_SETTLED_CENTS = 30.0
+# A window this far below the first one holds what is left around the kick, not the kick.
+_KICK_FADED_DB = 30.0
+
+
+def measure_kick_fundamental_hz(mono: np.ndarray, sr: int, *, lead_in_s: float = LEAD_IN_S) -> float | None:
+    """The note of a Kick A in Hz (28..130 Hz): where its pitch sweep comes to rest.
+
+    A kick starts high and falls to its note at its own speed, so one fixed window reads the sweep
+    of a long one. Overlapping windows are measured from the end of the attack on, and the first one
+    that agrees with the window before it gives the note. The search stops when the kick has faded:
+    what sounds after it, such as a rumble, is not its note.
+    """
     mono = np.asarray(mono, dtype=np.float64)
-    i0 = min(len(mono), int(round((lead_in_s + win_start_s) * sr)))
-    i1 = min(len(mono), int(round((lead_in_s + win_end_s) * sr)))
-    if i1 - i0 < 256:
-        return None
-    seg = mono[i0:i1]
-    if float(np.max(np.abs(seg))) < 1e-5:
-        return None
+    found: float | None = None
+    first_rms = 0.0
+    start = _KICK_FIRST_START_S
+    while start + _KICK_WINDOW_S <= _KICK_LAST_END_S + 1e-9:
+        i0 = min(len(mono), int(round((lead_in_s + start) * sr)))
+        i1 = min(len(mono), int(round((lead_in_s + start + _KICK_WINDOW_S) * sr)))
+        seg = mono[i0:i1]
+        if len(seg) < 256 or float(np.max(np.abs(seg))) < 1e-5:
+            break
+        rms = math.sqrt(float(np.mean(seg * seg)))
+        if found is None:
+            first_rms = rms
+        elif rms < first_rms * 10.0 ** (-_KICK_FADED_DB / 20.0):
+            break
+        hz = _low_peak_hz(seg, sr)
+        if hz is None:
+            break
+        if found is not None and abs(1200.0 * math.log2(hz / found)) < _KICK_SETTLED_CENTS:
+            return hz
+        found = hz
+        start += _KICK_HOP_S
+    return found
+
+
+def _low_peak_hz(seg: np.ndarray, sr: int) -> float | None:
+    """The strongest frequency between 28 and 130 Hz in `seg`."""
     windowed = seg * np.hanning(len(seg))
     nfft = 65536
     spec = np.abs(np.fft.rfft(windowed, nfft))

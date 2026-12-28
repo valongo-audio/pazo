@@ -29,6 +29,7 @@ from pazo.audio_validate import (
     evaluate_reza_kit_audio,
     evaluate_reza_voice_audio,
     evaluate_role_audio,
+    measure_kick_fundamental_hz,
     read_output_volume_db,
     validate_audio_items,
 )
@@ -364,6 +365,25 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
             v_ch, m_ch = evaluate_role_audio("chords", bad_ch, 0.80)
             self.assertFalse(any("audio(chord)" in v for v in v_ch), v_ch)
             self.assertGreater(m_ch["chord_peak"], 0.98)
+
+    def test_the_kick_note_is_where_its_sweep_comes_to_rest(self) -> None:
+        t = np.arange(int(0.9 * SR), dtype=np.float64) / SR - LEAD_IN_S
+
+        def kick(start_hz: float, sweep_s: float, decay_s: float, note_hz: float = 65.41) -> np.ndarray:
+            on = np.clip(t, 0.0, None)
+            phase = 2 * math.pi * (note_hz * on + (start_hz - note_hz) * sweep_s * (1.0 - np.exp(-on / sweep_s)))
+            return np.where(t >= 0.0, np.sin(phase) * np.exp(-on / decay_s), 0.0)
+
+        # A short sweep and one that is still a whole tone high 200 ms after the hit.
+        for sweep_s, decay_s in ((0.020, 0.30), (0.070, 0.50)):
+            with self.subTest(sweep_s=sweep_s):
+                hz = measure_kick_fundamental_hz(kick(260.0, sweep_s, decay_s), SR)
+                self.assertLess(abs(1200 * math.log2(hz / 65.41)), 40.0)
+        # A rumble a fourth below, louder than what is left of the kick later on, is not its note.
+        rumble = 0.8 * np.sin(2 * math.pi * 49.0 * t) * np.clip((t - 0.20) / 0.10, 0.0, 1.0)
+        hz = measure_kick_fundamental_hz(kick(200.0, 0.015, 0.15) + rumble, SR)
+        self.assertLess(abs(1200 * math.log2(hz / 65.41)), 40.0)
+        self.assertIsNone(measure_kick_fundamental_hz(np.zeros_like(t), SR))
 
     def test_evaluate_reza_kit_and_voice_synthetic(self) -> None:
         voices_meta = [{"index": i, "midi_note": 36 + i, "mute": 0} for i in range(4)]

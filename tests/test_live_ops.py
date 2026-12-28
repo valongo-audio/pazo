@@ -568,6 +568,18 @@ class CasalRecipeOpsTest(unittest.TestCase):
         one = apply_ops("casal", self.song, [_set("1/recipe/x", 90)])
         self.assertEqual(one.changes, [{"path": "1/recipe/x", "before": 40, "after": 90}])
 
+    def test_a_regenerated_pattern_keeps_the_controller_of_its_cc_lanes(self) -> None:
+        numbered = apply_ops("casal", self.song, [_set("1/lanes/cc1/controller", 1), _set("1/lanes/cc2/controller", 74)]).payload
+        for path, value in (("1/recipe/x", 90), ("1/recipe/style", "second-bass")):
+            with self.subTest(path):
+                result = apply_ops("casal", numbered, [_set(path, value)])
+                self.assertEqual(self._pattern(result.payload, 1)["lanes"], {"cc1": {"controller": 1}, "cc2": {"controller": 74}})
+                self.assertEqual(result.changes, [{"path": path, "before": self._pattern(numbered, 1)["recipe"][path[9:]], "after": value}])
+                self.assertEqual(validate_live_payload("casal", result.payload), [])
+        together = apply_ops("casal", numbered, [_set("1/recipe/x", 90), _set("1/lanes/cc1/controller", 11)])
+        self.assertEqual(together.regenerated, [{"path": "1", "by": "plugin"}])
+        self.assertEqual(self._pattern(together.payload, 1)["lanes"], {"cc1": {"controller": 11}, "cc2": {"controller": 74}})
+
     def test_a_batch_that_edits_the_lanes_of_the_pattern_keeps_them(self) -> None:
         for edit in (_set("1/lanes/gate/3", 1), _clear("1/lanes/gate"), _copy("2", "1"), _copy("2/lanes/gate", "1/lanes/hold")):
             with self.subTest(edit):

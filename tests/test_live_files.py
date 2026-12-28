@@ -19,6 +19,7 @@ from test_link import FakeLinkEnv, _base_state, _valid_casal_song, _valid_reza_x
 def live(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     monkeypatch.setenv("APPDATA", str(tmp_path / "home/AppData/Roaming"))
     monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(tmp_path / "ws"))
     (tmp_path / "ws").mkdir()

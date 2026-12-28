@@ -220,6 +220,7 @@ def test_cli_main_logs_command_name_and_exit_code_only(tmp_path: Path, monkeypat
     from pazo import cli
 
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("PAZO_LOG", "on")
     monkeypatch.setattr(cli, "cmd_doctor", lambda **_: 0)
     assert cli.main(["doctor"]) == 0
@@ -253,6 +254,7 @@ def test_mcp_bundle_path_prefers_desktop_then_home(tmp_path: Path) -> None:
 
 def test_tool_diagnostics_writes_a_zip_at_the_fixed_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     (tmp_path / "Desktop").mkdir()
     result = tool_diagnostics()

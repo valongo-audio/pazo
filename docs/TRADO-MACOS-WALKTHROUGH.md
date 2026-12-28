@@ -2,6 +2,8 @@
 
 Use this walkthrough to write a two-part drum song for a kit you already play, hear it in your DAW, and change a step through Pazo Link. Trado handles MIDI sequencing. Your drum instrument supplies the sound. Use the VST3 or AU MIDI FX in a compatible macOS DAW.
 
+This walkthrough was written for macOS. On Windows and Linux the same Pazo and Trado steps apply with the VST3 (there is no AU MIDI FX, so no Logic Pro route): install Trado with the [installer for your system](https://github.com/valongo-audio/trado-casal#how-to-get-started), adapt the shell commands to your terminal (they are POSIX shell, not PowerShell) and use your system's [folders](USER-GUIDE-PAZO.md#folders-by-system).
+
 ## Run with your kit in a DAW
 
 ### 1. Install Pazo
@@ -9,7 +11,7 @@ Use this walkthrough to write a two-part drum song for a kit you already play, h
 Install Pazo with `uv tool` and run `pazo setup`:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.22/pazo-1.0.0b22-py3-none-any.whl"
+uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.23/pazo-1.0.0b23-py3-none-any.whl"
 pazo setup
 ```
 

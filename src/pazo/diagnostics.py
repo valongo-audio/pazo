@@ -39,6 +39,10 @@ _SENSITIVE_ASSIGNMENT_RE = re.compile(
     r"""(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\r\n]*)"""
 )
 _HOME_PATH_RE = re.compile(r"(?<![\w.-])(?:/[Uu]sers/|/home/)[\w.-]+")
+# C:\Users\Name, C:/Users/Name and the doubled backslashes of JSON. A name with spaces counts when a separator follows.
+_WINDOWS_HOME_RE = re.compile(
+    r"""(?i)(?<![\w])[a-z]:[\\/]+Users[\\/]+(?:[^\\/\s"'<>|:*?]+(?: [^\\/\s"'<>|:*?]+)*(?=[\\/])|[^\\/\s"'<>|:*?]+)"""
+)
 _TRADO_LOG_NAME = re.compile(r"trado\.log(?:\.[0-9]+)?")
 
 _PATH_NAME_RE = re.compile(r"[A-Za-z0-9_.-]")
@@ -65,6 +69,7 @@ def _home_candidates(home: Path, extra_homes: Iterable[str] = ()) -> list[str]:
         candidates.append(norm)
 
     add(str(home))
+    add(str(home).replace("\\", "/"))  # Windows paths are also written with forward slashes
     try:
         add(str(home.resolve()))
     except OSError:
@@ -128,6 +133,7 @@ def sanitize_text(
     home_paths = _home_candidates(resolved_home, extras)
     for prefix in home_paths:
         out = _replace_home_prefix(out, prefix)
+    out = _WINDOWS_HOME_RE.sub("~", out)
     out = _HOME_PATH_RE.sub("~", out)
 
     for username in {re.split(r"[/\\]", path)[-1] for path in home_paths if "/" in path or "\\" in path}:

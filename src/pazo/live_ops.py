@@ -12,7 +12,8 @@ Whole-payload reports also compare song and kit settings.
 A part pulled from a plugin carries its recipe *and* the steps it generated (Trado `rows`, Casal
 `lanes`), and the plugin keeps those steps as they are: only a part that arrives without them runs
 its recipe again. So when a batch changes a part's recipe (or a style the part uses) and does not
-edit its steps, `apply_ops` drops them for the plugin to regenerate (`OpsResult.regenerated`); a Trado
+edit its steps, `apply_ops` drops them for the plugin to regenerate (`OpsResult.regenerated`; a Casal
+lane keeps the CC number it sends, which is a setting and not one of its steps); a Trado
 part with `locks` is regenerated here around its locked rows, and a Casal pattern with locked steps is
 refused, because Pazo cannot run Casal's generator around locks.
 """
@@ -879,10 +880,11 @@ def _edits_steps(target: LivePath) -> bool:
     """A write to the steps of a part (a whole part, a row or a lane), as opposed to a field of it.
 
     The `locks` of a Casal lane are not: dropping them is how a batch frees a pattern to regenerate.
+    Neither is its `controller`, so choosing a CC number and changing the recipe can go in one batch.
     """
     if target.level == "field":
         return False
-    return not (target.level == "lane" and target.field == "locks")
+    return not (target.level == "lane" and target.field in ("locks", "controller"))
 
 
 def _regenerate(kind: str, payload: dict[str, Any], regen: _Regen) -> tuple[list[int], list[dict[str, Any]], list[int]]:
@@ -929,8 +931,17 @@ def _drop_steps(kind: str, payload: dict[str, Any], positions: list[int]) -> Non
     for position in positions:
         if kind == "trado":
             _item(payload.get("parts"), position).pop("rows", None)
-        else:
-            _item(casal_patterns(payload), position).pop("lanes", None)
+            continue
+        pattern = _item(casal_patterns(payload), position)
+        # The CC number a lane sends is a setting, not content: the plugin runs the recipe first and then applies
+        # what `lanes` says, so lanes that carry only `controller` keep it without overriding any step.
+        kept = {
+            key: {"controller": lane["controller"]}
+            for key, lane in (pattern.pop("lanes", None) or {}).items()
+            if isinstance(lane, dict) and "controller" in lane
+        }
+        if kept:
+            pattern["lanes"] = kept
 
 
 def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:

@@ -12,8 +12,26 @@ import sys
 from pathlib import Path
 from typing import Any
 
+
+
+def write_fake_executable(path: Path, source: str) -> Path:
+    """Write Python `source` as a program at `path` and return what to run.
+
+    Windows cannot start a script, so there the program is a `<path>.cmd` launcher next to `<path>.py`.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform != "win32":
+        path.write_text(f"#!{sys.executable}\n{source}", encoding="utf-8")
+        path.chmod(0o755)
+        return path
+    script = path.with_name(path.name + ".py")
+    script.write_text(source, encoding="utf-8")
+    launcher = path.with_name(path.name + ".cmd")
+    launcher.write_text(f'@echo off\nset PYTHONUTF8=1\n"{sys.executable}" "{script}" %*\n', encoding="utf-8")
+    return launcher
+
+
 _SCRIPT = """\
-#!{python}
 import json, sys
 from pathlib import Path
 
@@ -115,15 +133,12 @@ def write_fake_pazo_midi(
         "old_style": old_style,
         "style_warnings": style_warnings or [],
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        _SCRIPT.format(python=sys.executable, config=json.dumps(config)), encoding="utf-8"
-    )
-    path.chmod(0o755)
-    return path
+    return write_fake_executable(path, _SCRIPT.format(config=json.dumps(config)))
 
 
 def read_calls(path: Path) -> list[dict[str, Any]]:
+    if path.suffix == ".cmd":  # the script behind a Windows launcher logs next to itself
+        path = path.with_suffix(".py")
     log = Path(f"{path}.log")
     if not log.is_file():
         return []

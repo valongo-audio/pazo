@@ -8,6 +8,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from pazo import __version__
 from pazo.cli import main
 from pazo.diagnostics import MAX_LOG_FILE_BYTES, build_diagnostics_bundle, sanitize_text
@@ -38,8 +40,9 @@ def test_sanitize_text_replaces_home_and_redacts_secrets(tmp_path: Path) -> None
     assert "verysecretvalue" not in cleaned
 
     # Must not corrupt sibling username sharing the same prefix.
-    sibling_raw = f"sibling={fake_home}2/keep.txt"
-    assert sanitize_text(sibling_raw, home=fake_home) == sibling_raw
+    # Outside any Users folder: on Windows tmp_path is under one, and that name is redacted on its own.
+    sibling_raw = "sibling=/srv/secretuser2/keep.txt"
+    assert sanitize_text(sibling_raw, home=Path("/srv/secretuser")) == sibling_raw
     quoted = (
         f'owner={fake_home.name} file=/Users/other_mac_user/song.tradosong '
         '{"api_key": "short key with spaces", "PATH": "/custom/private/path"}\n'
@@ -51,6 +54,7 @@ def test_sanitize_text_replaces_home_and_redacts_secrets(tmp_path: Path) -> None
         assert private not in cleaned
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake helpers are shebang scripts")
 def test_diagnostics_bundle_includes_logs_versions_doctor_and_excludes_secrets_and_songs(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -201,6 +205,7 @@ def test_cli_diagnostics(tmp_path: Path, monkeypatch, capsys) -> None:
     fake_home = tmp_path / "cli_user_home"
     fake_home.mkdir()
     monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("USERPROFILE", str(fake_home))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
 
     out = tmp_path / "diag.zip"

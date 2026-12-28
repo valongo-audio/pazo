@@ -70,13 +70,9 @@ def _scan(root: Path, *, factory: bool) -> list[StyleFile]:
 def installed_styles(product: str, home: Path | None = None) -> tuple[list[StyleFile], list[Path]]:
     """The user's styles, then the factory ones, and the folders they were looked for in."""
     user_dir = _user_styles_dir(product, home)
-    factory_dir = factory_styles_dir(product)
-    styles = _scan(user_dir, factory=False)
-    folders = [user_dir]
-    if factory_dir is not None:
-        styles += _scan(factory_dir, factory=True)
-        folders.append(factory_dir)
-    return styles, folders
+    factory_dir = factory_styles_dir(product, home=home)
+    styles = _scan(user_dir, factory=False) + _scan(factory_dir, factory=True)
+    return styles, [user_dir, factory_dir]
 
 
 def _findings(product: str, style: dict[str, Any], folder: Path) -> tuple[list[str], list[str]]:
@@ -160,8 +156,8 @@ def save_style(
     if errors:
         return refused(*errors, warnings=warnings)
 
-    factory_dir = factory_styles_dir(product)
-    if factory_dir is None or not factory_dir.is_dir():
+    factory_dir = factory_styles_dir(product, home=home)
+    if not factory_dir.is_dir():
         warnings = [*warnings, "Factory styles are not installed as files here, so the id was not compared with theirs."]
     if clashes and clashes[0].data == style:
         status = "already_saved"
