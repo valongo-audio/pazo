@@ -103,6 +103,27 @@ def test_setup_links_every_skill_and_registers_one_server(tmp_path: Path) -> Non
     assert (surge_pazo_skin_dir(home, platform_name="darwin", env={}) / "skin.xml").is_file()
 
 
+@pytest.mark.parametrize("blank", ["", "  \r\n\t\n"])
+def test_setup_registers_the_server_in_a_blank_client_config(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], blank: str,
+) -> None:
+    home = tmp_path / "home"
+    config = home / ".gemini/config/mcp_config.json"
+    config.parent.mkdir(parents=True)
+    config.write_bytes(blank.encode())
+    options = {"home": home, "repo_root": _make_fake_wheel_root(tmp_path), "platform_name": "linux", "env": {},
+               "clients": "antigravity"}
+
+    assert run_setup(**options) == 0
+    assert "pazo-mcp" in json.loads(config.read_text(encoding="utf-8"))["mcpServers"]
+    assert "could not parse" not in capsys.readouterr().out
+
+    config.write_bytes(blank.encode())
+    assert run_setup(uninstall=True, **options) == 0
+    assert config.read_bytes() == blank.encode()
+    assert "could not parse" not in capsys.readouterr().out
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="install.sh is a POSIX shell script; Windows has install.ps1")
 def test_install_sh_dry_run_touches_nothing(tmp_path: Path) -> None:
     installer = REPO_ROOT / "install.sh"
@@ -186,7 +207,7 @@ def test_casal_presets_without_the_installer_only_inform(tmp_path: Path, capsys:
     home = tmp_path / "home"
     home.mkdir()
     install_casal_vital_presets(home=home, platform_name="linux", env={})
-    assert "not installed" in capsys.readouterr().out
+    assert "install Trado & Casal with the Valongo Audio installer" in capsys.readouterr().out
     assert not (vital_user_presets_root(home, platform_name="linux", env={}) / "Casal").exists()
 
 

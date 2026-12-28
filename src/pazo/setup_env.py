@@ -126,7 +126,7 @@ def _install_casal_preset_bank(
     """Install one Casal bank, preserving the existing policy for each synth."""
     if src is None or not src.is_dir():
         if not uninstall:
-            print(f"  [{'INFO':12s}] {label:18s} not installed: install Trado & Casal with the macOS installer")
+            print(f"  [{'INFO':12s}] {label:18s} not installed: install Trado & Casal with the Valongo Audio installer")
         return dst
     presets = sorted(p.relative_to(src) for p in src.rglob(f"*{extension}") if p.is_file())
     if uninstall:
@@ -451,6 +451,14 @@ def _cleanup_legacy_antigravity_links(home: Path, skills_src: Path, *, dry_run: 
     _cleanup_stale_repo_skill_links("Antigravity legacy", legacy_dir, skills_src, set(), dry_run=dry_run)
 
 
+def _load_client_config(
+    config_path: Path, loader: Any, default_root: dict[str, Any] | None,
+) -> Any:
+    """Parse a client's config. A missing or blank file counts as one with no settings yet."""
+    raw = config_path.read_text(encoding="utf-8") if config_path.is_file() else ""
+    return loader(raw) if raw.strip() else dict(default_root or {})
+
+
 def _sync_mcp_config(
     label: str,
     config_path: Path,
@@ -472,7 +480,7 @@ def _sync_mcp_config(
         if not config_path.is_file():
             return
         try:
-            data = loader(config_path.read_text(encoding="utf-8"))
+            data = _load_client_config(config_path, loader, default_root)
         except (OSError, json.JSONDecodeError) as exc:
             print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc}")
             return
@@ -496,17 +504,14 @@ def _sync_mcp_config(
         print(f"  [SKIP        ] {label:18s} {config_path.parent} not found (editor not installed)")
         return
 
-    if config_path.is_file():
-        try:
-            data = loader(config_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc} (left untouched)")
-            return
-        if not isinstance(data, dict):
-            print(f"  [WARN        ] {label:18s} {config_path} root is not a JSON object (left untouched)")
-            return
-    else:
-        data = dict(default_root) if default_root else {}
+    try:
+        data = _load_client_config(config_path, loader, default_root)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"  [WARN        ] {label:18s} could not parse {config_path}: {exc} (left untouched)")
+        return
+    if not isinstance(data, dict):
+        print(f"  [WARN        ] {label:18s} {config_path} root is not a JSON object (left untouched)")
+        return
 
     servers = data.get(container_key)
     if servers is None:

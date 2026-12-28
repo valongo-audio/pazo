@@ -43,42 +43,72 @@ Pazo builds only with what you have installed. It checks your instruments first 
 
 ## Requirements and install
 
-Pazo runs locally on your Mac (Python 3.12+), next to Trado, Casal and Reza. The Python package also installs on Linux and Windows to write and validate files, but hearing sessions and editing them live needs macOS and:
+Pazo runs locally on macOS, Windows (x64) and Linux (x86_64), next to Trado, Casal and Reza. To hear sessions and edit them live you need:
 
-- **Trado and Casal**, installed with the signed macOS installer (see [Trado User Guide — macOS and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). The installer also places the local `pazo-link` and `pazo-midi` helpers in `/Library/Application Support/Valongo Audio/bin/`.
-- **Reza** (optional), in the same installer, to hear and use the kits and voices Pazo writes. Reza's Audio Unit also lets Pazo check them offline.
+- **Trado and Casal**, installed with the installer for your system from the [releases page](https://github.com/valongo-audio/trado-casal/releases) (see [Trado User Guide — Installation and DAW setup](https://valongoaudio.com/docs/trado/#macos-and-daw-setup)). It also places the local `pazo-link` and `pazo-midi` helpers on your computer.
+- **Reza** (optional), in the same installer, to hear and use the kits and voices Pazo writes. On macOS, Reza's Audio Unit also lets Pazo check them offline.
 - **Vital** and/or **Surge XT** (both free) for synth tracks and presets.
 - **A drum instrument** of your choice for Trado (Logic Drum Kit Designer, BFD, Groove Agent, a Drum Rack or any kit with a note map).
 
 Install or update Trado, Casal and Pazo together, from the same release.
 
-### Option 1: macOS all-in-one installer (recommended)
+### What needs macOS
 
-The signed macOS `.pkg` installer installs **Trado**, **Casal**, `pazo-link`, `pazo-midi`, and Casal's factory Vital presets — and includes **Pazo** as a selectable option (checked by default):
+Writing and validating songs, styles, note maps, kits and presets, live editing over Pazo Link and `.vstpreset` export work on the three systems. These need macOS: `.aupreset` export, offline audio validation and reference comparison (they render through the Audio Units), and Arturia preset design and catalog export. On Windows and Linux, Pazo checks presets and kits statically and says that the audio was not checked.
 
-1. Download and run the signed macOS `.pkg` installer from [Valongo Audio](https://valongoaudio.com/casal/#get-casal).
-2. The installer lists every component. Leave **Pazo — AI assistant (optional)** checked, or untick it if you only want the plug-ins.
-3. The installer downloads `uv` if it is not already installed, installs Pazo with Python 3.12, and runs `pazo setup` for your detected AI apps.
-4. Restart your AI app and ask it to run `doctor`.
+### Folders by system
 
-If your Mac is offline during installation, Trado and Casal still install normally. Once you are online (or if you install a new AI app later), run:
+Paths in this guide are written for macOS. On Windows and Linux:
+
+| What | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| Your songs, styles, note maps, kits, voices and Pazo's logs (`Valongo Audio/…`) | `~/Library/Application Support` | `%APPDATA%` | `~/.local/share` (`$XDG_DATA_HOME`) |
+| `pazo-link`, `pazo-midi` | `/Library/Application Support/Valongo Audio/bin` | `C:\ProgramData\Valongo Audio\bin` | `~/.local/share/Valongo Audio/bin` |
+| Factory styles of Trado and Casal | `/Library/Application Support/Valongo Audio` | `C:\ProgramData\Valongo Audio` | `~/.local/share/Valongo Audio/Factory` |
+| Vital user presets | `~/Music/Vital/User/Presets` | `Documents\Vital\User\Presets` | `~/.local/share/vital/User/Presets` |
+| Surge XT user patches | `~/Documents/Surge XT/Patches` | `Documents\Surge XT\Patches` | `~/.local/share/surge-xt/patches` |
+| Pazo workspace | `~/Music/Pazo` | `%USERPROFILE%\Music\Pazo` | `~/Music/Pazo` |
+
+### Option 1: the Trado & Casal installer (recommended)
+
+The installer of each system installs **Trado**, **Casal**, **Reza**, `pazo-link`, `pazo-midi` and Casal's factory presets, and includes **Pazo** as an option (selected by default):
+
+1. Download the installer for your system from the [releases page](https://github.com/valongo-audio/trado-casal/releases):
+   - **macOS:** `Trado-Casal-macOS-beta<number>.pkg`, signed and notarized. Leave **Pazo — AI assistant (optional)** checked.
+   - **Windows:** `Trado-Casal-Windows-x64-beta<number>.exe`, unsigned (SmartScreen may warn). Leave **Pazo AI Orchestrator** checked.
+   - **Linux:** `Trado-Casal-Linux-x86_64-beta<number>.tar.gz`. Run `./install-linux.sh` without `sudo` and answer yes to Pazo.
+2. The installer downloads `uv` if it is not already installed, installs Pazo with Python 3.12, and runs `pazo setup` for your detected AI apps.
+3. Restart your AI app and ask it to run `doctor`.
+
+The [README](https://github.com/valongo-audio/trado-casal#how-to-get-started) has the full steps, the checksum check and how to uninstall.
+
+If your computer is offline during installation, the plug-ins still install normally. Once you are online (or if you install a new AI app later), run:
 
 ```sh
-bash "/Library/Application Support/Valongo Audio/pazo/install-pazo.sh"
+bash "/Library/Application Support/Valongo Audio/pazo/install-pazo.sh"   # macOS
+bash "$HOME/.local/share/Valongo Audio/pazo/install-pazo.sh"             # Linux
 ```
 
-The installer writes Pazo's setup log to `~/Library/Logs/Valongo Audio/pazo-install.log`.
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\ProgramData\Valongo Audio\pazo\install-pazo.ps1"   # Windows
+```
 
-### Option 2: Manual install (macOS, Linux, Windows)
+The setup log is `~/Library/Logs/Valongo Audio/pazo-install.log` on macOS and `%APPDATA%\Valongo Audio\Pazo\Logs\install.log` on Windows; on Linux it is printed in the terminal.
 
-Prefer installing from Terminal (or on Linux/Windows)? Follow the two steps below.
+### Option 2: Manual install (macOS, Windows, Linux)
+
+Prefer installing from a terminal? Follow the two steps below.
 
 #### 1. Install `uv`
 
 `uv` manages Python 3.12 and installs `pazo` in an isolated environment:
 
 ```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh   # macOS and Linux
+```
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # Windows
 ```
 
 Or with Homebrew on macOS:
@@ -101,7 +131,8 @@ Prefer installing from a local Git checkout?
 ```sh
 git clone --branch v1.0.0-beta.23 https://github.com/valongo-audio/pazo.git
 cd pazo
-./install.sh
+./install.sh        # macOS and Linux
+.\install.ps1       # Windows (PowerShell)
 ```
 
 ### Managing your installation
@@ -135,6 +166,8 @@ To upgrade, use the wheel URL from the [new release](https://github.com/valongo-
 | **Antigravity** | Agent workspace | `~/.gemini/config/mcp_config.json` |
 | **OpenCode** | Terminal coding agent | `~/.config/opencode/opencode.json` |
 
+On Windows, the configs of Claude Desktop and VS Code are under `%APPDATA%` (`Claude\`, `Code\User\`); on Linux, under `~/.config` (`Claude/`, `Code/User/`). The `~/.…` paths of the other clients are the same, inside your user folder.
+
 Restart or reconnect your client after running `pazo setup` so it loads the new MCP server entry.
 
 ### Manual configuration for other clients
@@ -160,7 +193,7 @@ Any local client that supports standard `stdio` MCP servers (such as Raycast, Go
 command = "pazo-mcp"
 ```
 
-If a desktop client does not inherit your shell `PATH`, point `command` to the full path returned by `which pazo-mcp` (typically `~/.local/bin/pazo-mcp`).
+If a desktop client does not inherit your shell `PATH`, point `command` to the full path returned by `which pazo-mcp` (`where pazo-mcp` on Windows), typically `~/.local/bin/pazo-mcp` (`%USERPROFILE%\.local\bin\pazo-mcp.exe`).
 
 ### About ChatGPT on the web
 
@@ -344,7 +377,7 @@ Pazo Link lets your assistant read and edit open **Trado** and **Casal** instanc
 2. Ask your assistant to read the live session (`read_live_session`). It sees every open instance, including unsaved tweaks. If several are open, tell it which track you mean.
 3. Ask for surgical changes: *ghost notes on the snare in part 2*, *make the chorus arp busier*, *push the bass up an octave in the drop*, *add a bridge after part 4*. Pazo edits only what you name, in every instance at once.
 4. Listen. Edits to the part that is playing are **queued** until its next boundary, so the music never glitches.
-5. Undo in one step with `revert_live_edit`, or with **Cmd-Z** in the plug-in. Save your DAW project or song preset to keep the result.
+5. Undo in one step with `revert_live_edit`, or with **Cmd-Z** (**Ctrl-Z** on Windows and Linux) in the plug-in. Save your DAW project or song preset to keep the result.
 
 **Recipes and styles live.** Change a part's style or XY position and the plug-in regenerates that part; add or replace a style in the open song. Trado's locked rows are kept; Casal asks you to unlock locked steps first.
 
@@ -414,7 +447,7 @@ Host support for preset formats and controls varies. The following workflows are
 | **Logic Pro** | **AU**: in the plug-in window, use the Settings menu and **Load Setting** to select the file. The focused plug-in slot also exposes settings in the Browser. [Apple guide](https://support.apple.com/en-mo/guide/logicpro/lgcp4dcb0092/mac) |
 | **Ableton Live 12** | **AU**: place the file in the AU preset directory for that vendor and plug-in, then expand the plug-in in Live's Browser. **VST3**: Live stores these presets as `.vstpreset` files in its User Library, accessible from the Browser or the plug-in's subfolder. [Plug-in presets](https://www.ableton.com/en/live-manual/12/using-plug-ins/#plug-in-presets) · [AU preset handling](https://help.ableton.com/hc/en-us/articles/209775145-AU-preset-handling) |
 | **Bitwig Studio** | **VST3**: use the **Plug-in Presets** source in the Browser, which supports VSTPRESET files. [Bitwig Browser guide](https://www.bitwig.com/userguide/latest/browsers/) |
-| **Cubase** | **VST3**: open the instrument's Preset Browser and choose **Load Preset**, then select the preset. The standard macOS preset directory is `~/Library/Audio/Presets/<Vendor>/<Plugin>/`. [Loading presets](https://www.steinberg.help/r/cubase-pro/15.0/en/cubase_nuendo/topics/vst_instruments/vst_instruments_loading_vst_presets_t.html) · [Preset folders](https://www.steinberg.help/r/cubase-pro/15.0/en/cubase_nuendo/topics/audio_effects/audio_effects_effect_presets_c.html) |
+| **Cubase** | **VST3**: open the instrument's Preset Browser and choose **Load Preset**, then select the preset. The standard preset directory is `~/Library/Audio/Presets/<Vendor>/<Plugin>/` on macOS and `Documents\VST3 Presets\<Vendor>\<Plugin>\` on Windows. [Loading presets](https://www.steinberg.help/r/cubase-pro/15.0/en/cubase_nuendo/topics/vst_instruments/vst_instruments_loading_vst_presets_t.html) · [Preset folders](https://www.steinberg.help/r/cubase-pro/15.0/en/cubase_nuendo/topics/audio_effects/audio_effects_effect_presets_c.html) |
 | **REAPER** | **VST3**: open the plug-in's preset menu and choose **Import VST3 preset (.vstpreset)**. REAPER's scripting API also accepts a full VST3 preset file path. **AU**: the exact Pazo preset import workflow is pending host testing. [REAPER User Guide](https://dlx.reaper.fm/userguide/ReaperUserGuide773.pdf#page=199) · [ReaScript API](https://www.reaper.fm/sdk/reascript/reascripthelp.html#TrackFX_SetPreset) |
 | **Fender Studio Pro** | The plug-in's Preset Menu includes **Load Preset File** and **Import Preset**. Direct import of Pazo-generated AU and VST3 files through these controls hasn't been checked yet. [Studio Pro manual](https://fenderstudiopromanual.fender.com/en/Content/Mixing_Topics/Effects_Signal_Routing.htm) |
 | **Universal Audio LUNA** | The host's Presets Browser is opened from the plug-in title bar or the insert menu. LUNA supports Audio Units on macOS and VST3. Loading Pazo preset files there hasn't been checked yet. [LUNA plug-in guide](https://help.uaudio.com/hc/en-us/articles/34498519722132-Using-Insert-Plug-Ins) |
@@ -517,7 +550,7 @@ If your AI app accepts audio, you can attach a short bounce of your track to pro
 
 1. Run `pazo setup --dry-run` to check which clients and config files Pazo detected.
 2. Restart the MCP client completely (quit and reopen desktop apps such as Claude Desktop or LM Studio).
-3. If your client reports `command not found` for `pazo-mcp` or `uv`, make sure `~/.local/bin` is on your `PATH`, or replace `"command": "pazo-mcp"` with the absolute path returned by `which pazo-mcp`.
+3. If your client reports `command not found` for `pazo-mcp` or `uv`, make sure `~/.local/bin` is on your `PATH`, or replace `"command": "pazo-mcp"` with the absolute path returned by `which pazo-mcp` (`where pazo-mcp` on Windows).
 4. Verify Python 3.12+ is available and run `pazo doctor` in Terminal.
 
 ### Pazo says a product or synth is missing
@@ -527,9 +560,9 @@ Run `pazo doctor` and follow its fix hint. Pazo only builds with installed instr
 ### `bridge_unavailable` when using live DAW editing
 
 1. Confirm Trado or Casal is open in your DAW with **Pazo Link** (Trado) or **Link** (Casal) enabled.
-2. Run `pazo doctor` and check that `pazo-link` is found at `/Library/Application Support/Valongo Audio/bin/pazo-link` (installed by the Trado + Casal installer). You can also set `PAZO_LINK_BIN` explicitly.
+2. Run `pazo doctor` and check that `pazo-link` is found (the Trado & Casal installer puts it in the folder listed under [Folders by system](#folders-by-system)). You can also set `PAZO_LINK_BIN` explicitly.
 3. If `doctor` reports an incompatible helper, reinstall Trado and Casal with the installer from the same release as your Pazo.
-4. Make sure your MCP client is running locally on the same Mac as your DAW.
+4. Make sure your MCP client is running locally on the same computer as your DAW.
 
 ### `conflict` or `conflict_reverted` on a live edit
 
@@ -541,7 +574,7 @@ Check that Link is on in that Trado or Casal instance, that its MIDI reaches the
 
 ### Audio was not checked
 
-`validate_audio` needs macOS and the AU versions of Vital or Surge XT. Without them Pazo still validates the files statically and says so. Listen at a low monitor level before turning it up.
+`validate_audio` needs macOS and the AU versions of Vital or Surge XT: on Windows and Linux it is always unavailable. Without them Pazo still validates the files statically and says so. Listen at a low monitor level before turning it up.
 
 ### `busy` or `timeout` on a live edit
 
