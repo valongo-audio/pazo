@@ -139,6 +139,7 @@ _ALLOWED_WORKSPACE_SUFFIXES: frozenset[str] = frozenset(
         ".vital",
         ".fxp",
         ".vstpreset",
+        ".aupreset",
         ".xml",
         ".md",
         ".txt",

@@ -119,17 +119,19 @@ brew install uv
 
 #### 2. Install Pazo and register it with your AI apps
 
+First download `pazo-<version>-py3-none-any.whl` from the [latest Pazo release](https://github.com/valongo-audio/pazo/releases/latest). Then run, with the file's real name:
+
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.23/pazo-1.0.0b23-py3-none-any.whl"
+uv tool install --python 3.12 "./pazo-<version>-py3-none-any.whl[mcp]"
 pazo setup
 ```
 
 Setup registers the local MCP server in every AI app it detects and links Pazo's skills (the instructions your assistant follows for each instrument). Pazo works with the products you have installed: with only Trado, everything for drums works and `pazo doctor` tells you what the rest would add.
 
-Prefer installing from a local Git checkout?
+Prefer installing from a local Git checkout? Use the tag shown on the [latest Pazo release](https://github.com/valongo-audio/pazo/releases/latest):
 
 ```sh
-git clone --branch v1.0.0-beta.23 https://github.com/valongo-audio/pazo.git
+git clone --branch <release-tag> https://github.com/valongo-audio/pazo.git
 cd pazo
 ./install.sh        # macOS and Linux
 .\install.ps1       # Windows (PowerShell)

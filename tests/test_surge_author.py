@@ -162,6 +162,50 @@ class SurgeAuthorTest(unittest.TestCase):
         self.assertIn("Macro 1 needs a name", joined)
         self.assertIn("GhostMacro", joined)
 
+    def test_voice_only_modsource_on_global_param_rejected_and_blocked_from_au(self) -> None:
+        """Routing voice-only modsources (velocity, timbre, EGs, voice LFOs) to global/FX params crashes Surge XT AU."""
+        from pazo.au_render import AuRenderError, prepare_surge_au_state
+        from pazo.state_packers import pack_surge_fxp, unpack_surge_sub3_full
+
+        # 1. Authoring rejects velocity -> global volume (with hint for scene_volume / a_volume)
+        sketch = surge_sketch("melody")
+        sketch["modulations"] = [*sketch["modulations"], {"source": "velocity", "destination": "volume", "depth": 0.3}]
+        with self.assertRaises(SurgeValidationError) as ctx:
+            build_surge_patch_xml("Crash Lead", "melody", **sketch)
+        joined = "\n".join(ctx.exception.errors)
+        self.assertIn("global parameter 'volume'", joined)
+        self.assertIn("scene_volume", joined)
+
+        # 2. Validator catches voice-only sources on global/FX params even when muted
+        xml_ok = build_surge_patch_xml("Safe Lead", "melody", **surge_sketch("melody"))
+        root = ET.fromstring(xml_ok)
+        vol_el = root.find("parameters/volume")
+        assert vol_el is not None
+        ET.SubElement(vol_el, "modrouting", {"source": "1", "depth": "0.300000", "muted": "1", "source_index": "0"})
+        errors = validate_surge_patch(root, role="melody")
+        self.assertTrue(any("global parameter 'volume'" in e for e in errors), errors)
+
+        # 3. prepare_surge_au_state refuses broken external .fxp before launching Surge XT AU
+        broken_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(root, encoding="unicode")
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_fxp = Path(tmp) / "broken.fxp"
+            bad_fxp.write_bytes(pack_surge_fxp(broken_xml, "Broken"))
+            with self.assertRaises(AuRenderError):
+                prepare_surge_au_state(bad_fxp)
+
+            # 4. Valid preset with embedded wavetable preserves its wavetable in prepare_surge_au_state
+            wt_fxp = Path(tmp) / "wt_lead.fxp"
+            create_surge_preset(
+                wt_fxp,
+                preset_name="WT Lead",
+                role="melody",
+                wavetables={"osc1": "warm_saw"},
+                **surge_sketch("melody", params={"osc1_type": "wavetable"}),
+            )
+            sub3 = prepare_surge_au_state(wt_fxp)
+            _, wts = unpack_surge_sub3_full(sub3)
+            self.assertIn(0, wts)
+
     def test_list_surge_parameters_reports_ui_standard(self) -> None:
         info = list_surge_parameters()
         self.assertTrue(info["ok"])

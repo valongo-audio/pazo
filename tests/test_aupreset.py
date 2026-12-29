@@ -41,6 +41,28 @@ def test_tool_export_aupreset_reports_error_without_notice(tmp_path: Path) -> No
     assert "experimental" not in res
 
 
+def test_mcp_accepts_relative_aupreset_paths(monkeypatch, tmp_path: Path) -> None:
+    """MCP tools resolve workspace-relative .aupreset paths instead of rejecting the suffix."""
+    from pazo import mcp_server
+
+    monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(tmp_path))
+    captured: dict[str, object] = {}
+
+    def fake_export(kind, src, out, **kwargs):
+        captured.update({"kind": kind, "src": Path(src), "out": Path(out), **kwargs})
+        return {"ok": True, "format": "aupreset", "path": str(out)}
+
+    monkeypatch.setattr(au_render, "export_preset_to_aupreset", fake_export)
+    res = tool_export_aupreset("vital", "song/presets/lead.vital", "song/presets/lead.aupreset", preset_name="Lead")
+    assert res["ok"] is True, res
+    assert captured["src"] == (tmp_path / "song/presets/lead.vital").resolve()
+    assert captured["out"] == (tmp_path / "song/presets/lead.aupreset").resolve()
+
+    # Inline aupreset_path on create_vital_preset and describe_arturia_preset also accept relative .aupreset
+    resolved = mcp_server._resolve_vital_tool_path("song/presets/mini.aupreset")
+    assert resolved == (tmp_path / "song/presets/mini.aupreset").resolve()
+
+
 def test_cli_au_preset_dispatches(monkeypatch, tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 

@@ -8,10 +8,10 @@ This walkthrough was written for macOS. On Windows and Linux the same Pazo and T
 
 ### 1. Install Pazo
 
-Install Pazo with `uv tool` and run `pazo setup`:
+First download `pazo-<version>-py3-none-any.whl` from the [latest Pazo release](https://github.com/valongo-audio/pazo/releases/latest). Then install it with `uv tool` (with the file's real name) and run `pazo setup`:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.23/pazo-1.0.0b23-py3-none-any.whl"
+uv tool install --python 3.12 "./pazo-<version>-py3-none-any.whl[mcp]"
 pazo setup
 ```
 

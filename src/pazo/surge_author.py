@@ -39,9 +39,11 @@ from .builders.surge_state import (
     MOD_SOURCE_VOICE_LFO_3,
     SURGE_MACRO_SLOTS,
     SURGE_ROLE_CONTRACT,
+    VOICE_ONLY_MOD_SOURCES,
     SurgeValidationError,
     extract_surge_modulations,
     infer_surge_role,
+    is_surge_scene_param,
     load_surge_fxp_parts,
     normalize_surge_role,
     validate_surge_patch,
@@ -372,7 +374,7 @@ class SurgeParamSpec:
 
 
 KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
-    SurgeParamSpec("volume", "volume", 2, "db", -48.0, 6.0, "Global master volume (dB)"),
+    SurgeParamSpec("volume", "volume", 2, "db", -48.0, 6.0, "Global master volume (dB; global params accept only global/macro mod sources, use scene_volume for velocity/EG/LFO)"),
     SurgeParamSpec("polylimit", "polylimit", 0, "int", 1.0, 64.0, "Voice polyphony limit"),
     SurgeParamSpec("playmode", "a_polymode", 0, "playmode", 0.0, 5.0, "Scene A play mode (poly/mono/mono_st/mono_fp/mono_st_fp)"),
     SurgeParamSpec("portamento", "a_portamento", 2, "log2_s", -8.0, 2.0, "Scene A portamento time (-8=off)"),
@@ -903,6 +905,16 @@ def _apply_modulations(
                 raise SurgeValidationError([f"modulations entry needs keys source, destination, depth (or amount); missing depth in {entry!r}"])
             src = _resolve_mod_source(entry["source"])
             dst = _resolve_param_destination(str(entry["destination"]))
+            if src in VOICE_ONLY_MOD_SOURCES and not is_surge_scene_param(dst):
+                src_label = MOD_SOURCE_NAMES.get(src, str(src))
+                hint = " Use 'scene_volume' ('a_volume') instead of global 'volume'." if dst == "volume" else ""
+                raise SurgeValidationError(
+                    [
+                        f"Voice-only modulation source {src_label!r} (source={src}) cannot target global parameter {dst!r} "
+                        f"(crashes Surge XT). Route voice sources to Scene A/B (a_*/b_*) parameters, "
+                        f"or use a global/scene source (mod_wheel, macro1..8, slfo1).{hint}"
+                    ]
+                )
             depth = float(raw_depth)
             muted = "1" if entry.get("muted") else "0"
             src_idx = str(int(entry.get("source_index", 0)))
