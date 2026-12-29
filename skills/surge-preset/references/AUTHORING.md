@@ -37,6 +37,7 @@ Empirically verified parameter scales, modulation traps, gain-staging facts and 
 
 ### 2.5 Verified Modsource IDs
 `1` = Velocity, `2` = Keytrack, `5` = Pitch Bend, `6` = Mod Wheel (`CC 1`), `7..14` = Macro 1..8 (`9` = Macro 3, which receives `CC 74`), `15` = Amp EG, `16` = Filter EG, `17..19` = Voice LFO 1..3, `23` = Scene LFO 1, `29` = Timbre (MPE only), `30` = Release Velocity.
+- **Scene vs. global destinations:** voice-only sources (`velocity`, `keytrack`, `amp_eg`, `filter_eg`, `lfo1..6`, `timbre`, `release_velocity`) must target Scene A/B parameters (`a_*`/`b_*`, e.g. `scene_volume` / `a_volume`, never global `volume` or `fx*_p*`); global/FX parameters only accept global/scene sources (`mod_wheel`, `macro1..8`, `slfo1`, `pitch_bend`).
 
 ## 3. Surge XT Sonic Palette (Choosing Algorithms)
 

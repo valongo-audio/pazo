@@ -33,7 +33,7 @@ from .builders.reza_state import (
     RezaBuildOptions,
     build_reza_state_xml,
 )
-from .builders.surge_state import load_surge_xml
+from .builders.surge_state import find_unsafe_global_modulations, load_surge_fxp_parts
 from .paths import get_au_component_checks, normalize_platform
 from .state_packers import pack_surge_sub3
 
@@ -484,27 +484,36 @@ def prepare_vital_au_state(preset_path: str | Path, *, deterministic_render: boo
 
 
 def prepare_surge_au_state(preset_path: str | Path, *, deterministic_render: bool = True) -> bytes:
-    """Build Surge XT's `jucePluginState` `sub3` chunk with optional deterministic osc/LFO retrigger."""
-    xml_str, _ = load_surge_xml(preset_path)
+    """Build Surge XT's `jucePluginState` `sub3` chunk with embedded wavetables and optional deterministic retrigger."""
+    xml_str, wavetables, _ = load_surge_fxp_parts(preset_path)
+    try:
+        root = ET.fromstring(xml_str)
+    except ET.ParseError:
+        return pack_surge_sub3(xml_str, wavetables=wavetables or None)
+
+    unsafe = find_unsafe_global_modulations(root)
+    if unsafe:
+        first = unsafe[0]
+        raise AuRenderError(
+            f"Refusing to render Surge XT preset with voice-only modulation source={first['source']} "
+            f"on global parameter {first['destination']!r} (crashes Surge XT AU with SIGSEGV)."
+        )
+
     if deterministic_render:
-        try:
-            root = ET.fromstring(xml_str)
-            params = root.find("parameters")
-            if params is not None:
-                for osc in (1, 2, 3):
-                    el = params.find(f"a_osc{osc}_retrigger")
-                    if el is not None:
-                        el.set("value", "1")
-                for lfo in range(6):
-                    el = params.find(f"a_lfo{lfo}_trigmode")
-                    if el is not None:
-                        el.set("value", "1")
-                xml_str = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(
-                    root, encoding="unicode"
-                )
-        except ET.ParseError:
-            pass
-    return pack_surge_sub3(xml_str)
+        params = root.find("parameters")
+        if params is not None:
+            for osc in (1, 2, 3):
+                el = params.find(f"a_osc{osc}_retrigger")
+                if el is not None:
+                    el.set("value", "1")
+            for lfo in range(6):
+                el = params.find(f"a_lfo{lfo}_trigmode")
+                if el is not None:
+                    el.set("value", "1")
+            xml_str = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(
+                root, encoding="unicode"
+            )
+    return pack_surge_sub3(xml_str, wavetables=wavetables or None)
 
 
 def prepare_reza_kit_au_state(

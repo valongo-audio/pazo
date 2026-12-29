@@ -49,6 +49,49 @@ MOD_SOURCE_VOICE_LFO_3 = 19
 MOD_SOURCE_SCENE_LFO_1 = 23
 MOD_SOURCE_TIMBRE = 29
 
+# Surge XT 1.3.4 per-voice modulation sources whose scene[s].modsources[src] slot is NULL:
+# routing any of these onto a global/FX parameter (anything outside a_* / b_*) makes
+# SurgeSynthesizer::processControl() dereference nullptr (SIGSEGV) during audio render,
+# even when muted. Verified empirically on Surge XT 1.3.4 AU across sources 1..40.
+VOICE_ONLY_MOD_SOURCES: frozenset[int] = frozenset(
+    {
+        1,   # ms_velocity
+        2,   # ms_keytrack
+        3,   # ms_polyaftertouch
+        15,  # ms_ampeg
+        16,  # ms_filtereg
+        17,  # ms_lfo1
+        18,  # ms_lfo2
+        19,  # ms_lfo3
+        20,  # ms_lfo4
+        21,  # ms_lfo5
+        22,  # ms_lfo6
+        29,  # ms_timbre
+        30,  # ms_releasevelocity
+    }
+)
+
+
+def is_surge_scene_param(tag: str) -> bool:
+    """Return True if a Surge XT XML parameter tag belongs to Scene A or Scene B."""
+    return tag.startswith(("a_", "b_"))
+
+
+def find_unsafe_global_modulations(root: ET.Element) -> list[dict[str, Any]]:
+    """Return any modrouting (including muted ones) that routes a voice-only source to a global/FX param."""
+    params = root.find("parameters")
+    if params is None:
+        return []
+    unsafe: list[dict[str, Any]] = []
+    for p_el in params:
+        if is_surge_scene_param(p_el.tag):
+            continue
+        for mod in p_el.findall("modrouting"):
+            src = _parse_int(mod.get("source"))
+            if src is not None and src in VOICE_ONLY_MOD_SOURCES:
+                unsafe.append({"source": src, "destination": p_el.tag})
+    return unsafe
+
 # Standardized Macro Front Panel (indices 0..3 in <customcontroller>)
 # Macros 1-4 are required (free names, chosen per sound); Macro 3 receives CC 74.
 SURGE_MACRO_SLOTS: tuple[tuple[int, str, int], ...] = (
@@ -294,6 +337,18 @@ def validate_surge_patch(
     sources = [f"o{i}" for i in (1, 2, 3)] + ["noise", "ring12", "ring23"]
     if not any((_param_int(params, f"a_mute_{src}", 1) or 0) == 0 for src in sources):
         errors.append("No active Scene A sound source (unmute an oscillator, the noise generator or a ring modulator)")
+
+    # Surge XT crashes (SIGSEGV in SurgeSynthesizer::processControl) if a voice-only
+    # modsource targets a global/FX parameter (anything outside a_* / b_*).
+    for bad in find_unsafe_global_modulations(root):
+        dst = bad["destination"]
+        src = bad["source"]
+        hint = " Use 'scene_volume' ('a_volume') instead of global 'volume'." if dst == "volume" else ""
+        errors.append(
+            f"Voice-only modulation source={src} cannot target global parameter {dst!r} "
+            f"(crashes Surge XT AU/DSP). Route voice sources to Scene A/B (a_*/b_*) parameters, "
+            f"or use a global/scene source (mod_wheel, macro1..8, slfo1).{hint}"
+        )
 
     # Modulations: CC 1 and CC 74 must do something; what they do is free.
     active_mods = extract_surge_modulations(root)

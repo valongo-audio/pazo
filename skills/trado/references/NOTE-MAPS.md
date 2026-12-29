@@ -9,7 +9,7 @@ An installed song, a product name, General MIDI or a different kit never establi
 1. Confirm the instrument and version, the exact kit or preset, MIDI mode and routing (which channel it listens on).
 2. Get the assignments from the musician's own pad or preset export, a legible screenshot, a pasted note and channel list, or the manufacturer's table for that exact layout. Ask for the specific missing assignment in one request when a source is cropped, covers another kit or preset, or leaves a note or channel ambiguous.
 3. Prefer MIDI numbers. With named notes, first confirm the source's octave convention: Trado labels MIDI 36 as C1 and MIDI 60 as C3.
-4. With no confirmed row, ask for evidence before creating anything.
+4. With no confirmed row, ask for evidence before creating a custom `<TRADOKIT>` user map. If the musician proceeds or delegates without supplying notes, do not leave Trado empty: write the song against Trado's active factory map (such as `General MIDI`), report the map used, and offer to build a custom map once they share their kit's assignments.
 
 ## Create the map
 

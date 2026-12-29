@@ -50,13 +50,13 @@ On Windows and Linux, Pazo checks presets and kits statically and says that the 
 
 ### Prerequisites
 
-1. Install **Trado & Casal** from the [Trado & Casal releases](https://github.com/valongo-audio/trado-casal/releases) (`v1.0.0-beta.20`). The installer of each platform also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory presets, and can set up Pazo for you: if it does, skip the install command below. Match the Pazo release to your Trado & Casal installer.
+1. Install **Trado & Casal** from the [latest release](https://github.com/valongo-audio/trado-casal/releases/latest). The installer of each platform also installs the `pazo-link` and `pazo-midi` helpers and Casal's factory presets, and can set up Pazo for you: if it does, skip the install command below. Match the Pazo release to your Trado & Casal installer.
 
    | Platform | Installer | Pazo option |
    | --- | --- | --- |
-   | macOS 10.15+ | `Trado-Casal-macOS-beta20.pkg` (signed and notarized) | **Pazo — AI assistant**, selected by default |
-   | Windows x64 | `Trado-Casal-Windows-x64-beta20.exe` (unsigned) | **Pazo AI Orchestrator**, selected by default |
-   | Linux x86_64, glibc 2.35+ | `Trado-Casal-Linux-x86_64-beta20.tar.gz` (unsigned) | `./install-linux.sh` asks (yes by default) |
+   | macOS 10.15+ | `Trado-Casal-macOS-beta<N>.pkg` (signed and notarized) | **Pazo — AI assistant**, selected by default |
+   | Windows x64 | `Trado-Casal-Windows-x64-beta<N>.exe` (unsigned) | **Pazo AI Orchestrator**, selected by default |
+   | Linux x86_64, glibc 2.35+ | `Trado-Casal-Linux-x86_64-beta<N>.tar.gz` (unsigned) | `./install-linux.sh` asks (yes by default) |
 
 2. Have an MCP-compatible AI app (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Antigravity, OpenCode or LM Studio). Installing by hand also needs [uv](https://docs.astral.sh/uv/getting-started/installation/) (or Python 3.12+).
 3. Optional instruments for full multi-track sessions: a drum plug-in of your choice for Trado, plus **Vital** and/or **Surge XT** for Casal synth tracks and preset design.
@@ -73,10 +73,10 @@ The written Windows and Linux steps, including the SmartScreen warning of the un
 
 ### Install Pazo
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/), install the beta release and register Pazo in your detected AI clients:
+With [uv](https://docs.astral.sh/uv/getting-started/installation/), download `pazo-<version>-py3-none-any.whl` from the [latest Pazo release](https://github.com/valongo-audio/pazo/releases/latest), then install it (with the file's real name) and register Pazo in your detected AI clients:
 
 ```sh
-uv tool install --python 3.12 "pazo[mcp] @ https://github.com/valongo-audio/pazo/releases/download/v1.0.0-beta.23/pazo-1.0.0b23-py3-none-any.whl"
+uv tool install --python 3.12 "./pazo-<version>-py3-none-any.whl[mcp]"
 pazo setup
 ```
 
