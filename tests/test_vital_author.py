@@ -263,6 +263,45 @@ class VitalAuthoringTest(unittest.TestCase):
             build_vital_preset_dict("Bad Cutoff", "bass", **vital_sketch(params={"filter_1_cutoff": "high"}))
         self.assertIn("raw range", str(ctx.exception))
 
+    def test_new_presets_have_audible_noise_and_full_range_sine_lfos(self) -> None:
+        from pazo.vital_author import _default_lfos, _default_sample
+
+        pcm = base64.b64decode(_default_sample()["samples"])
+        self.assertGreater(max(struct.unpack(f"<{len(pcm) // 2}h", pcm)), 20000)
+        for lfo in _default_lfos():
+            self.assertEqual(sorted(set(lfo["points"][1::2])), [0.0, 1.0])
+
+    def test_unknown_names_are_rejected_with_the_closest_ones(self) -> None:
+        from pazo.vital_author import _apply_modulations, _base_vital_settings, _resolve_param_input
+        from pazo.builders.vital_params import VITAL_PARAM_NAMES
+
+        self.assertLessEqual(set(_base_vital_settings()), VITAL_PARAM_NAMES)
+        with self.assertRaisesRegex(ValueError, "did you mean filter_1_cutoff"):
+            _resolve_param_input("filter_1_cuttoff", 60)
+        with self.assertRaisesRegex(ValueError, "has no _ms form"):
+            _resolve_param_input("lfo_2_phase_ms", 5)
+        self.assertEqual(_resolve_param_input("random_1_frequency_hz", 0.25), ("random_1_frequency", -2.0))
+        for entry in (
+            {"source": "lfo_9", "destination": "filter_1_cutoff", "amount": 0.1},
+            {"source": "lfo_1", "destination": "filter_1_cuttoff", "amount": 0.1},
+        ):
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                _apply_modulations({}, modulations=[entry])
+
+    def test_lfo_shapes(self) -> None:
+        from pazo.vital_author import _apply_lfo_shapes, _default_lfos, make_lfo_object
+
+        settings = {"lfos": _default_lfos()}
+        _apply_lfo_shapes(settings, {"lfo_2": {"steps": [1, 0.25]}, "3": "saw_up"})
+        self.assertEqual(settings["lfos"][1]["points"], [0.0, 0.0, 0.5, 0.0, 0.5, 0.75, 1.0, 0.75])
+        self.assertEqual(settings["lfos"][2]["points"], [0.0, 1.0, 1.0, 0.0])
+        self.assertEqual(settings["lfos"][0], make_lfo_object("sine"))
+        curved = make_lfo_object({"points": [[0, 0], [1, 1]], "curves": [-3]})
+        self.assertEqual(curved["powers"], [-3.0, 0.0])
+        for bad in ("wobble", {"steps": []}, {"steps": [2]}, {"points": [[0.1, 0], [1, 1]]}, {"steps": [1], "points": []}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                make_lfo_object(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

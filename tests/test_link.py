@@ -248,6 +248,9 @@ if cmd == "push":
         if inst.get("force_timeout"):
             results[inst_id] = {"status": "timeout", "gen": gen, "message": "simulated timeout"}
             continue
+        if inst.get("force_error"):
+            results[inst_id] = {"status": "error", "gen": gen, "message": inst["force_error"]}
+            continue
 
         if inst["kind"] == "reza":
             root = ET.fromstring(patch_file.read_text(encoding="utf-8"))
@@ -771,6 +774,52 @@ class LinkBridgeUnitTest(unittest.TestCase):
             self.assertEqual(res["results"]["trado-1"]["status"], "timeout")
             self.assertEqual(res["rollback"]["casal-1"]["status"], "applied")
             self.assertEqual(fake.read_state()["instances"]["casal-1"]["payload"]["key"]["root"], "A")
+
+    def test_a_rejected_argument_is_reported_as_an_error(self) -> None:
+        for extra in ([], [{"id": "casal-1", "payload": _valid_casal_song(root="C")}]):
+            with self.subTest(others=bool(extra)), tempfile.TemporaryDirectory() as tmp:
+                st = _base_state()
+                st["instances"]["trado-1"]["force_error"] = "unknown note map: NoExisteMap"
+                fake = FakeLinkEnv(Path(tmp), st)
+                mgr = self._activate(fake)
+                mgr.read_session()
+                res = mgr.apply_edit(
+                    [*extra, {"id": "trado-1", "ops": [{"op": "set", "path": "note_map", "value": "NoExisteMap"}]}]
+                )
+                self.assertEqual((res["ok"], res["status"]), (False, "error"), res)
+                self.assertIn("unknown note map", res["results"]["trado-1"]["message"])
+                self.assertNotIn("read_live_session", res["message"])
+                self.assertEqual(fake.read_state()["instances"]["casal-1"]["payload"]["key"]["root"], "A")
+
+    def test_revert_of_an_instance_that_does_not_answer_is_a_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = FakeLinkEnv(Path(tmp), _base_state())
+            mgr = self._activate(fake)
+            mgr.read_session()
+            edit = mgr.apply_edit([{"id": "trado-1", "payload": _valid_trado_song(kick_steps="1111111111111111")}])
+            self.assertTrue(edit["ok"], edit)
+            state = fake.read_state()
+            state["instances"]["trado-1"]["force_timeout"] = True
+            fake.write_state(state)
+            res = mgr.revert_edit(edit["edit_id"])
+            self.assertEqual((res["status"], res["rejected_ids"]), ("timeout", ["trado-1"]), res)
+            self.assertIn("did not answer", res["message"])
+            self.assertNotIn("state changed", res["message"])
+
+    def test_unknown_entry_keys_are_rejected_not_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = FakeLinkEnv(Path(tmp), _base_state())
+            mgr = self._activate(fake)
+            mgr.read_session()
+            for entry in (
+                {"id": "casal-1", "payload": _valid_casal_song(root="C"), "song_mode": False},
+                {"id": "casal-1", "ops": [{"op": "set", "path": "song_mode", "value": False}], "synth_profile": "vital"},
+            ):
+                with self.subTest(sorted(entry)):
+                    res = mgr.apply_edit([entry])
+                    self.assertEqual(res["status"], "validation_failed", res)
+                    self.assertIn("Unknown keys", res["validation_errors"]["casal-1"][0])
+            self.assertEqual(fake.read_state()["push_count"], 0)
 
     def test_instance_setting_ops_apply_validate_and_revert(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

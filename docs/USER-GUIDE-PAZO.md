@@ -281,7 +281,7 @@ Ask your connected assistant for a multi-part song with the tempo, meter, feel, 
 
 Ask the assistant to save the `.tradosong` in your Pazo workspace and validate it. If you have an XML note map for the kit, ask it to check the song against that map as well. To open it in Trado:
 
-- Choose **File → Import song from file...** and select the `.tradosong` file, or
+- Choose **File → Open...** and select the `.tradosong` file, or
 - Copy the JSON and choose **File → Import song from clipboard**.
 
 Then enable **Song Mode** in Trado to play the arrangement in sequence or drag it into your DAW as `.mid`. See the [Trado manual for creating, importing, and saving songs](https://valongoaudio.com/docs/trado/#songs-and-parts). For prompts you can adapt, see [Example prompts](#example-prompts).

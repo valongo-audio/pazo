@@ -38,11 +38,11 @@ In every mode, pick the output path and each patch's identity first, then author
 1. Check `list_catalog(category="vital_presets")` only when reusing an installed preset makes sense; for custom sound design, start from scratch.
 2. Decide each sound's identity: its source (wavetable motion, FM/RM between oscillators, sync, formant/spectral warps, noise, stacked harmonics, custom frames…), whether it needs a filter and which model (Analog, Dirty, Ladder, Digital, Diode, Formant, Comb, Phaser), and its envelope. If another installed synth clearly suits the sound better, say so first.
 3. `list_vital_parameters()` lists unit suffixes (`_hz`, `_ms`, `_s`, `_pct`, `_db`), the built-in wavetables, the custom frame spec, and every warp, spectral-morph, filter and FX option.
-4. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., modulations=..., macro_names=...)`. Enable the oscillators you want and shape the patch.
+4. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., lfo_shapes=..., modulations=..., macro_names=...)`. Enable the oscillators you want and shape the patch.
 
 ### Mode 2 — From a Reference (WAV, Local AU, or Hardware Family)
 
-Capture the recognizable timbral DNA of a reference without cloning or sampling it. Read `references/REFERENCE-MATCHING.md` and follow it, including its iteration rules.
+Capture the recognizable timbral DNA of a reference without cloning or sampling it. Read `references/REFERENCE-MATCHING.md` and follow it.
 
 ### Mode 3 — For a `.casalsong`
 
@@ -73,7 +73,7 @@ Every parameter is open. `create_vital_preset` / `edit_vital_preset` enforce onl
 
 ## Output Destination
 
-- Always `~/Music/Pazo/<slug>/presets/`, unless the caller passes an exact directory (a factory or custom bank).
+- `~/Music/Pazo/<slug>/presets/`, or the exact directory the user or caller gives.
 - When done, if it is reusable, ask **once** whether to keep it in Vital (not if already asked for; `pazo` asks for its whole session): `save_to_library` (`folder="<Role>"`), then relay its `next`.
 - If the user wants a host preset, convert the finished file: `export_vstpreset` (VST3, any OS) or `export_aupreset` (Audio Unit, macOS).
 

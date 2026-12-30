@@ -78,7 +78,7 @@ A schema demo, not a default groove.
 }
 ```
 
-## 2. Hard Style Validation Rules
+## 2. Style Rules
 
 1. **ASCII Tablature:**
    - Delimited by `|` at start, end, and between bars. Spaces are ignored (group by 4 for readability).
@@ -86,17 +86,19 @@ A schema demo, not a default groove.
    - Valid symbols ONLY: `-` (rest), `O`/`X` (accent), `o`/`x` (normal hit), `g` (optional ghost note that enters gradually as `x` rises).
    - Fills use **4** (`beat`), **8** (`half`), or **16** (`bar`) characters between `|...|` (1 segment only).
 2. **Anchor Coverage:**
-   - `anchor` holds the backbone (`kick` + `snare`/`clap`/`rim`), 1–4 levels covering `x` continuously from `0` to `1` without gaps (`[min, max)` intervals; `1` is inclusive).
-   - Every role inside an anchor level must have the same number of bars (1 or 2). Trado rejects patterns longer than **2 bars** in both `anchor` and `roles` — for a 4-bar phrase, use manual `rows` or separate parts.
+   - `anchor` holds the backbone: only `kick`, `snare`, `clap` and `rim`. Every level needs at least one kick hit and one snare, clap or rim hit; for a groove without them, use manual `rows` or drop the piece with `recipe.pieces`.
+   - Its levels cover `x` from `0` to `1` without gaps (`[min, max)`; `1` is inclusive). More than 4 steps only gives a warning.
+   - Every role inside an anchor level must have the same number of bars (1 or 2). For a 4-bar phrase, use manual `rows` or separate parts.
    - A role present in `anchor` MUST NOT also appear in `roles`.
-3. **Choke Safety:**
-   - Never write hits on two roles of the same `choke` group (e.g. `hat` and `hat_open`) on the same step!
-   - Roles sharing a `choke` group must share the same `feel` offset per symbol.
-4. **Euclidean Patterns (alternative to `pattern` in `roles`):**
-   - `"euclid": { "hits": 5, "steps": 16, "rotation": 0 }, "hit": "normal"` (`steps` 1–16, `rotation` 0–15, `hit` in `accent`/`normal`/`ghost`).
-5. **Fills Replace Everything:**
-   - A fill mutes every role it does NOT write on its steps (including `kick`!). If you want a four-on-the-floor kick to continue under a fill, include `"kick"` inside the fill's `pattern`.
-6. **Optional Modifiers:**
+3. **Alternatives (what *Reroll* draws):**
+   - Several `anchor` levels, or several entries of one role, with the same `x` minimum are alternatives: the seed picks one by `weight` (above 0, default `1`). With one entry per range, a new seed keeps the pattern and changes only the order of the ghosts, the velocities and the fill.
+   - Fills of one size are also options drawn by `weight`; each takes an `x` range and an optional `y` range.
+4. **Choke:** two roles of one `choke` group (e.g. `hat` and `hat_open`) cannot hit on the same step. Different `feel` offsets inside a group give a warning, because one hit can cut the other early.
+5. **Euclidean Patterns (alternative to `pattern` in `roles`):**
+   - `"euclid": { "hits": 5, "steps": 16, "rotation": 0 }, "hit": "normal"` (`hits` 0 to `steps`, `steps` 1–16, `rotation` 0–15, `hit` in `accent`/`normal`/`ghost`).
+6. **Fills Replace Everything:** a fill mutes every role it does not write, on its steps. For a kick that continues under it, write `"kick"` in the fill's `pattern`.
+7. **Optional Modifiers:**
+   - `dynamics.y_scale`: velocity factor at `y` 0 and 1, above `0` and up to `1.5`.
    - `feel`: integers `-30..30` ms (`default` + `roles`, per `accent`/`normal`/`ghost`).
    - `repeat`: integers `1..4`.
    - `flam`: booleans `true`/`false`.

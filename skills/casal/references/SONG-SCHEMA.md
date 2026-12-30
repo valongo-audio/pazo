@@ -8,9 +8,9 @@ Casal validates strictly: unknown keys, out-of-range integers, or unresolved qua
 |---|---|---|---|
 | `format` | string | **yes** | Must be `"casal-song"`. |
 | `version` | int | **yes** | Must be `1`. |
-| `name` | string | no | Song title (always include). |
+| `name` | string | no | Song title. |
 | `bpm` | int | no | `30..300` (metadata; host sets tempo). |
-| `use` | string | no | One tag: `background`, `live`, `dance`, `rehearsal`, `video`, `game`, `workout`, `ceremony`, `party`, `study`, `commercial`. |
+| `use` | string | no | Free text, up to 24 characters. The browser filters by `background`, `live`, `dance`, `rehearsal`, `video`, `game`, `workout`, `ceremony`, `party`, `study`, `commercial`. |
 | `energy` | int | no | `1..5` (1 calm .. 5 intense). |
 | `tags` | string[] | no | Up to 8 lowercase tags. |
 | `description` | string | no | Short summary. |
@@ -70,11 +70,11 @@ Pattern object (`track.patterns[i]`, every key optional):
 - `recipe`: `{"style": "<id in track.styles>", "seed": 1, "x": 50, "y": 50}` (`x`, `y` in `0..100`) — applied first; any explicit pattern keys override it.
 - `rate`: `"1/4"`, `"1/8"`, `"1/16"` (default), `"1/32"`, `"1/8T"`, `"1/16T"`
 - `swing`: `50..75` (`50` = straight)
-- `humanizeTime`: `0..20` ms (0–3 electronic, 4–12 acoustic/live)
+- `humanizeTime`: `0..20` ms
 - `humanizeVelocity`: `0..30` spread (NOT a velocity value!)
 - `velocity`: `1..127` base velocity when `velocity` lane is off
 - `seed`: `0..2147483647`
-- `pitchA`, `pitchB`: `"chord"` (chord-tone index: `0` = root, `1` = 3rd, `2` = 5th, wraps up octaves) or `"scale"` (scale degree `0..24`)
+- `pitchA`, `pitchB`: `"chord"` (chord-tone index: `0` = root, `1` = 3rd, `2` = 5th, wraps up octaves; with `voice.mode: "chord"` it is the inversion) or `"scale"` (scale degree `0..24`)
 - `voice`: `{"mode": "mono"|"chord", "voicing": {block}, "registerLow": 0..126, "registerHigh": 1..127, "voiceLeading": true|false, "strum": {block}|"none", "passing": {block}|"none"}`
 - `lanes`: object mapping lane names to lane objects (see §5).
 
@@ -94,18 +94,18 @@ Each lane object:
 ```
 - `length`: `1..32` (default `16`). Length `1` acts as a constant across every step (great for `octave`, `length`, or static CC).
 - `on`: `true`/`false`. The first four lanes (`gate`, `pitchA`, `probAB`, `pitchB`) are always on. For other lanes, set `"on": true` on explicit patterns. Style lanes supplied by a recipe are enabled by default.
-- `controller`: `0..127`, **required on `cc1`, `cc2`, `cc3`** (without `controller`, a CC lane sends nothing! Use the controllers of the instance's synth profile: SKILL.md rule 6).
+- `controller`: `0..127`, **required on `cc1`, `cc2`, `cc3`** (without it the lane sends nothing). Synth profiles and their controllers: SKILL.md rule 6.
 - `direction`: `"forward"` (default), `"reverse"`, `"pingpong"`, `"random"`.
 - `rotate`: `-31..31`.
-- `rate` (mod lanes only: `pitchA`, `probAB`, `pitchB`, `octave`, `transpose`, `velocity`, `offset`, `cc1..cc3`): `"/4"`, `"/2"`, `"x1"` (default), `"x2"`, `"x4"`.
+- `rate` (mod lanes only: `pitchA`, `probAB`, `pitchB`, `octave`, `transpose`, `velocity`, `offset`, `bend`, `cc1..cc3`): `"/4"`, `"/2"`, `"x1"` (default), `"x2"`, `"x4"`.
 
 | Lane | Value Range | Neutral | Notes |
 |---|---|---|---|
 | `gate` | `0..1` | `0` | `1` = play note, `0` = rest. |
 | `pitchA`, `pitchB` | `0..24` | `0` | Scale degree (`"scale"`) or chord-tone index (`"chord"`). |
 | `probAB` | `0..100` | `0` | % chance to pick `pitchB` over `pitchA`. |
-| `hold` | `0..1` | `0` | `1` = tie into next step (**next step MUST also have `gate=1` and same pitch** for a held note!). |
-| `slide` | `0..1` | `0` | `1` = tie + glide to next pitch (mono voice only, no `ratchet`). |
+| `hold` | `0..1` | `0` | `1` = tie into next step (the next step also needs `gate=1`, and the same pitch for one held note). |
+| `slide` | `0..1` | `0` | `1` = tie + glide to the next pitch, up to `bendRange` semitones (mono voice only, no `ratchet`, next step with `gate=1`). |
 | `length` | `5..100` | `80` | Note gate % of step (`25..40` staccato/pluck, `90..100` legato/pad). |
 | `ratchet` | `1..8` | `1` | Sub-step repeats. |
 | `chance` | `0..100` | `100` | % probability step plays. |
@@ -113,8 +113,8 @@ Each lane object:
 | `transpose` | `0..48` | `24` | Semitone shift: `value - 24` (`23`=-1 st, `24`=0, `25`=+1 st, `36`=+12 st). |
 | `velocity` | `1..127` | `100` | Absolute MIDI velocity per step. |
 | `offset` | `0..126` | `63` | Timing shift in ms: `value - 63` (`55`=-8 ms early, `73`=+10 ms late). |
-| `bend` | `0..126` | `63` | Pitch bend (`63`=center; `±2` st with every synth profile). Do not combine with `slide`. |
-| `cc1`, `cc2`, `cc3` | `0..127` | `0` | Must specify `"controller": <0..127>` and `"on": true`. |
+| `bend` | `0..126` | `63` | Pitch bend (`63`=center, full range = the synth's bend range, `±2` st with every synth profile). Shares the wheel with `slide`. |
+| `cc1`, `cc2`, `cc3` | `0..127` | `0` | Sent on every step where the value changes, with or without a note. Resting value: `0` for Vital and Surge XT, `64` for Arturia. |
 
 ## 6. Worked Multi-Track Example (Embedded Styles + Recipes + CC Wiring)
 

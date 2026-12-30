@@ -25,10 +25,10 @@ The contract only covers what must hold for a preset to plug into Casal. It neve
 | Role | Functional rule (validated) | Defaults the role adds (overridable) | Unison budget (sum of enabled oscs) |
 |---|---|---|---:|
 | `bass` | — | `polyphony 1`, `legato 1`, `velocity_track 0.3` | `16` |
-| `melody` | — | `polyphony 1`, `legato 1` | `16` |
-| `arpeggio` | — | `polyphony 8` | `12` |
-| `chords` | `polyphony >= 4` | `polyphony 16` | `8` |
-| `pad` | `polyphony >= 4` | `polyphony 16` | `10` |
+| `melody` | — | `polyphony 1`, `legato 1`, `velocity_track 0.3` | `16` |
+| `arpeggio` | — | `polyphony 8`, portamento off, `velocity_track 0.3` | `12` |
+| `chords` | `polyphony >= 4` | `polyphony 16`, portamento off, `velocity_track 0.35` | `8` |
+| `pad` | `polyphony >= 4` | `polyphony 16`, portamento off, `velocity_track 0.25` | `10` |
 
 All roles: `oversampling <= 1`. Neutral `volume = 6400` (0 dB); level is the sound designer's and the DAW's.
 

@@ -27,7 +27,7 @@ About **3 tool calls**: `doctor` (if needed), one `create_surge_preset`, and at 
 
 - Each unmuted oscillator has `oscN_type` (`classic`, `modern`, `wavetable`, `window`, `fm2`, `fm3`, `string`, `twist`, `alias`, `sh_noise`, `sine`) or an entry in `wavetables={N: ...}` (e.g. `{1: "formant_sweep"}`).
 - `modulations` (`source`, `destination`, `depth`) include `mod_wheel` and `macro1`..`macro4`; name the four with `macro_names` (`macro3` is what `CC 74` drives).
-- Capped keys: `volume_db`, `a_vca_level`, `oscN_unison`, `filterN_resonance_pct`, `waveshaper_drive_db`.
+- Maximums: `volume_db` `6`, `oscN_unison` `16`, `filterN_resonance_pct` `100`, `waveshaper_drive_db` `48` (higher values are clamped). Chords and pad stay in `poly` with `polylimit` `4` or more (the default is `16`).
 
 ## Destination
 

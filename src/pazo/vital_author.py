@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import base64
 import copy
+import difflib
 import json
 import math
+import random
 import struct
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .builders.vital_params import VITAL_PARAM_NAMES
 from .builders.vital_state import (
     BRAND_RE,
     DEFAULT_MACRO_NAMES,
@@ -58,7 +61,7 @@ VITAL_UI_STANDARD: dict[str, Any] = {
         "pitch_bend_range": "Fixed at 2 semitones",
     },
     "oscillators": {
-        "sources": "osc_1..osc_3 (any wavetable: built-in names or custom frames) plus sample_on",
+        "sources": "osc_1..osc_3 (any wavetable: built-in names or custom frames) plus sample_on (looped white noise)",
         "warp": "osc_N_distortion_type: 0 None, 1 Sync, 2 Formant, 3 Quantize, 4 Bend, 5 Squeeze, 6 Pulse, "
         "7/8 FM <- other osc, 9 FM <- sample, 10/11 RM <- other osc, 12 RM <- sample",
         "spectral_morph": "osc_N_spectral_morph_type: 0 None, 1 Vocode, 2 Formant Scale, 3 Harmonic Stretch, "
@@ -73,7 +76,7 @@ VITAL_UI_STANDARD: dict[str, Any] = {
         "6 Comb, 7 Phaser; filter_N_blend 0 LP .. 1 BP .. 2 HP",
     },
     "envelopes": {"env_1": "Hard-wired to amplitude", "env_2..env_6": "Free modulation sources"},
-    "lfos": {"lfo_1..lfo_8, random_1..random_4": "Free modulation sources (shape, sync and target are yours)"},
+    "lfos": {"lfo_1..lfo_8, random_1..random_4": "Free modulation sources (shape, sync, rate and target are yours). LFOs 1-3 start as a sine and 4-8 as a triangle; lfo_shapes={'lfo_1': 'sine'|'triangle'|'square'|'saw_up'|'saw_down' | {'steps': [levels 0..1]} | {'points': [[x, y], ...], 'curves': [...], 'smooth': bool}}"},
 }
 
 
@@ -214,7 +217,7 @@ KEY_PARAMS: tuple[ParamSpec, ...] = (
     # Filters 1-2
     ParamSpec("filter_1_on", "bool", 0.0, 1.0, "Filter 1 enable"),
     ParamSpec("filter_1_model", "int", 0.0, 7.0, "0=Analog, 1=Dirty, 2=Ladder, 3=Digital, 4=Diode, 5=Formant, 6=Comb, 7=Phaser"),
-    ParamSpec("filter_1_style", "int", 0.0, 4.0, "0=12dB, 1=24dB, 2=Notch Blend, 3=Notch Spread, 4=B/P/N"),
+    ParamSpec("filter_1_style", "int", 0.0, 5.0, "Analog, Dirty, Ladder, Digital: 0=12dB, 1=24dB, 2=Notch Blend, 3=Notch Spread, 4=B/P/N; other models have their own styles"),
     ParamSpec("filter_1_blend", "raw", 0.0, 2.0, "Filter 1 LP/BP/HP blend (0=LP, 1=BP, 2=HP)"),
     ParamSpec("filter_1_cutoff", "hz", 8.0, 136.0, "Filter 1 cutoff frequency"),
     ParamSpec("filter_1_resonance", "pct", 0.0, 1.0, "Filter 1 resonance"),
@@ -236,7 +239,7 @@ KEY_PARAMS: tuple[ParamSpec, ...] = (
     ParamSpec("env_2_sustain", "pct", 0.0, 1.0, "Mod env sustain"),
     ParamSpec("env_2_release", "env_s", 0.0, 4.0, "Mod env release"),
     ParamSpec("lfo_1_frequency", "log2_hz", -7.0, 9.0, "LFO 1 rate (Hz when unsynced)"),
-    ParamSpec("lfo_1_sync", "int", 0.0, 3.0, "0=Seconds/Hz, 1=Tempo, 2=Dotted, 3=Triplet"),
+    ParamSpec("lfo_1_sync", "int", 0.0, 4.0, "0=Seconds/Hz, 1=Tempo, 2=Dotted, 3=Triplet, 4=Keytrack"),
     # FX (Chorus, Delay, Reverb, Distortion, EQ, Compressor)
     ParamSpec("chorus_on", "bool", 0.0, 1.0, "Chorus enable"),
     ParamSpec("chorus_dry_wet", "pct", 0.0, 1.0, "Chorus mix"),
@@ -269,6 +272,17 @@ KEY_PARAM_MAP: dict[str, ParamSpec] = {spec.key: spec for spec in KEY_PARAMS}
 
 
 _TEMPO_NOTES = ("Freeze", "32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64")
+
+
+def _known_setting(name: str, asked: str) -> str:
+    """Return `name` if Vital has it; Vital drops unknown settings silently, so say so here."""
+    if name in VITAL_PARAM_NAMES:
+        return name
+    base, _, suffix = asked.rpartition("_")
+    if suffix in ("hz", "ms", "s", "pct", "db") and base in VITAL_PARAM_NAMES:
+        raise ValueError(f"{base!r} has no _{suffix} form; pass its raw value as {base!r}")
+    close = difflib.get_close_matches(name, VITAL_PARAM_NAMES, n=3)
+    raise ValueError(f"Vital has no setting {asked!r}" + (f"; did you mean {', '.join(close)}?" if close else ""))
 
 
 def _resolve_param_input(key: str, value: Any) -> tuple[str, float]:
@@ -317,16 +331,18 @@ def _resolve_param_input(key: str, value: Any) -> tuple[str, float]:
                     return base, round(db_to_vital_volume(fval), 2)
                 if unit == "db" and spec.unit == "db":
                     return base, max(spec.min_raw, min(spec.max_raw, fval))
-            # Support generic cutoff/env/dry_wet keys not explicitly in KEY_PARAM_MAP
+            # Support generic cutoff/rate/env/dry_wet keys not explicitly in KEY_PARAM_MAP
+            if unit == "hz" and base.endswith("_frequency"):
+                return _known_setting(base, key), round(hz_to_log2(fval), 4)
             if unit == "hz" and base.endswith("_cutoff"):
-                return base, round(hz_to_semitones(fval), 4)
+                return _known_setting(base, key), round(hz_to_semitones(fval), 4)
             if unit in ("ms", "s") and base.startswith("env_") and base.endswith(("_attack", "_decay", "_release", "_delay", "_hold")):
                 sec = fval / 1000.0 if unit == "ms" else fval
-                return base, round(seconds_to_env_raw(sec), 5)
+                return _known_setting(base, key), round(seconds_to_env_raw(sec), 5)
             if unit == "pct" and base.endswith(("_dry_wet", "_mix", "_level", "_resonance", "_sustain", "_spread")):
-                return base, round(pct_to_unit(fval), 4)
+                return _known_setting(base, key), round(pct_to_unit(fval), 4)
 
-    return key, fval
+    return _known_setting(key, key), fval
 
 
 def _format_display_value(spec: ParamSpec, raw: float) -> str:
@@ -636,19 +652,80 @@ def make_wavetable_object(wave: str | dict[str, Any]) -> dict[str, Any]:
     }
 
 
+LfoShape = str | dict[str, Any]
+
+# Corners as (x, y) with y = 1 at the top, the way a shape reads on screen.
+_LFO_SHAPES: dict[str, list[tuple[float, float]]] = {
+    "sine": [(0, 0), (0.5, 1), (1, 0)],
+    "triangle": [(0, 0), (0.5, 1), (1, 0)],
+    "square": [(0, 1), (0.5, 1), (0.5, 0), (1, 0)],
+    "saw_up": [(0, 0), (1, 1)],
+    "saw_down": [(0, 1), (1, 0)],
+}
+_LFO_MAX_POINTS = 100
+
+
+def make_lfo_object(shape: LfoShape) -> dict[str, Any]:
+    """Vital LFO from a name, `{"steps": [...]}` (held levels) or `{"points": [[x, y], ...]}`; levels are 0..1."""
+    spec = {"name": shape} if isinstance(shape, str) else dict(shape)
+    given = [k for k in ("steps", "points") if k in spec]
+    if len(given) > 1:
+        raise ValueError("An LFO shape takes either 'steps' or 'points', not both")
+    smooth = bool(spec.get("smooth", False))
+    if not given:
+        key = str(spec.get("name", "")).strip().lower()
+        if key not in _LFO_SHAPES:
+            raise ValueError(f"Unknown LFO shape {key!r}; use {', '.join(_LFO_SHAPES)}, or 'steps' or 'points'")
+        points, label, smooth = _LFO_SHAPES[key], key.replace("_", " ").title(), key == "sine"
+    elif given == ["steps"]:
+        levels = [float(v) for v in spec["steps"]]
+        if not 1 <= len(levels) <= _LFO_MAX_POINTS // 2:
+            raise ValueError(f"LFO 'steps' takes 1 to {_LFO_MAX_POINTS // 2} levels")
+        points = [(x / len(levels), v) for i, v in enumerate(levels) for x in (i, i + 1)]
+        label = str(spec.get("name") or "Steps")
+    else:
+        points = [(float(x), float(y)) for x, y in spec["points"]]
+        label = str(spec.get("name") or "Custom")
+        xs = [x for x, _ in points]
+        if not 2 <= len(points) <= _LFO_MAX_POINTS or xs != sorted(xs) or xs[0] != 0.0 or xs[-1] != 1.0:
+            raise ValueError(f"LFO 'points' takes 2 to {_LFO_MAX_POINTS} [x, y] pairs with x going from 0 to 1")
+    if any(not 0.0 <= y <= 1.0 for _, y in points):
+        raise ValueError("LFO levels go from 0 (bottom) to 1 (top)")
+    if BRAND_RE.search(label):
+        raise ValueError("Third-party synth/brand names are prohibited in LFO names")
+    curves = [float(c) for c in spec.get("curves", [])]
+    if len(curves) > len(points):
+        raise ValueError("LFO 'curves' takes at most one value per point")
+    return {
+        "name": label,
+        "num_points": len(points),
+        "points": [c for x, y in points for c in (float(x), 1.0 - float(y))],  # Vital stores y = 0 at the top
+        "powers": curves + [0.0] * (len(points) - len(curves)),
+        "smooth": smooth,
+    }
+
+
+def _apply_lfo_shapes(settings: dict[str, Any], lfo_shapes: dict[str, LfoShape]) -> None:
+    lfos = settings.setdefault("lfos", _default_lfos())
+    for key, shape in lfo_shapes.items():
+        num = str(key).strip().lower().removeprefix("lfo").lstrip("_")
+        if num not in tuple("12345678"):
+            raise ValueError(f"Invalid LFO {key!r}; use lfo_1..lfo_8")
+        lfos[int(num) - 1] = make_lfo_object(shape)
+
+
 def _default_lfos() -> list[dict[str, Any]]:
     """Return 8 neutral Vital LFO shapes (sine on 1-3, triangle on 4-8); roles are the author's."""
-    sine = {"name": "Sine", "num_points": 3, "points": [0.0, 0.5, 0.5, 0.0, 1.0, 0.5], "powers": [0.0, 0.0, 0.0], "smooth": True}
-    tri = {"name": "Triangle", "num_points": 3, "points": [0.0, 1.0, 0.5, 0.0, 1.0, 1.0], "powers": [0.0, 0.0, 0.0], "smooth": False}
-    return [copy.deepcopy(sine if i < 3 else tri) for i in range(8)]
+    return [make_lfo_object("sine" if i < 3 else "triangle") for i in range(8)]
 
 
 def _default_sample() -> dict[str, Any]:
-    """Minimal silent PCM sample required by Vital's JSON preset loader."""
-    raw_pcm = struct.pack("<64h", *([0] * 64))
+    """One second of looped white noise, the sound of Vital's own sample source until a sample is loaded."""
+    rng = random.Random(0)
+    raw_pcm = struct.pack("<44100h", *(int(rng.uniform(-0.9, 0.9) * 32767) for _ in range(44100)))
     return {
-        "length": 64,
-        "name": "Silent",
+        "length": 44100,
+        "name": "White Noise",
         "sample_rate": 44100,
         "samples": base64.b64encode(raw_pcm).decode("ascii"),
     }
@@ -869,6 +946,16 @@ _VITAL_MOD_SOURCE_ALIASES = {
 }
 
 
+VITAL_MOD_SOURCES = (
+    *(f"env_{i}" for i in range(1, 7)),
+    *(f"lfo_{i}" for i in range(1, 9)),
+    *(f"random_{i}" for i in range(1, 5)),
+    *(f"macro_control_{i}" for i in range(1, 5)),
+    *("velocity", "mod_wheel", "slide", "aftertouch", "lift", "pitch_wheel"),
+    *("note", "note_in_octave", "random", "stereo"),
+)
+
+
 def _normalize_vital_mod_source(src: str) -> str:
     key = src.strip()
     return _VITAL_MOD_SOURCE_ALIASES.get(key.lower(), key)
@@ -925,6 +1012,9 @@ def _apply_modulations(
             dst = str(entry.get("destination", "")).strip()
             if not src or not dst:
                 raise ValueError(f"Modulation entry requires non-empty 'source' and 'destination': {entry!r}")
+            if src not in VITAL_MOD_SOURCES:
+                raise ValueError(f"Unknown Vital modulation source {src!r}; use one of {', '.join(VITAL_MOD_SOURCES)}")
+            _known_setting(dst, dst)
             _resolve_mod_amount(entry)
 
             existing_slot = next(
@@ -1010,6 +1100,7 @@ def build_vital_preset_dict(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
+    lfo_shapes: dict[str, LfoShape] | None = None,
 ) -> dict[str, Any]:
     """Synthesize a .vital JSON dict from a neutral, silent base plus the author's sound design.
 
@@ -1040,6 +1131,8 @@ def build_vital_preset_dict(
     settings.update(ROLE_DEFAULTS[resolved_role])
 
     chosen = _apply_wavetables(settings, wavetables) if wavetables else set()
+    if lfo_shapes:
+        _apply_lfo_shapes(settings, lfo_shapes)
     if params:
         for k, v in params.items():
             raw_k, raw_v = _resolve_param_input(k, v)
@@ -1099,6 +1192,7 @@ def create_vital_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
+    lfo_shapes: dict[str, LfoShape] | None = None,
     overwrite: bool = True,
 ) -> dict[str, Any]:
     """Create a brand-new contract-validated .vital preset file on disk."""
@@ -1121,6 +1215,7 @@ def create_vital_preset(
         modulations=modulations,
         remove_modulations=remove_modulations,
         macro_names=macro_names,
+        lfo_shapes=lfo_shapes,
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -1148,6 +1243,7 @@ def edit_vital_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
+    lfo_shapes: dict[str, LfoShape] | None = None,
 ) -> dict[str, Any]:
     """Edit an existing Pazo/user .vital preset, enforcing author='Valongo Audio' and the contract."""
     src = Path(preset_path).expanduser()
@@ -1169,6 +1265,8 @@ def edit_vital_preset(
     settings = data["settings"]
     if wavetables:
         _apply_wavetables(settings, wavetables)
+    if lfo_shapes:
+        _apply_lfo_shapes(settings, lfo_shapes)
     if params:
         for k, v in params.items():
             raw_k, raw_v = _resolve_param_input(k, v)

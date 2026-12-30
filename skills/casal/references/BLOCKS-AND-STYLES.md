@@ -16,9 +16,9 @@ Custom chord qualities (optional, top-level `"qualities"` array):
 ```
 (`intervals`: 2–8 ascending semitones starting at `0`, max `36`.)
 
-## 2. Copy-Ready Inline `voicing` Blocks
+## 2. Inline `voicing` Blocks
 
-Always embed the full object inside `pattern.voice.voicing` or `style.voicing` (never a string ID):
+Embed the full object inside `pattern.voice.voicing` or `style.voicing`; Casal does not accept a string ID. `indices` are 1–8 distinct chord-tone indexes, `-12..24`: `0` is the root, negatives go below it, and they wrap by octaves. These are examples; write your own when the sound asks for it:
 
 - `{"name": "Triad", "indices": [0, 1, 2]}`
 - `{"name": "Closed", "indices": [0, 1, 2, 3]}`
@@ -37,7 +37,7 @@ Always embed the full object inside `pattern.voice.voicing` or `style.voicing` (
 - `{"name": "Second inversion", "indices": [2, 3, 4]}`
 - `{"name": "Guitar barre (six strings)", "indices": [0, 2, 3, 4, 5, 6]}`
 
-## 3. Copy-Ready Inline `strum` Blocks
+## 3. Inline `strum` Blocks
 
 Embed inside `pattern.voice.strum` or `style.strum` (or `"none"` to disable):
 - `order`: `"up"` (lowest note first), `"down"` (highest first), `"alternate"`, `"random"`.
@@ -52,9 +52,9 @@ Embed inside `pattern.voice.strum` or `style.strum` (or `"none"` to disable):
 - `{"name": "Pad bloom (slow swell)", "order": "up", "offsetsMs": [0, 100, 200, 250, 250, 250, 250, 250], "velocity": [-10, -6, -2, 2, 6, 10, 14, 18]}`
 - `{"name": "Harp (bass first)", "order": "up", "offsetsMs": [0, 55, 110, 165, 220, 250, 250, 250], "velocity": [0, 0, 0, 0, 0, 0, 0, 0]}`
 
-## 4. Copy-Ready Inline `passing` Blocks
+## 4. Inline `passing` Blocks
 
-Played in the final `steps` (`1..8`) before the next chord, shifted from the next chord by **either** `degrees` (`-12..12`) **or** `semitones` (`-12..12`) — never both:
+Played in the final `steps` (`1..8`) before the next chord, shifted from the next chord by **either** `degrees` (`-12..12`) **or** `semitones` (`-12..12`), with a `chance` of `1..100`:
 
 - `{"name": "Secondary dominant", "steps": 1, "semitones": 7, "quality": "7", "chance": 100}`
 - `{"name": "Dominant pickup (sometimes)", "steps": 2, "semitones": 7, "quality": "7", "chance": 50}`

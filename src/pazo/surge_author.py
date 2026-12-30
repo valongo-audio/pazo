@@ -11,11 +11,14 @@ raises a send); every other slot is free.
 
 from __future__ import annotations
 
+import difflib
+import functools
 import math
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from .builders.surge_state import (
     MOD_SOURCE_AMP_EG,
@@ -107,6 +110,128 @@ OSC_TYPES: dict[str, int] = {
     "alias": 11,
 }
 OSC_TYPE_NAMES: dict[int, str] = {v: k for k, v in OSC_TYPES.items()}
+
+
+class OscControl(NamedTuple):
+    """One of the seven controls of an oscillator type, as Surge XT 1.3.4 defines it."""
+
+    name: str
+    lo: float
+    hi: float
+    unit: str = "raw"  # "raw", "int" or "hz" (semitones from 440 Hz)
+    options: str = ""
+
+
+_UNISON = (OscControl("Unison Detune", 0, 1), OscControl("Unison Voices", 1, 16, "int"))
+_LOW_CUT = OscControl("Low Cut", -60, 70, "hz", "off until set")
+_HIGH_CUT = OscControl("High Cut", -60, 70, "hz", "off until set")
+
+OSC_TYPE_PARAMS: dict[int, tuple[OscControl, ...]] = {
+    OSC_TYPES["classic"]: (
+        OscControl("Shape", -1, 1, options="-1 pulse, 0 saw, 1 dual saw"),
+        OscControl("Width 1", 0, 1),
+        OscControl("Width 2", 0, 1),
+        OscControl("Sub Mix", 0, 1),
+        OscControl("Sync", 0, 60, options="semitones"),
+        *_UNISON,
+    ),
+    OSC_TYPES["sine"]: (
+        OscControl("Shape", 0, 27, "int", "0 is a pure sine"),
+        OscControl("Feedback", -1, 1),
+        OscControl("FM Behavior", 0, 1, "int"),
+        _LOW_CUT,
+        _HIGH_CUT,
+        *_UNISON,
+    ),
+    OSC_TYPES["wavetable"]: (
+        OscControl("Morph", 0, 1, options="across frames"),
+        OscControl("Skew Vertical", -1, 1),
+        OscControl("Saturate", 0, 1),
+        OscControl("Formant", 0, 60, options="semitones"),
+        OscControl("Skew Horizontal", -1, 1),
+        *_UNISON,
+    ),
+    OSC_TYPES["window"]: (
+        OscControl("Morph", 0, 1, options="across frames"),
+        OscControl("Formant", -60, 60, options="semitones"),
+        OscControl("Window", 0, 8, "int", "Triangle, Cosine, Blend 1, Blend 2, Blend 3, Ramp, Sine, Square, Saw"),
+        _LOW_CUT,
+        _HIGH_CUT,
+        *_UNISON,
+    ),
+    OSC_TYPES["modern"]: (
+        OscControl("Sawtooth", -1, 1),
+        OscControl("Pulse", -1, 1),
+        OscControl("Triangle", -1, 1),
+        OscControl("Width", 0, 1),
+        OscControl("Sync", 0, 60, options="semitones"),
+        *_UNISON,
+    ),
+    OSC_TYPES["sh_noise"]: (
+        OscControl("Correlation", -1, 1),
+        OscControl("Width", 0, 1),
+        _LOW_CUT,
+        _HIGH_CUT,
+        OscControl("Sync", 0, 60, options="semitones"),
+        *_UNISON,
+    ),
+    OSC_TYPES["fm2"]: (
+        OscControl("M1 Amount", 0, 1),
+        OscControl("M1 Ratio", 1, 32, "int"),
+        OscControl("M2 Amount", 0, 1),
+        OscControl("M2 Ratio", 1, 32, "int"),
+        OscControl("M1/2 Offset", -10, 10, options="Hz"),
+        OscControl("M1/2 Phase", 0, 1),
+        OscControl("Feedback", -1, 1),
+    ),
+    OSC_TYPES["fm3"]: (
+        OscControl("M1 Amount", 0, 1),
+        OscControl("M1 Ratio", 0, 32),
+        OscControl("M2 Amount", 0, 1),
+        OscControl("M2 Ratio", 0, 32),
+        OscControl("M3 Amount", 0, 1),
+        OscControl("M3 Frequency", -60, 70, "hz"),
+        OscControl("Feedback", -1, 1),
+    ),
+    OSC_TYPES["string"]: (
+        OscControl(
+            "Exciter", 0, 14, "int",
+            "burst: 0 noise, 1 pink noise, 2 sine, 3 triangle, 4 ramp, 5 square, 6 sweep; "
+            "constant: 7 noise, 8 pink noise, 9 sine, 10 triangle, 11 ramp, 12 square, 13 sweep, 14 audio in",
+        ),
+        OscControl("Exciter Level", 0, 1),
+        OscControl("String 1 Decay", 0, 1),
+        OscControl("String 2 Decay", 0, 1),
+        OscControl("String 2 Detune", -1, 1),
+        OscControl("String Balance", -1, 1),
+        OscControl("Stiffness", -1, 1),
+    ),
+    OSC_TYPES["twist"]: (
+        OscControl(
+            "Engine", 0, 15, "int",
+            "0 Waveforms, 1 Waveshaper, 2 2-Operator FM, 3 Formant/PD, 4 Harmonic, 5 Wavetable, 6 Chords, "
+            "7 Vowels/Speech, 8 Granular Cloud, 9 Filtered Noise, 10 Particle Noise, 11 Inharmonic String, "
+            "12 Modal Resonator, 13 Analog Kick, 14 Analog Snare, 15 Analog Hi-Hat",
+        ),
+        OscControl("Harmonics", -1, 1),
+        OscControl("Timbre", -1, 1),
+        OscControl("Morph", -1, 1),
+        OscControl("Aux Mix", -1, 1),
+        OscControl("LPG Response", 0, 1, options="off until set"),
+        OscControl("LPG Decay", 0, 1),
+    ),
+    OSC_TYPES["alias"]: (
+        OscControl(
+            "Shape", 0, 17, "int",
+            "0 Sine, 1 Ramp, 2 Pulse, 3 Noise, 4-8 memory data, 9 Audio In, 10-16 TX 2-8, 17 Additive",
+        ),
+        OscControl("Wrap", 0, 1),
+        OscControl("Mask", 0, 1),
+        OscControl("Threshold", 0, 1),
+        OscControl("Bitcrush", 1, 8, options="bits"),
+        *_UNISON,
+    ),
+}
 
 FILTER_TYPES: dict[str, int] = {
     "off": 0,
@@ -275,8 +400,9 @@ MOD_SOURCE_ALIASES: dict[str, int] = {
     "slfo1": MOD_SOURCE_SCENE_LFO_1,
     "scene_lfo_1": MOD_SOURCE_SCENE_LFO_1,
     "timbre": MOD_SOURCE_TIMBRE,
-    "slide": MOD_SOURCE_TIMBRE,
-    "cc74": MOD_SOURCE_TIMBRE,
+    # With MPE off Timbre ignores CC 74; Pazo maps CC 74 to Macro 3.
+    "slide": MOD_SOURCE_MACRO_3,
+    "cc74": MOD_SOURCE_MACRO_3,
 }
 MOD_SOURCE_NAMES: dict[int, str] = {
     MOD_SOURCE_VELOCITY: "velocity",
@@ -391,37 +517,37 @@ KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("osc1_pitch", "a_osc1_pitch", 2, "raw", -12.0, 12.0, "Osc 1 semitone/fine pitch"),
     SurgeParamSpec("osc1_level", "a_level_o1", 2, "amp", 0.0, 1.0, "Osc 1 mixer level"),
     SurgeParamSpec("osc1_mute", "a_mute_o1", 0, "bool", 0.0, 1.0, "Osc 1 mute (0=on, 1=muted)"),
-    SurgeParamSpec("osc1_param0", "a_osc1_param0", 2, "raw", -1.0, 1.0, "Osc 1 primary shape / M-ratio / model"),
-    SurgeParamSpec("osc1_param1", "a_osc1_param1", 2, "raw", -1.0, 1.0, "Osc 1 secondary shape / FM amount"),
-    SurgeParamSpec("osc1_param2", "a_osc1_param2", 2, "raw", -1.0, 1.0, "Osc 1 param 2 (sub / decay / window shape)"),
-    SurgeParamSpec("osc1_param3", "a_osc1_param3", 2, "raw", -60.0, 70.0, "Osc 1 param 3 (sync / formant / decay 2)"),
-    SurgeParamSpec("osc1_param4", "a_osc1_param4", 2, "raw", -60.0, 70.0, "Osc 1 param 4 (skew / bitcrush / stiffness)"),
-    SurgeParamSpec("osc1_param5", "a_osc1_param5", 2, "raw", 0.0, 1.0, "Osc 1 unison detune"),
-    SurgeParamSpec("osc1_unison", "a_osc1_param6", 0, "int", 1.0, 16.0, "Osc 1 unison voice count"),
+    SurgeParamSpec("osc1_param0", "a_osc1_param0", 2, "raw", -1.0, 1.0, "Osc 1 control 0: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc1_param1", "a_osc1_param1", 2, "raw", -1.0, 1.0, "Osc 1 control 1: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc1_param2", "a_osc1_param2", 2, "raw", -1.0, 1.0, "Osc 1 control 2: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc1_param3", "a_osc1_param3", 2, "raw", -60.0, 70.0, "Osc 1 control 3: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc1_param4", "a_osc1_param4", 2, "raw", -60.0, 70.0, "Osc 1 control 4: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc1_param5", "a_osc1_param5", 2, "raw", 0.0, 1.0, "Osc 1 control 5: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc1_unison", "a_osc1_param6", 0, "int", 1.0, 16.0, "Osc 1 unison voices (types with unison only, see oscillator_params)"),
     SurgeParamSpec("osc2_type", "a_osc2_type", 0, "osc_type", 0.0, 11.0, "Osc 2 algorithm"),
     SurgeParamSpec("osc2_octave", "a_osc2_octave", 0, "int", -3.0, 3.0, "Osc 2 octave offset"),
     SurgeParamSpec("osc2_pitch", "a_osc2_pitch", 2, "raw", -12.0, 12.0, "Osc 2 semitone/fine pitch"),
     SurgeParamSpec("osc2_level", "a_level_o2", 2, "amp", 0.0, 1.0, "Osc 2 mixer level"),
     SurgeParamSpec("osc2_mute", "a_mute_o2", 0, "bool", 0.0, 1.0, "Osc 2 mute (0=on, 1=muted)"),
-    SurgeParamSpec("osc2_param0", "a_osc2_param0", 2, "raw", -1.0, 1.0, "Osc 2 primary shape parameter"),
-    SurgeParamSpec("osc2_param1", "a_osc2_param1", 2, "raw", -1.0, 1.0, "Osc 2 secondary shape parameter"),
-    SurgeParamSpec("osc2_param2", "a_osc2_param2", 2, "raw", -1.0, 1.0, "Osc 2 param 2"),
-    SurgeParamSpec("osc2_param3", "a_osc2_param3", 2, "raw", -60.0, 70.0, "Osc 2 param 3"),
-    SurgeParamSpec("osc2_param4", "a_osc2_param4", 2, "raw", -60.0, 70.0, "Osc 2 param 4"),
-    SurgeParamSpec("osc2_param5", "a_osc2_param5", 2, "raw", 0.0, 1.0, "Osc 2 unison detune"),
-    SurgeParamSpec("osc2_unison", "a_osc2_param6", 0, "int", 1.0, 16.0, "Osc 2 unison voice count"),
+    SurgeParamSpec("osc2_param0", "a_osc2_param0", 2, "raw", -1.0, 1.0, "Osc 2 control 0: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc2_param1", "a_osc2_param1", 2, "raw", -1.0, 1.0, "Osc 2 control 1: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc2_param2", "a_osc2_param2", 2, "raw", -1.0, 1.0, "Osc 2 control 2: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc2_param3", "a_osc2_param3", 2, "raw", -60.0, 70.0, "Osc 2 control 3: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc2_param4", "a_osc2_param4", 2, "raw", -60.0, 70.0, "Osc 2 control 4: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc2_param5", "a_osc2_param5", 2, "raw", 0.0, 1.0, "Osc 2 control 5: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc2_unison", "a_osc2_param6", 0, "int", 1.0, 16.0, "Osc 2 unison voices (types with unison only, see oscillator_params)"),
     SurgeParamSpec("osc3_type", "a_osc3_type", 0, "osc_type", 0.0, 11.0, "Osc 3 algorithm"),
     SurgeParamSpec("osc3_octave", "a_osc3_octave", 0, "int", -3.0, 3.0, "Osc 3 octave offset"),
     SurgeParamSpec("osc3_level", "a_level_o3", 2, "amp", 0.0, 1.0, "Osc 3 mixer level"),
     SurgeParamSpec("osc3_mute", "a_mute_o3", 0, "bool", 0.0, 1.0, "Osc 3 mute (0=on, 1=muted)"),
     SurgeParamSpec("osc3_pitch", "a_osc3_pitch", 2, "raw", -12.0, 12.0, "Osc 3 semitone/fine pitch"),
-    SurgeParamSpec("osc3_param0", "a_osc3_param0", 2, "raw", -1.0, 1.0, "Osc 3 primary shape parameter"),
-    SurgeParamSpec("osc3_param1", "a_osc3_param1", 2, "raw", -1.0, 1.0, "Osc 3 secondary shape parameter"),
-    SurgeParamSpec("osc3_param2", "a_osc3_param2", 2, "raw", -1.0, 1.0, "Osc 3 param 2"),
-    SurgeParamSpec("osc3_param3", "a_osc3_param3", 2, "raw", -60.0, 70.0, "Osc 3 param 3"),
-    SurgeParamSpec("osc3_param4", "a_osc3_param4", 2, "raw", -60.0, 70.0, "Osc 3 param 4"),
-    SurgeParamSpec("osc3_param5", "a_osc3_param5", 2, "raw", 0.0, 1.0, "Osc 3 unison detune"),
-    SurgeParamSpec("osc3_unison", "a_osc3_param6", 0, "int", 1.0, 16.0, "Osc 3 unison voice count"),
+    SurgeParamSpec("osc3_param0", "a_osc3_param0", 2, "raw", -1.0, 1.0, "Osc 3 control 0: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc3_param1", "a_osc3_param1", 2, "raw", -1.0, 1.0, "Osc 3 control 1: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc3_param2", "a_osc3_param2", 2, "raw", -1.0, 1.0, "Osc 3 control 2: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc3_param3", "a_osc3_param3", 2, "raw", -60.0, 70.0, "Osc 3 control 3: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc3_param4", "a_osc3_param4", 2, "raw", -60.0, 70.0, "Osc 3 control 4: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc3_param5", "a_osc3_param5", 2, "raw", 0.0, 1.0, "Osc 3 control 5: depends on the type, see oscillator_params"),
+    SurgeParamSpec("osc3_unison", "a_osc3_param6", 0, "int", 1.0, 16.0, "Osc 3 unison voices (types with unison only, see oscillator_params)"),
     # Filters & Waveshaper
     SurgeParamSpec("filter1_type", "a_filter1_type", 0, "filter_type", 0.0, 33.0, "Filter 1 model (vintage_ladder/obxd12/obxd24/k35_lp/diode/lp24/...)"),
     SurgeParamSpec("filter1_subtype", "a_filter1_subtype", 0, "int", 0.0, 11.0, "Filter 1 subtype"),
@@ -515,9 +641,67 @@ def _resolve_mod_source(src: str | int) -> int:
 
 def _resolve_param_destination(dest: str) -> str:
     key = dest.strip()
+    m = re.fullmatch(r"osc([123])_param6", key)
+    if m:
+        return f"a_osc{m.group(1)}_param6"
     if key in _SPEC_BY_ALIAS:
         return _SPEC_BY_ALIAS[key].xml_tag
     return key
+
+
+_OSC_PARAM_KEY = re.compile(r"(?:(?P<scene>[ab])_)?osc(?P<osc>[123])_(?:param(?P<idx>[0-6])|(?P<unison>unison))(?P<suffix>_hz|_pct)?")
+
+
+def _osc_param_key(key: str) -> re.Match[str] | None:
+    """Match an oscillator control (`osc1_param3`, `osc1_unison`, `a_osc1_param3`), whose meaning depends on the type."""
+    return _OSC_PARAM_KEY.fullmatch(key.strip())
+
+
+def _apply_osc_params(params_el: ET.Element, osc_params: dict[str, Any]) -> None:
+    """Write oscillator controls with the name, kind and range of each oscillator's final type."""
+    for key, val in osc_params.items():
+        m = _osc_param_key(key)
+        assert m is not None
+        osc = f"{m.group('scene') or 'a'}_osc{m.group('osc')}"
+        type_el = params_el.find(f"{osc}_type")
+        type_id = int(round(float(type_el.get("value", "0")))) if type_el is not None else 0
+        type_name = OSC_TYPE_NAMES.get(type_id, str(type_id))
+        controls = OSC_TYPE_PARAMS.get(type_id, ())
+        idx = 6 if m.group("unison") else int(m.group("idx"))
+        if m.group("unison") and (len(controls) < 7 or controls[6].name != "Unison Voices"):
+            raise ValueError(f"{key}: Surge XT's {type_name!r} oscillator has no unison")
+        if idx >= len(controls):
+            raise ValueError(f"{key}: Surge XT's {type_name!r} oscillator has no control {idx}")
+        control = controls[idx]
+        num = float(val)
+        if m.group("suffix") == "_hz":
+            if control.unit != "hz":
+                raise ValueError(f"{key}: {control.name!r} of {type_name!r} is not a frequency")
+            num = hz_to_surge_pitch(num)
+        elif m.group("suffix") == "_pct":
+            num /= 100.0
+        num = max(control.lo, min(control.hi, num))
+        is_int = control.unit == "int"
+        el = _set_param(params_el, f"{osc}_param{idx}", 0 if is_int else 2, str(int(round(num))) if is_int else _fmt_float(num))
+        if "deactivated" in el.attrib:
+            el.set("deactivated", "0")
+
+
+@functools.lru_cache(maxsize=1)
+def _surge_tags() -> frozenset[str]:
+    """Every parameter tag of a Surge XT 1.3.4 patch."""
+    params = _base_surge_patch_root(preset_name="", category="", comment="", macro_labels=["-"] * 8).find("parameters")
+    assert params is not None
+    fx = {f"fx{slot}_p{idx}" for slot in range(1, 17) for idx in range(12)}
+    return frozenset(el.tag for el in params) | fx
+
+
+def _require_surge_tag(tag: str) -> None:
+    """Surge XT drops unknown tags silently, so say so here."""
+    if tag in _surge_tags():
+        return
+    close = difflib.get_close_matches(tag, [*_SPEC_BY_ALIAS, *_surge_tags()], n=3)
+    raise ValueError(f"Surge XT has no parameter {tag!r}" + (f"; did you mean {', '.join(close)}?" if close else ""))
 
 
 def _resolve_param_input(key: str, val: Any) -> tuple[str, int, str]:
@@ -544,6 +728,7 @@ def _resolve_param_input(key: str, val: Any) -> tuple[str, int, str]:
 
     spec = _SPEC_BY_ALIAS.get(base) or _SPEC_BY_XML.get(base)
     if spec is None:
+        _require_surge_tag(k)
         # Raw Surge XT XML tag pass-through
         if isinstance(val, bool):
             return k, 0, "1" if val else "0"
@@ -905,6 +1090,7 @@ def _apply_modulations(
                 raise SurgeValidationError([f"modulations entry needs keys source, destination, depth (or amount); missing depth in {entry!r}"])
             src = _resolve_mod_source(entry["source"])
             dst = _resolve_param_destination(str(entry["destination"]))
+            _require_surge_tag(dst)
             if src in VOICE_ONLY_MOD_SOURCES and not is_surge_scene_param(dst):
                 src_label = MOD_SOURCE_NAMES.get(src, str(src))
                 hint = " Use 'scene_volume' ('a_volume') instead of global 'volume'." if dst == "volume" else ""
@@ -1575,9 +1761,13 @@ def build_surge_patch_with_wavetables(
     # Pre-resolve user params to detect oscillator types before applying oscillator-specific defaults
     resolved_user_params: list[tuple[str, int, str]] = []
     explicit_osc_types: dict[tuple[str, int], int] = {}
+    osc_params: dict[str, Any] = {}
     chosen_tags: set[str] = set()
     if params:
         for k, v in params.items():
+            if _osc_param_key(k):
+                osc_params[k] = v
+                continue
             tag, vtype, vstr = _resolve_param_input(k, v)
             resolved_user_params.append((tag, vtype, vstr))
             chosen_tags.add(tag)
@@ -1616,11 +1806,8 @@ def build_surge_patch_with_wavetables(
         _apply_osc_type_defaults(params_el, pref, osc_n, osc_type_id)
 
     for tag, vtype, vstr in resolved_user_params:
-        cur_el = params_el.find(tag)
-        if cur_el is not None and "_param" in tag and cur_el.get("type") == "0":
-            _set_param(params_el, tag, 0, str(int(round(float(vstr)))))
-        else:
-            _set_param(params_el, tag, vtype, vstr)
+        _set_param(params_el, tag, vtype, vstr)
+    _apply_osc_params(params_el, osc_params)
 
     if fx:
         for slot_key, fx_cfg in fx.items():
@@ -1750,8 +1937,10 @@ def describe_surge_patch_xml(
                     "type": OSC_TYPE_NAMES.get(tid, str(tid)),
                     "octave": int(round(float(o_el.get("value", "0")))) if o_el is not None else 0,
                     "level_db": round(surge_amp_to_db(float(l_el.get("value", "1"))), 1) if l_el is not None else 0.0,
-                    "unison": int(round(float(u_el.get("value", "1")))) if u_el is not None else 1,
                 }
+                controls = OSC_TYPE_PARAMS.get(tid, ())
+                if controls and controls[6].name == "Unison Voices":
+                    osc_entry["unison"] = int(round(float(u_el.get("value", "1")))) if u_el is not None else 1
                 if (osc - 1) in wt_names or f"osc{osc}" in wt_summary:
                     osc_entry["wavetable"] = wt_summary.get(f"osc{osc}", {}).get("name") or wt_names.get(osc - 1, "")
                 active_oscs.append(osc_entry)
@@ -1914,8 +2103,12 @@ def edit_surge_preset(
 
     resolved_user_params: list[tuple[str, int, str]] = []
     explicit_osc_types: dict[tuple[str, int], int] = {}
+    osc_params: dict[str, Any] = {}
     if params:
         for k, v in params.items():
+            if _osc_param_key(k):
+                osc_params[k] = v
+                continue
             tag, vtype, vstr = _resolve_param_input(k, v)
             resolved_user_params.append((tag, vtype, vstr))
             for pref in ("a", "b"):
@@ -1961,11 +2154,8 @@ def edit_surge_preset(
             _apply_osc_type_defaults(params_el, pref, osc_n, new_type)
 
     for tag, vtype, vstr in resolved_user_params:
-        cur_el = params_el.find(tag)
-        if cur_el is not None and "_param" in tag and cur_el.get("type") == "0":
-            _set_param(params_el, tag, 0, str(int(round(float(vstr)))))
-        else:
-            _set_param(params_el, tag, vtype, vstr)
+        _set_param(params_el, tag, vtype, vstr)
+    _apply_osc_params(params_el, osc_params)
 
     if fx:
         for slot_key, fx_cfg in fx.items():
@@ -2057,25 +2247,17 @@ def list_surge_parameters() -> dict[str, Any]:
             "Embedded directly as vawt .wt chunks inside the .fxp (and preserved in .clap-preset); "
             "oscN_type defaults to 'wavetable' when omitted (or use explicit 'window')."
         ),
-        "wavetable_osc_params": {
-            "wavetable": {
-                "oscN_param0": "Morph (0.0..1.0 across frames; extend_range='1' enables smooth interpolation)",
-                "oscN_param1": "Skew Vertical (-1.0..1.0)",
-                "oscN_param2": "Saturate (0.0..1.0)",
-                "oscN_param3": "Formant (-1.0..1.0)",
-                "oscN_param4": "Skew Horizontal (-1.0..1.0)",
-                "oscN_param5": "Unison Detune (0.0..1.0)",
-                "oscN_unison": "Unison Voices (1..16)",
-            },
-            "window": {
-                "oscN_param0": "Morph (0.0..1.0 across frames)",
-                "oscN_param1": "Formant (-1.0..1.0)",
-                "oscN_param2": "Window Shape (0..8: Triangle, Cosine, Blend1..3, Ramp, Sine, Square, Saw)",
-                "oscN_param3": "Low Cut",
-                "oscN_param4": "High Cut",
-                "oscN_param5": "Unison Detune (0.0..1.0)",
-                "oscN_unison": "Unison Voices (1..16)",
-            },
+        "oscillator_params": {
+            OSC_TYPE_NAMES[type_id]: {
+                f"oscN_param{i}" if c.name != "Unison Voices" else "oscN_unison": (
+                    f"{c.name} ({'integer ' if c.unit == 'int' else ''}{c.lo:g}..{c.hi:g}"
+                    + (" semitones from 440 Hz, or pass _hz" if c.unit == "hz" else "")
+                    + (f"; {c.options}" if c.options else "")
+                    + ")"
+                )
+                for i, c in enumerate(controls)
+            }
+            for type_id, controls in OSC_TYPE_PARAMS.items()
         },
         "filter_types": sorted(FILTER_TYPES.keys()),
         "waveshaper_types": sorted(WAVESHAPER_TYPES.keys()),

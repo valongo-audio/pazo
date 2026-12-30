@@ -5,7 +5,7 @@ description: Author, customize and validate Trado (.tradosong) drum songs and em
 
 # Trado — Drum Song & Drummer Style Authoring
 
-Compose playable drum parts for **Trado**: 1–32 parts per song, written either as **Drummer recipes** (embedded ASCII-tablature styles driven by `x` complexity, `y` intensity, `pieces`, `ways`, `seed` and `fill`) or as **manual step rows** (exact hits, velocities, accents, flams, repeats, chance and millisecond offsets). Always save songs as `.tradosong`, never `.song`, which collides with Studio Pro project files; legacy `.song` files still load.
+Compose playable drum parts for **Trado**: 1–32 parts per song, written either as **Drummer recipes** (embedded ASCII-tablature styles driven by `x` complexity, `y` intensity, `pieces`, `ways`, `seed` and `fill`) or as **manual step rows** (exact hits, velocities, accents, flams, repeats, chance and millisecond offsets). Save songs as `.tradosong`: `.song` still loads, but Studio Pro uses it for its projects.
 
 ## Prerequisites
 
@@ -23,13 +23,13 @@ Get groove/subgenre, tempo, meter, sections (`parts` + `bars`), feel (tight or h
 ## Quick Decision Rules
 
 1. Recipe or manual:
-   - Drummer recipes (`recipe` + embedded `styles`) for repeating 4/4 grooves that evolve across sections; `length` must be `16`, `32` or `64`.
-   - Manual parts (`rows`) for exact hits, stops, breaks, intros, one-bar custom fills and any non-4/4 meter (`3/4` = 12 steps, `5/4` = 20, `6/8` = 12, `7/8` = 14, `12/8` = 24 at `1/16`).
-   - `fill` (`beat`, `half`, `bar`) needs `length` `32` or `64` and matching `fills` in the style; 16-step parts ignore it.
-2. Every part has `bars` (`1..64`), so Song Mode plays full sections; inside Pazo it must equal Casal's `parts[i].bars`. Every part also has an explicit `groove` object (`swing`, `humanize_velocity`, `humanize_timing_ms`, `accent_velocity`, `beat_emphasis`, `note_length`, `rate`): a song does not apply a style's `suggested` groove.
-3. Every `recipe.style` names an `id` from the same song's top-level `styles` array.
-4. Each instrument can have its own loop length (polymeter), rotation, direction, rate, swing and ms offset (`instruments`, `SONG-SCHEMA.md`): use them when the groove asks.
-5. Trado cannot change host tempo or switch time signature mid-part, and a part holds at most 64 steps (4 bars of 16ths in 4/4). Declare these limits instead of faking a mid-song tempo change.
+   - A Drummer recipe (`recipe` + embedded `styles`) keeps the part playable from Trado's X/Y pad and Reroll. It needs 4/4 and a `length` of `16`, `32` or `64`; `fill` needs `32` or `64`.
+   - Manual `rows` play exactly what you write, in any meter (`3/4` = 12 steps, `5/4` = 20, `6/8` = 12, `7/8` = 14, `12/8` = 24 at `1/16`).
+2. Set `bars` (`1..64`) in every part: it is the section's length in Song Mode, and inside Pazo it matches Casal's `parts[i].bars`.
+3. **A new section does not restart the pattern.** Steps count from bar 1 of the song, so a 2-bar part that enters after an odd number of bars starts on its second bar. To start on step 1, the bars before the part must be a multiple of its pattern length (and of each `tracklen`).
+4. A song does not apply a style's `suggested` groove: write the feel you want in the part's `groove`.
+5. Each instrument can have its own loop length (polymeter), rotation, direction, rate, swing and ms offset (`instruments`), and each step its own chance, repeats, flam, offset and lap condition (`SONG-SCHEMA.md`).
+6. Trado follows the host's tempo and meter, and a part holds at most 64 steps (4 bars of 16ths in 4/4). If the brief needs more, say so.
 
 ## Musical Craft
 
@@ -39,14 +39,14 @@ The groove is yours and the brief's; Trado only has to be able to play it. `refe
 
 Read before authoring (also `format_guide("trado")`):
 
-- `references/SONG-SCHEMA.md`: the `.song` / `.tradosong` JSON schema, 21 instrument roles, the Reza 16-row note map, manual row encoding and a worked example.
+- `references/SONG-SCHEMA.md`: the song JSON, 21 instrument roles, the Reza note map, manual rows, lap conditions and a worked example.
 - `references/STYLE-AUTHORING.md`: the embedded Drummer `.style` schema, ASCII tablature rules, `anchor`, `roles`, `euclid`, `dynamics`, `feel`, `repeat`/`flam`/`chance` and `fills`.
 - `references/GROOVE-PALETTE.md`: how feel, the full map and X/Y map to Trado.
 - `references/NOTE-MAPS.md`: the 10 factory maps, evidence for a user map, `create_trado_note_map`, writing songs for a map and applying it.
 
 ## Output Destination
 
-- Always `~/Music/Pazo/<slug>/`: songs `<slug>.tradosong`, styles `<id>.style`, note maps `<kit>.xml`.
+- `~/Music/Pazo/<slug>/` or the user's path: songs `<slug>.tradosong`, styles `<id>.style`, note maps `<kit>.xml`.
 - When done, if it is reusable, ask **once** whether to keep it in Trado (not if already asked for; `pazo` asks for its whole session): `save_to_library` (a style adds `folder="<genre>"`; `.style`, `.json` also loads), then relay its `next`.
 
 ## Validation
@@ -57,6 +57,6 @@ Read before authoring (also `format_guide("trado")`):
 
 ## Live Editing
 
-Edit open Trado over Link: `read_live_session()` (`note_map`, `song_mode`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `note_map`, `song_mode`); `payload` only for a new song. Never bypass Trado with DAW MIDI clips; use manual `rows` outside `4/4`. Follow `format_guide("live")`.
+Edit open Trado over Link: `read_live_session()` (`note_map`, `song_mode`), `read_live_part` if needed, `apply_live_edit` (`<part>/recipe`, `styles/<id>`, `note_map`, `song_mode`); `payload` only for a new song. Write notes in Trado, not in DAW MIDI clips, unless the user asks for clips. Follow `format_guide("live")`.
 
 **Operate the DAW or plug-in UI only when the user asks** (Computer Use, `osascript`, Accessibility clicks or keystrokes), never on your own initiative, and never touch transport on your own: use Link, files, or an optional DAW MCP first; if a step seems to need a click, check the DAW MCP's tools first; if none can, ask in one short sentence: the user does it, or asks you to do it on screen (*Reload* in the open style browser is such a step).

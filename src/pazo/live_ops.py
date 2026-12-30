@@ -15,7 +15,8 @@ its recipe again. So when a batch changes a part's recipe (or a style the part u
 edit its steps, `apply_ops` drops them for the plugin to regenerate (`OpsResult.regenerated`; a Casal
 lane keeps the CC number it sends, which is a setting and not one of its steps); a Trado
 part with `locks` is regenerated here around its locked rows, and a Casal pattern with locked steps is
-refused, because Pazo cannot run Casal's generator around locks.
+refused, because Pazo cannot run Casal's generator around locks. A regenerated Casal pattern also drops
+the rate, seed, pitch modes and voice the style decides, which would override the new result.
 """
 
 from __future__ import annotations
@@ -66,6 +67,8 @@ _CASAL_PATTERN_KEYS = frozenset({"name", "recipe"})
 _CASAL_OPTIONAL = _CASAL_SONG_PART_KEYS | _CASAL_PATTERN_KEYS
 _CASAL_OPTIONAL_LANE_FIELDS = frozenset({"controller", "locks"})
 _CASAL_CC_LANES = frozenset({"cc1", "cc2", "cc3"})
+# What a Casal style writes in a pattern's voice besides the mode. A pattern that keeps it overrides the new result.
+_CASAL_STYLE_VOICE_FIELDS = ("voicing", "voiceLeading", "strum", "passing")
 _TRADO_OPTIONAL = frozenset({"name", "bars", "groove", "recipe", "locks", "fillsWheel"})
 # A Reza voice slot's note and output: routing, not sound, so a voice copy leaves them.
 _REZA_SLOT_ATTRS = frozenset({"index", "midiNote", "outputBus"})
@@ -857,15 +860,29 @@ class _Regen:
         self.recipe: set[int] = set()
         self.steps: set[int] = set()
         self.styles: set[str] = set()
+        # Casal: the recipe fields the batch set itself.
+        self.pinned: set[tuple[int, str]] = set()
 
     def add_part(self, source: int, new: int) -> None:
         for positions in (self.recipe, self.steps):
             if source in positions:
                 positions.add(new)
+        self.pinned |= {(new, field) for n, field in self.pinned if n == source}
+
+    def pin(self, target: LivePath, value: Any) -> None:
+        """Record a `set` of a field the generator would otherwise decide."""
+        if target.level != "field":
+            return
+        if target.key in ("rate", "seed", "pitchA", "pitchB"):
+            self.pinned.add((target.part, target.key))
+        elif target.key == "voice":
+            names = target.rest[:1] or (tuple(value) if isinstance(value, dict) else ())
+            self.pinned |= {(target.part, f"voice/{name}") for name in names}
 
     def remove_part(self, removed: int) -> None:
         for name in ("recipe", "steps"):
             setattr(self, name, {n - (n > removed) for n in getattr(self, name) if n != removed})
+        self.pinned = {(n - (n > removed), field) for n, field in self.pinned if n != removed}
 
 
 def _recipe_state(kind: str, payload: dict[str, Any], position: int) -> Any:
@@ -942,6 +959,49 @@ def _drop_steps(kind: str, payload: dict[str, Any], positions: list[int]) -> Non
         }
         if kept:
             pattern["lanes"] = kept
+
+
+def _casal_style_fields(style: dict[str, Any]) -> set[str]:
+    """The recipe fields this style writes (`casal::generate` leaves the others as the pattern has them)."""
+    fields = {"seed", "pitchA", "pitchB"}  # every figure writes its pitch modes
+    if "rate" in style:
+        fields.add("rate")
+    if any(isinstance(v, dict) and "voice" in v for v in style.get("variants") or []):
+        fields.add("voice/mode")
+    fields |= {f"voice/{name}" for name in _CASAL_STYLE_VOICE_FIELDS if name in style}
+    return fields
+
+
+def _drop_casal_recipe_fields(
+    original: dict[str, Any], payload: dict[str, Any], positions: list[int], regen: _Regen,
+) -> None:
+    """Take out what would override the regenerated recipe, so the plugin applies the whole style.
+
+    Only what the new style writes, or the style the part had before wrote: what neither decides is the user's and stays.
+    Fields the batch set stay too, and so do the voice and Pitch A of a track with a voice lock, which replaces them
+    anyway.
+    """
+    tracks = payload.get("tracks")
+    locked = isinstance(tracks, list) and bool(tracks) and isinstance(tracks[0], dict) and bool(tracks[0].get("voiceLock"))
+    for position in positions:
+        pattern = _item(casal_patterns(payload), position)
+        recipe = pattern.get("recipe") or {}
+        style = find_style("casal", payload, recipe.get("style") or "")
+        if style is None:
+            continue
+        fields = _casal_style_fields(style)
+        before = _item(casal_patterns(original), position).get("recipe") or {}
+        old_style = find_style("casal", original, before.get("style") or "")
+        if old_style is not None:
+            fields |= _casal_style_fields(old_style)
+        for field in sorted(fields):
+            if (position, field) in regen.pinned or (locked and (field == "pitchA" or field.startswith("voice/"))):
+                continue
+            head, _, name = field.partition("/")
+            if not name:
+                pattern.pop(head, None)
+            elif isinstance(pattern.get(head), dict):
+                pattern[head].pop(name, None)
 
 
 def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
@@ -1031,8 +1091,11 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
             found.update(_newly_audible(kind, before, _audible(kind, result, target.part)))
             if _edits_steps(target):
                 regen.steps.add(target.part)
-            if _recipe_state(kind, result, target.part) != recipe_before:
+            recipe_after = _recipe_state(kind, result, target.part)
+            if recipe_after != recipe_before:
                 regen.recipe.add(target.part)
+            if kind == "casal" and name == "set":
+                regen.pin(target, op["value"])
             touched[str(target.part)] = None
         except (LivePathError, LiveOpError) as exc:
             raise type(exc)(f"op {number}: {exc}") from exc
@@ -1063,6 +1126,8 @@ def apply_ops(kind: str, payload: Any, ops: list[dict[str, Any]]) -> OpsResult:
     warnings = _casal_step_warnings(result, edited_patterns) if edited_patterns else []
     if kind != "reza":
         _drop_steps(kind, result, drop)
+    if kind == "casal":
+        _drop_casal_recipe_fields(payload, result, drop, regen)
     return OpsResult(
         result, changes[:MAX_CHANGES], len(changes), revealed, list(touched), baseline, warnings, regenerated
     )

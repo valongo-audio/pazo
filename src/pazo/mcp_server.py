@@ -611,7 +611,7 @@ def tool_format_guide(kind: str) -> dict[str, Any]:
     """Return compact, self-contained authoring & schema guides packaged inside Pazo.
 
     Supported kinds: 'list', 'pazo', 'live', 'trado', 'casal', 'reza',
-    'vital', 'surge'. A format key holds its SKILL.md and every reference an authoring run
+    'vital', 'surge', 'arturia'. A format key holds its SKILL.md and every reference an authoring run
     needs (SPEC 12.1), so one call per format is enough.
     """
     key = (kind or "list").strip().lower()
@@ -766,8 +766,12 @@ _AUDIO_FILE_SUFFIXES = frozenset({".wav", ".aif", ".aiff", ".flac", ".mp3"})
 
 def _asset_check(item_path: str, strict_author: bool) -> dict[str, Any]:
     """One validate_asset result, with `use` when another tool is the right one (SPEC 12.1)."""
-    p = Path(item_path).expanduser()
-    kind, errors, warnings = detect_and_validate_asset_with_warnings(item_path, strict_author=strict_author)
+    try:
+        # Relative paths are workspace paths, as in the other tools; audio files get their own message below.
+        p = _resolve_vital_tool_path(item_path, _ALLOWED_WORKSPACE_SUFFIXES | _AUDIO_FILE_SUFFIXES)
+    except ValueError as exc:
+        return {"path": item_path, "kind": "unknown", "valid": False, "errors": [str(exc)], "warnings": []}
+    kind, errors, warnings = detect_and_validate_asset_with_warnings(str(p), strict_author=strict_author)
     if kind == "unknown" and p.suffix.lower() in _AUDIO_FILE_SUFFIXES and p.is_file():
         errors = [
             f"validate_asset does not check audio files ({p.suffix}); to compare a preset with a "
@@ -997,6 +1001,7 @@ def tool_create_vital_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
+    lfo_shapes: dict[str, Any] | None = None,
     overwrite: bool = True,
     aupreset_path: str | None = None,
     vstpreset_path: str | None = None,
@@ -1015,6 +1020,7 @@ def tool_create_vital_preset(
             modulations=modulations,
             remove_modulations=remove_modulations,
             macro_names=macro_names,
+            lfo_shapes=lfo_shapes,
             overwrite=overwrite,
         )
         return _attach_optional_synth_exports(
@@ -1043,6 +1049,7 @@ def tool_edit_vital_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
+    lfo_shapes: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Edit an existing Pazo/user .vital preset using display units (_hz/_ms/_s/_pct/_db) or raw Vital keys."""
     try:
@@ -1060,6 +1067,7 @@ def tool_edit_vital_preset(
             modulations=modulations,
             remove_modulations=remove_modulations,
             macro_names=macro_names,
+            lfo_shapes=lfo_shapes,
         )
     except VitalValidationError as exc:
         return {"ok": False, "error": str(exc), "errors": exc.errors}
@@ -1336,7 +1344,7 @@ _UI_RULE = (
     "Pro or any plug-in window. When asked, say what you will click or type, do only that step and verify the result. "
     "Otherwise change a live session only with the Link tools (read_live_session, read_live_part, apply_live_edit, "
     "revert_live_edit), validated files, or an optional connected DAW MCP (never bypass Trado/Casal with DAW MIDI "
-    "clips, never tweak Trado/Casal/Reza internal FX params via DAW MCP, and never stop or start transport on your "
+    "clips unless the user asks for clips, never tweak Trado/Casal/Reza internal FX params via DAW MCP, and never stop or start transport on your "
     "own initiative). Never change the mixer, levels, effects or an open synth's sound unless the user asks; when "
     "one would help, propose it in one line and wait for the OK (a DAW MCP's own advice to mix or master is not a "
     "request). When a DAW MCP is connected, discover its available tools, inspect the open project, and verify "
@@ -1426,7 +1434,7 @@ def create_mcp_server() -> Any:
 
     @mcp.tool()
     def format_guide(kind: FormatGuideKind) -> dict[str, Any]:
-        """Return compact self-contained format/authoring guides. `kind` is required; 'list' shows every guide. One call per format: each format key (trado, casal, reza, vital, surge, mix) already holds its schema, authoring and contract references."""
+        """Return compact self-contained format/authoring guides. `kind` is required; 'list' shows every guide. One call per format: each format key (pazo, live, trado, casal, reza, vital, surge, arturia) already holds its schema, authoring and contract references."""
         return tool_format_guide(kind=kind)
 
     @mcp.tool()
@@ -1455,7 +1463,7 @@ def create_mcp_server() -> Any:
         strict_author: bool = False,
         paths: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Validate one Pazo asset (`path`) or a batch (`paths`) of .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp files. Audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song the plugin accepts; a standalone Trado style (.style, or .json with "type": "style") goes through `pazo-midi info --style` the same way. Without pazo-midi, or with one that predates it, they carry a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
+        """Validate one Pazo asset (`path`) or a batch (`paths`) of .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp files; a relative path is read under ~/Music/Pazo/. Audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song the plugin accepts; a standalone Trado style (.style, or .json with "type": "style") goes through `pazo-midi info --style` the same way. Without pazo-midi, or with one that predates it, they carry a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
         return tool_validate_asset(path=path, strict_author=strict_author, paths=paths)
 
     @mcp.tool()
@@ -1510,11 +1518,12 @@ def create_mcp_server() -> Any:
         modulations: list[dict[str, Any]] | None = None,
         remove_modulations: list[dict[str, str]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
+        lfo_shapes: dict[str, Any] | None = None,
         overwrite: bool = True,
         aupreset_path: str | None = None,
         vstpreset_path: str | None = None,
     ) -> dict[str, Any]:
-        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role (bass, chords, arpeggio, melody, pad) only sets how it plays (voice mode, polyphony, velocity). Enable at least one oscillator with a wavetable, route mod_wheel (CC 1, intensity) and slide (CC 74, character) anywhere, and give the 4 macros names (macro_names) and targets. Accepts _hz/_ms/_s/_pct/_db or raw Vital keys, and optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
+        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role (bass, chords, arpeggio, melody, pad) only sets how it plays (voice mode, polyphony, velocity). Enable at least one oscillator with a wavetable, route mod_wheel (CC 1, intensity) and slide (CC 74, character) anywhere, and give the 4 macros names (macro_names) and targets. lfo_shapes={'lfo_1': 'square'} (or steps/points) redraws an LFO. Accepts _hz/_ms/_s/_pct/_db or raw Vital keys, and optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
         return tool_create_vital_preset(
             output_path=output_path,
             preset_name=preset_name,
@@ -1526,6 +1535,7 @@ def create_mcp_server() -> Any:
             modulations=modulations,
             remove_modulations=remove_modulations,
             macro_names=macro_names,
+            lfo_shapes=lfo_shapes,
             overwrite=overwrite,
             aupreset_path=aupreset_path,
             vstpreset_path=vstpreset_path,
@@ -1544,8 +1554,9 @@ def create_mcp_server() -> Any:
         modulations: list[dict[str, Any]] | None = None,
         remove_modulations: list[dict[str, str]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
+        lfo_shapes: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Edit an existing Pazo/user .vital preset (params, wavetables incl. custom frames, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Vital keys; checks integration only."""
+        """Edit an existing Pazo/user .vital preset (params, wavetables incl. custom frames, lfo_shapes, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Vital keys; checks integration only."""
         return tool_edit_vital_preset(
             preset_path=preset_path,
             role=role,
@@ -1558,6 +1569,7 @@ def create_mcp_server() -> Any:
             modulations=modulations,
             remove_modulations=remove_modulations,
             macro_names=macro_names,
+            lfo_shapes=lfo_shapes,
         )
 
     @mcp.tool()
@@ -1763,7 +1775,7 @@ def create_mcp_server() -> Any:
             + "If this client has no local filesystem/shell tools (e.g. Claude Desktop chat), "
             "use write_workspace_file / read_workspace_file to save and edit assets under ~/Music/Pazo/<slug>/, "
             "call format_guide('<kind>') for schemas ("
-            "'live', 'trado', 'casal', 'reza', 'vital', 'surge'), "
+            "'live', 'trado', 'casal', 'reza', 'vital', 'surge', 'arturia'), "
             "validate assets with validate_asset and validate_audio, then fill the tracks the user has open over Link. "
             "To fill or edit the open DAW session over Link, use read_live_session (compact views), read_live_part only when needed, apply_live_edit with ops on the views' paths, and revert_live_edit (follow format_guide('live')).\n"
         )

@@ -25,7 +25,7 @@ Before writing XML, get the brief: full kit (`.rezakit`) or single voice (`.reza
 
 ## Five Synthesis Engines (`model`)
 
-Engines mix freely per voice within one kit; `references/KIT-PALETTE.md` says what each does:
+Engines mix freely per voice within one kit; `references/KIT-PALETTE.md` says which voices each is strong at:
 
 | `model` | Engine | Kick A Base Pitch | Character & Best Use |
 | :---: | :--- | :---: | :--- |
@@ -42,19 +42,19 @@ Engines mix freely per voice within one kit; `references/KIT-PALETTE.md` says wh
 3. Kit Key:
    - Saved `.rezakit` files keep `master_macro_tune="0"` and `master_macro_tune_scope="1"` (`Tonal`), so the kit is key-neutral on disk.
    - In a session, tune the live kit with `apply_live_edit(edits=[{"id": ..., "kit_key": "A"}])`, where the note is the song root. Pazo calculates `master/master_macro_tune` from Kick A as Reza's own Kit Key menu does; never calculate it yourself. Clap, Hats, Crash, Ride and Shaker stay unshifted. `validate_audio` with `kit_key` applies its own tuning and does not read the open kit.
-4. Routing: `outputBus="0"` (Pazo does not use multi-out), `mute="0"`, `solo="0"`; `chokeGroup="1"` on Closed Hat (`3`) and Open Hat (`4`) so the open hat is cut by the closed one. Levels, pan, room and master processing are sound design for the brief when you author a kit; on a kit open over Link, change them when the user asks, or propose the change and wait for the OK.
+4. Routing: `outputBus="0"` is Main; `1..16` are the direct outs D1–D16, which skip the room and the Drum Buss and need that output enabled in the DAW (until then the voice sounds on Main). `mute="0"`, `solo="0"`; `chokeGroup="1"` on Closed Hat (`3`) and Open Hat (`4`) so the open hat is cut by the closed one. Levels, pan, room and master processing are sound design for the brief when you author a kit; on a kit open over Link, change them when the user asks, or propose the change and wait for the OK.
 5. Format: `.rezavoice` (`<REZA_VOICE version="1">`, no routing, mixer, room, EQ or comp attributes) for one standalone voice; `.rezakit` (`<REZA version="1">`) for a full 16-voice kit.
 
 ## Deep References
 
 Read before writing XML (also `format_guide("reza")`):
 
-- `references/KIT-AND-VOICE-SCHEMA.md`: the 21 `<MASTER>` attributes, the 16-voice slot/MIDI map, the 50 `<VOICE>` attributes, the `<REZA_VOICE version="1">` schema, per-instrument recipes and copy-ready XML skeletons.
-- `references/KIT-PALETTE.md`: reuse vs create, engines by target sound, the whole kit and tuned percussion.
+- `references/KIT-AND-VOICE-SCHEMA.md`: the 21 `<MASTER>` attributes, the 16-voice slot/MIDI map, the 50 `<VOICE>` attributes, the `<REZA_VOICE version="1">` schema, voice examples and copy-ready XML skeletons.
+- `references/KIT-PALETTE.md`: what each engine is strong at, the whole kit and tuned percussion.
 
 ## Output Destination
 
-- Always `~/Music/Pazo/<slug>/`: kits `<slug>.rezakit`, voices `<slug>.rezavoice`.
+- `~/Music/Pazo/<slug>/` or the user's path: kits `<slug>.rezakit`, voices `<slug>.rezavoice`.
 - When done, if it is reusable, ask **once** whether to keep it in Reza (not if already asked for; `pazo` asks for its whole session): `save_to_library`, then relay its `next`.
 - If the user wants a host preset, convert the finished file: `export_vstpreset` (VST3, any OS) or `export_aupreset` (Audio Unit, macOS).
 

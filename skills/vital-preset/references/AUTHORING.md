@@ -29,7 +29,10 @@ Empirically verified parameter scales, synthesis traps, the full synthesis palet
 | `6` | **Comb** | Metallic resonator / plucked string |
 | `7` | **Phaser** | Multi-notch phase filtering |
 
-- **`filter_1_style`** (Analog / Dirty / Digital): `0` = **12 dB**, `1` = **24 dB**, `2` = Notch Blend, `3` = Notch Spread, `4` = B/P/N.
+- **`filter_1_style`** depends on the model:
+  - Analog / Dirty / Ladder / Digital: `0` = **12 dB**, `1` = **24 dB**, `2` = Notch Blend, `3` = Notch Spread, `4` = B/P/N.
+  - Diode: `0` Low Shelf, `1` Low Cut. Phaser: `0` Positive, `1` Negative. Formant: `0` AOIE, `1` AIUO.
+  - Comb: `0` Low High Comb, `1` / `2` Low High Flange + / -, `3` Band Spread Comb, `4` / `5` Band Spread Flange + / -.
 - **`filter_1_blend`**: `0.0` = **LP**, `1.0` = **BP**, `2.0` = **HP** (continuous).
 - **MIDI semitone cutoff scale (`8..136`, shared by filters, EQ, delay, chorus, reverb pre-filters):** `f = 440 * 2^((cutoff - 69) / 12)` (or pass `_hz` suffixes to `pazo-mcp`):
 
@@ -93,7 +96,22 @@ Vital stores `env_N_attack`, `env_N_decay`, and `env_N_release` as the fourth ro
 - **Unison detune (`osc_N_unison_detune`):** stored as `sqrt(%)` (`4.472` = 20%, too wide for bass). Subtle analog thickness: `1.4..2.4` (~2–6%); wide pads/supersaws: `3.0..4.5`.
 - **FX enums:** `distortion_type`: `0` Soft Clip, `1` Hard Clip, `2` Linear Fold, `3` Sine Fold, `4` Bit Crush, `5` Down Sample. `delay_style`: `0` Mono, `1` Stereo, `2` Ping Pong, `3` Mid Ping Pong.
 
-### 2.7 Exact Gain Formula (`volume`) & Level Calibration
+### 2.7 Tempo Sync (LFOs, Delay, Chorus)
+
+- `*_sync`: `0` free (Hz), `1` tempo, `2` dotted, `3` triplet, `4` keytrack (the rate follows the note). New patches start with the LFOs and the delay on `1`, so an `_hz` rate needs `*_sync = 0`.
+- `*_tempo` (`lfo_N_tempo`, `delay_tempo`, `delay_aux_tempo`, `chorus_tempo`) takes the **index** of a note value, not the value:
+
+| `0` | `1` | `2` | `3` | `4` | `5` | `6` | `7` | `8` | `9` | `10` | `11` | `12` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Freeze | 32/1 | 16/1 | 8/1 | 4/1 | 2/1 | 1/1 | 1/2 | 1/4 | 1/8 | 1/16 | 1/32 | 1/64 |
+
+- **LFO mode (`lfo_N_sync_type`):** `0` Trigger, `1` Sync, `2` Envelope (one-shot), `3` Sustain Envelope, `4` Loop Point, `5` Loop Hold.
+- **LFO shape:** LFOs 1–3 start as a sine and 4–8 as a triangle. `lfo_shapes={"lfo_1": ...}` (create and edit) redraws one:
+  - a name: `sine`, `triangle`, `square`, `saw_up`, `saw_down`;
+  - `{"steps": [1, 0, 0.5, 0]}`: 1–50 held levels over one cycle, a rhythm of its own with `lfo_N_sync = 1`;
+  - `{"points": [[0, 0], [0.2, 1], [1, 0]], "curves": [0, -3], "smooth": false}`: up to 100 `[x, y]` corners, `y = 1` at the top; `curves` bends the segment after each point.
+
+### 2.8 Exact Gain Formula (`volume`) & Level Calibration
 
 `volume = (dB + 80)^2`, inverse `dB = sqrt(volume) - 80` (or pass `volume_db` to `pazo-mcp`):
 
@@ -105,9 +123,15 @@ Vital stores `env_N_attack`, `env_N_decay`, and `env_N_release` as the fourth ro
 | `5925.9` | `-3.02 dB` | `+3.0 dB` |
 | `6400.0` | `0.00 dB` | `+6.02 dB` |
 
+A setting or modulation target that Vital does not have is rejected with the closest names. Out-of-range values are clamped without a warning: `volume_db` tops at about `+8.1`, filter drive at `20` dB, distortion drive at `±30` dB.
+
+`osc_N_level` is squared: `0.707` is `-6 dB`, `0.5` is `-12 dB`.
+
+**Start at 0 in a new patch:** `chorus_dry_wet`, `delay_dry_wet`, `reverb_dry_wet` and `distortion_mix` (turning the effect on is not enough), and `osc_N_stereo_spread` (unison stays mono until you raise it).
+
 **One-shot level change:** if `validate_audio` measures active RMS = `R` dBFS and you want `T` dBFS, compute `delta_db = T - R` and set `new_volume = (sqrt(current_volume) + delta_db)^2`.
 
-### 2.8 Wavetables: Built-In and Custom
+### 2.9 Wavetables: Built-In and Custom
 
 Each `Wave Source` keyframe holds exactly `2048` float32 samples at `position` `0..256` (`osc_N_wave_frame`). Multi-frame tables only come alive when something moves `osc_N_wave_frame` (an envelope, LFO, velocity, `CC 1`, `CC 74`, a Macro).
 
@@ -122,11 +146,11 @@ Each `Wave Source` keyframe holds exactly `2048` float32 samples at `position` `
 
 | Area | Options |
 |---|---|
-| **Sources** | 3 wavetable oscillators (built-in or custom frames), `sample_on`, `osc_N_transpose` `-48..+48`, `osc_N_tune`, `osc_N_level`, `osc_N_pan`, `osc_N_phase` / `osc_N_random_phase` |
+| **Sources** | 3 wavetable oscillators (built-in or custom frames), `sample_on` (looped white noise), `osc_N_transpose` `-48..+48`, `osc_N_tune`, `osc_N_level`, `osc_N_pan`, `osc_N_phase` / `osc_N_random_phase` |
 | **Warp** (`osc_N_distortion_type`) | `1` Sync, `2` Formant, `3` Quantize, `4` Bend, `5` Squeeze, `6` Pulse, `7`/`8` FM ← other osc, `9` FM ← sample, `10`/`11` RM ← other osc, `12` RM ← sample; depth `osc_N_distortion_amount` |
 | **Spectral morph** (`osc_N_spectral_morph_type`) | `1` Vocode, `2` Formant Scale, `3` Harmonic Stretch, `4` Inharmonic Stretch, `5` Smear, `6` Random Amplitudes, `7` Low Pass, `8` High Pass, `9` Phase Disperse, `10` Shepard Tone, `11` Spectral Time Skew |
 | **Unison** | `osc_N_unison_voices` `1..16`, `osc_N_unison_detune`, `osc_N_stack_style` (Octave, Power Chord, Major/Minor Chord, Harmonics…), `osc_N_frame_spread` |
 | **Filters** | optional; 8 models (§2.1), styles, `blend` LP↔BP↔HP, `drive`, `keytrack`, Formant `x/y`, Comb `blend_transpose` |
-| **Modulation** | `env_2..6`, `lfo_1..8` (sync, one-shot via `lfo_N_sync_type`), `random_1..4`, `note`, `velocity`, `aftertouch`, `stereo`; curves via `modulation_N_power` |
+| **Modulation** | `env_2..6`, `lfo_1..8` (sync, one-shot via `lfo_N_sync_type`), `random_1..4`, `note`, `velocity`, `aftertouch`, `stereo`; curves via `modulation_N_power`. Menus (types, models, styles, destinations) cannot be modulated; `osc_N_unison_voices` can |
 | **FX** | chorus, compressor, delay, distortion (6 types), EQ, filter_fx, flanger, phaser, reverb — each optional |
 

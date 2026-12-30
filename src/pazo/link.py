@@ -638,6 +638,19 @@ def _extract_xml_snapshot(
     return inst_id, kind, edit_rev, snap_gen, payload_xml, cancelled, meta
 
 
+_PUSH_FAILURE_MESSAGES = {
+    "conflict": "The instance(s) changed since they were read. Call read_live_session() to re-pull and reapply.",
+    "timeout": "The instance(s) did not answer the push: closed, removed or busy. Check that they are still open.",
+    "error": "The plugin rejected the edit (see each result's message). Fix the value before sending it again.",
+}
+
+
+def _push_failure(acks: list[PushAck]) -> str:
+    """The status of a failed push: a conflict first, then a rejected argument, else no answer."""
+    statuses = {ack.status for ack in acks}
+    return "conflict" if "conflict" in statuses else "error" if "error" in statuses else "timeout"
+
+
 def _parse_push_ack(inst_id: str, raw: dict[str, Any], expected_gen: int | None) -> PushAck:
     ack_gen = _coerce_int(raw.get("gen"))
     if expected_gen is not None and ack_gen is not None and ack_gen != expected_gen:
@@ -774,9 +787,30 @@ def _same_payload(kind: str, before: Any, after: Any) -> bool:
 
 _REGENERATED_NOTE = (
     "`regenerated` parts follow their new recipe: by `plugin` means Pazo dropped their old steps and the "
-    "plugin generated new ones on this push (`view` is read back from it); by `pazo` means the unlocked "
+    "plugin generated new ones on this push (`view` is read back from it; Casal also dropped the rate, pitch modes "
+    "and voice the style decides); by `pazo` means the unlocked "
     "rows were rewritten here and every locked row kept as it was."
 )
+
+# Every key an entry of `apply_live_edit` can carry; anything else is rejected, never ignored.
+_EDIT_ENTRY_KEYS = frozenset(
+    {"id", "kind", "ops", "payload", "path", "track", "replace_all", "expected_edit_rev", "edit_rev", "kit_key"}
+)
+
+
+def _unknown_entry_keys(kind: str, item: dict[str, Any]) -> str | None:
+    unknown = sorted(set(item) - _EDIT_ENTRY_KEYS)
+    if not unknown:
+        return None
+    error = f"Unknown keys {unknown} in the edit entry."
+    settings = [key for key in unknown if key in _INSTANCE_SETTING_PATHS.get(kind, frozenset()) or key == "track_name"]
+    if settings:
+        path = "track/name" if settings[0] == "track_name" else settings[0]
+        error += (
+            f" Instance settings are ops, not entry keys: {{\"op\": \"set\", \"path\": \"{path}\", \"value\": ...}}. "
+            "With a 'path' or 'payload' entry, send them in a later call."
+        )
+    return error
 
 
 def _touched_view(kind: str, payload: Any, touched: Collection[str], *, include_song: bool = False) -> dict[str, Any]:
@@ -1495,6 +1529,9 @@ class LiveSessionManager:
         kind = str(item.get("kind") or snap.kind).strip().lower()
         if kind != snap.kind:
             return None, [f"Kind mismatch for instance {inst_id!r}: got {kind!r}, live instance is {snap.kind!r}."], []
+        unknown = _unknown_entry_keys(kind, item)
+        if unknown:
+            return None, [unknown], []
         kit_key = item.get("kit_key")
         if "kit_key" in item and kind != "reza":
             return None, ["'kit_key' only applies to a Reza instance."], []
@@ -1856,6 +1893,13 @@ class LiveSessionManager:
                 else "Late-race conflict during push and automatic rollback did not complete on all instances. "
                 "Call read_live_session() to inspect current live state."
             )
+            failure = _push_failure([acks[i] for i in failed_ids])
+            if failure == "error" and all_rolled_back:
+                status = failure
+                msg = (
+                    f"{_PUSH_FAILURE_MESSAGES[failure]} The instance(s) already applied were reverted to "
+                    "their pulled snapshot."
+                )
             out: dict[str, Any] = {
                 "ok": False,
                 "status": status,
@@ -1871,16 +1915,19 @@ class LiveSessionManager:
             return out
 
         # Case C: None succeeded (no rollback needed)
-        overall = "conflict" if any(acks[i].status == "conflict" for i in failed_ids) else "timeout"
-        return {
+        overall = _push_failure([acks[i] for i in failed_ids])
+        out = {
             "ok": False,
             "status": overall,
             "stage": "push",
             "gen": push_gen,
             "results": attempted_results(),
             "conflicts": push_conflicts,
-            "message": "Push was rejected by all target instances; nothing was modified. Call read_live_session() to re-pull.",
+            "message": f"{_PUSH_FAILURE_MESSAGES[overall]} Nothing was modified.",
         }
+        if overall == "error":
+            out["error"] = "; ".join(f"{i}: {acks[i].message or 'rejected by the plugin'}" for i in failed_ids)
+        return out
 
     def _rebase_previous_edit(self, edit_id: str, inst_id: str, new_rev: int) -> None:
         """After a revert, the previous edit of the instance is its latest: expect the revert's revision.
@@ -1937,7 +1984,7 @@ class LiveSessionManager:
             except LinkBridgeError as exc:
                 return exc.to_dict()
             if any(inst_id not in live for inst_id in push_ids):
-                return {"ok": False, "status": "conflict", "error": "A Trado instance is no longer available."}
+                return {"ok": False, "status": "timeout", "error": "A Trado instance is no longer available."}
 
         push_gen: int | None = None
         acks: dict[str, PushAck] = {}
@@ -1999,7 +2046,20 @@ class LiveSessionManager:
                 **refreshed,
             }
 
-        status = "partial_revert" if reverted_ids else "conflict"
+        failure = _push_failure([acks[i] for i in rejected_ids])
+        status = "partial_revert" if reverted_ids else failure
+        reasons = {
+            "conflict": "their state changed after the Pazo edit (user edit, undo or a later Pazo edit)",
+            "timeout": "they did not answer: closed, removed or busy",
+            "error": "the plugin rejected the previous state: " + "; ".join(
+                acks[i].message for i in rejected_ids if acks[i].message
+            ),
+        }
+        message = " ".join(
+            f"Did not revert {len(ids)} instance(s) ({', '.join(ids)}) because {reason}."
+            for kind, reason in reasons.items()
+            if (ids := [i for i in rejected_ids if _push_failure([acks[i]]) == kind])
+        )
         return {
             "ok": False,
             "status": status,
@@ -2008,9 +2068,6 @@ class LiveSessionManager:
             "reverted_ids": reverted_ids,
             "rejected_ids": rejected_ids,
             "results": {i: acks[i].to_dict() for i in touched_ids},
-            "message": (
-                f"Did not overwrite {len(rejected_ids)} instance(s) ({', '.join(rejected_ids)}) because "
-                "their state changed after the Pazo edit (user edit, undo or a later Pazo edit)."
-            ),
+            "message": message,
             **refreshed,
         }

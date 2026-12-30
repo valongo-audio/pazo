@@ -11,7 +11,7 @@ Design original `.vstpreset` (macOS, Windows) or `.aupreset` (macOS) patches fro
 
 Call `doctor` first unless the environment was already checked in this conversation.
 
-- Required for authoring: macOS or Windows and one of the twenty verified Arturia VST3 models reported with `authoring_supported: true` in `doctor().arturia.instruments` (see `references/AUTHORING.md` for the full list).
+- Required for authoring: macOS or Windows and one of the twenty verified Arturia VST3 models reported with `authoring_supported: true` in `doctor().arturia.instruments` (listed in `references/AUTHORING.md`).
 - macOS only: the matching Audio Unit (`.component`, recommended) for offline AU parameter and audible-render checks during creation, and `.aupreset` export. On Windows, report the audio as not checked.
 - Catalog-only instruments (`authoring_supported: false` in `doctor`) can be queried via `list_catalog(category="arturia_presets")` / `list_catalog(category="arturia_instruments")` and exported to `.vstpreset` (or `.aupreset` on macOS) via `export_arturia_preset`, never authored from scratch.
 
@@ -26,13 +26,13 @@ Clarify before authoring if the prompt leaves these open:
 
 ## Authoring Workflow
 
-Read `references/AUTHORING.md` (or `format_guide("arturia")`) for per-synth control summaries, discrete interval values, and DAW delivery notes.
+Read `references/AUTHORING.md` (or `format_guide("arturia")`) to choose the model and for what each CC moves, interval values and DAW delivery.
 
 1. Call `list_arturia_parameters(instrument=...)` to inspect the exact normalized controls (`0.0` to `1.0`), discrete `intervals` (`index / intervals`), and the verified `expression` map: `CC 74` Brightness, `CC 71` Timbre and `CC 77` Movement for Casal's `arturia` synth profile (`cc1`..`cc3`), plus the instrument's `CC 1` Mod Wheel.
 2. Start from the installed `Default` init template and shape a patch that sounds finished, not like a raw sketch, with the controls and built-in FX the synth exposes; which ones is the brief's call. Never read or copy third-party presets as authoring input.
 3. Call `create_arturia_preset(instrument, output_path, preset_name, params)` with an original descriptive name (no third-party artist, song or brand names; author is stamped as `"Valongo Audio"`).
 4. To refine an earlier Pazo Arturia preset, pass `source_path` pointing to that `.vstpreset` and either a new `output_path` or `overwrite=true`. Editing third-party presets is rejected.
-5. To reuse an existing preset from the local Arturia catalog without modifying it, call `export_arturia_preset(instrument, output_path, preset_id=...)` (or `preset_name` / `preset_path`). Original vendor/user metadata is preserved untouched; exported presets cannot be passed to `create_arturia_preset(..., source_path=...)`. Existing factory, catalog or user presets are already designed: leave them as they are, and change something only when the music or the mix needs it or the user asks.
+5. To reuse an existing preset from the local Arturia catalog without modifying it, call `export_arturia_preset(instrument, output_path, preset_id=...)` (or `preset_name` / `preset_path`). Original vendor/user metadata is preserved untouched; exported presets cannot be passed to `create_arturia_preset(..., source_path=...)`. Leave existing factory, catalog or user presets as they are unless the user asks for a change.
 6. Call `describe_arturia_preset(instrument, preset_path)` whenever you need to inspect metadata, class ID, and current parameter values of an existing `.vstpreset`.
 
 ## Output Destination

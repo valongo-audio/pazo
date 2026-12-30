@@ -42,25 +42,25 @@ Reza uses **strict XML validation**: every required tag and attribute must be pr
 | `master_boom` | `0..100` | `0` | Controlled 55 Hz resonant sub enhancer. |
 | `master_tilt` | `-100..100` | `0` | ±6.5 dB tilt EQ around 950 Hz (`<0` warmer, `>0` brighter). |
 | `master_mix` | `0..100` | `100` | Parallel dry/wet Drum Buss blend. |
-| `master_clip` | `0\|1` | `1` | Master soft clipper (`-0.5 dBFS` ceiling). Keep `1`. |
-| `master_vol` | `-60..6` | `0` | Master trim in dB (keep `0` in presets). |
+| `master_clip` | `0\|1` | `1` | Master soft clipper (`-0.5 dBFS` ceiling). |
+| `master_vol` | `-60..6` | `0` | Master trim in dB. |
 | `master_humanize` | `0..100` | `20` | Global analog drift + L/R hand groove (`0` locked, `20` subtle, `40..70` organic). |
 | `master_room_size` | `0..100` | `38` | Space/Room decay (`0` tight booth ~0.18 s .. `100` hall ~1.35 s). |
 | `master_room_damp` | `0..100` | `45` | High-frequency damping (`0` bright plate .. `100` dark wood). |
 | `master_room_hpf` | `60..1200` | `180` | Room send HPF in Hz (keeps low end clean). |
 | `master_room_return` | `0..100` | `35` | Room wet return (`0` = bypass). |
-| `master_room_duck` | `0..100` | `0` | Kick → Room sidechain ducking (`20..50` for club techno/house). |
-| `master_snare_buzz` | `0..100` | `0` | Sympathetic snare wire buzz from kicks/toms (`15..30` for live/pop kits). |
+| `master_room_duck` | `0..100` | `0` | Kick → Room sidechain ducking. |
+| `master_snare_buzz` | `0..100` | `0` | Sympathetic snare wire buzz from kicks/toms. |
 | `master_macro_decay` | `-100..100` | `0` | Global Decay offset (keep `0` in saved kits). |
 | `master_macro_tone` | `-100..100` | `0` | Global Tone offset (keep `0` in saved kits). |
 | `master_macro_punch` | `-100..100` | `0` | Global Punch offset (keep `0` in saved kits). |
 | `master_macro_tune` | `-12..12` | `0` | Global Kit Key offset in semitones (keep `0` on disk; set it on the live kit). |
-| `master_macro_tune_scope` | `0\|1` | `1` | `1` = Tonal voices only (recommended), `0` = All 16 voices. |
+| `master_macro_tune_scope` | `0\|1` | `1` | `1` = Tonal voices only, `0` = All 16 voices. |
 
 ## 4. `<VOICE>` Attributes (Routing + All 50 Required Parameters)
 
 ### Routing (5 attributes)
-`index` (`0..15`), `midiNote` (`0..127`), `chokeGroup` (`0..4`; `1` for Hats `3` & `4`), `outputBus` (`0..16`, keep `0`), `samplePath` (`""` for pure DSP).
+`index` (`0..15`), `midiNote` (`0..127`), `chokeGroup` (`0..4`; `1` for Hats `3` & `4`), `outputBus` (`0` Main, `1..16` direct outs D1–D16), `samplePath` (`""` for pure DSP).
 
 ### Core Sound, Mixer, Sample Layer & Gear (25 params)
 | Attribute | Range | Default | Notes |
@@ -71,7 +71,7 @@ Reza uses **strict XML validation**: every required tag and attribute must be pr
 | `punch` | `0..100` | `50` | Attack transient / pitch sweep |
 | `drive` | `0..100` | `0` | Per-voice saturation |
 | `filter` | `-100..100` | `0` | Bipolar DJ filter (`<0` LP, `0` bypass, `>0` HP) |
-| `vol` | `-60..6` | `0` | Channel level in dB (`-4..+1.5` recommended) |
+| `vol` | `-60..6` | `0` | Channel level in dB |
 | `pan` | `-100..100` | `0` | Stereo pan (`-100` L .. `+100` R) |
 | `mute` / `solo` | `0\|1` | `0` | Always `0` in presets |
 | `sample_mix` | `0..100` | `0` | `0` = pure DSP |
@@ -88,7 +88,7 @@ Reza uses **strict XML validation**: every required tag and attribute must be pr
 | `gear_pitch_time` | `25..250` | `100` | Pitch-env time % |
 | `gear_body_noise` | `-100..100` | `0` | `<0` more tonal body, `>0` more noise/wires |
 | `gear_vel_curve` | `-100..100` | `0` | `<0` louder ghosts, `>0` wider dynamics |
-| `room_send` | `0..100` | `0` | Space/Room send (`0` on kicks; `15..35` on snares/claps/toms) |
+| `room_send` | `0..100` | `0` | Space/Room send |
 
 ### Channel Strip EQ & Comp (9 params — neutral defaults shown)
 `eq_hpf` (`20..400`, `20`=off), `eq_low` (`-12..12`, `0`, 95 Hz shelf), `eq_mid` (`-12..12`, `0`), `eq_mid_freq` (`250..4500`, `1000` Hz), `eq_high` (`-12..12`, `0`, 7 kHz shelf), `comp_thresh` (`-42..0`, `0`=off), `comp_ratio` (`1.5..12`, `4`), `comp_makeup` (`0..12`, `0`), `comp_mode` (`0`=Punch, `1`=Fast).
@@ -108,9 +108,11 @@ Reza uses **strict XML validation**: every required tag and attribute must be pr
 | `sculpt_excite_focus` | `500..6000` | `1400` | Exciter band Hz |
 
 ### REZA Engine & Model Selection (6 params)
-`syn_wave` (`0`=Sine, `1`=Tri, `2`=Saw), `syn_mod` (`0`=Drop, `1`=Rise, `2`=Sine, `3`=Random), `syn_noise_filter` (`0`=LP, `1`=BP, `2`=HP), `syn_noise_reso` (`0..100`, `0`), `syn_noise_gate` (`0`=Off, `1`=On gated noise), `model` (`0`=CLUB, `1`=WARM, `2`=PCM, `3`=SNAP, `4`=REZA).
+`syn_wave` (`0`=Sine, `1`=Tri, `2`=Saw), `syn_mod` (`0`=Drop, `1`=Rise, `2`=Sine, `3`=Random), `syn_noise_filter` (`0`=LP, `1`=BP, `2`=HP; default `1`), `syn_noise_reso` (`0..100`, `0`), `syn_noise_gate` (`0`=Off, `1`=On gated noise), `model` (`0`=CLUB, `1`=WARM, `2`=PCM, `3`=SNAP, `4`=REZA).
 
-## 5. Voice Synthesis Recipes (Starting Points)
+## 5. Voice Examples
+
+They show how the controls combine for a few known sounds. They are not targets or limits: anything within the ranges above is valid.
 
 - **Tight Club / Trance Kick (Slot 0):** `model="0"` (CLUB), `decay="52..62"`, `tone="54..62"`, `punch="76..86"`, `drive="18..28"`, `gear_pitch_depth="120..135"`, `gear_pitch_time="80..95"`, `gear_body_noise="-15"`, `sculpt_snap_amt="15..25"`, `room_send="0"`.
 - **Deep Warm Sub Kick (Slot 0 or 8):** `model="1"` (WARM), `decay="70..85"`, `tone="35..46"`, `punch="50..60"`, `drive="10..20"`, `gear_body_noise="-25"`, `room_send="0"`.

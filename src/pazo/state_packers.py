@@ -443,7 +443,10 @@ def unpack_surge_sub3_full(blob: bytes) -> tuple[str, dict[int, bytes]]:
             )
         wavetables[slot] = blob[offset:end]
         offset = end
-    return xml_bytes.decode("utf-8"), wavetables
+    try:
+        return xml_bytes.decode("utf-8"), wavetables
+    except UnicodeDecodeError:  # patches saved by the original Surge can hold Latin-1 names
+        return xml_bytes.decode("latin-1"), wavetables
 
 
 def unpack_surge_sub3(blob: bytes) -> str:

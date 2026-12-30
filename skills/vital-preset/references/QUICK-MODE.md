@@ -28,7 +28,7 @@ About **3 tool calls**: `doctor` (if needed), one `create_vital_preset`, and at 
 - Each enabled `osc_N_on` has a wavetable in `wavetables={"osc_N": ...}`: `saw`, `warm_saw`, `supersaw_bright`, `square`, `pulse`, `saw_pulse`, `triangle`, `sine`, `sub`, `organ`, `bell`, `vocal`, `pwm`, `harmonic_sweep`, `formant_sweep`, `fold`, `sync_sweep`, `stepped` or `noise`.
 - An oscillator routed to a filter (`osc_N_destination` `0..2`) needs that `filter_N_on`; `3` goes to Effects.
 - `modulations` (`source`, `destination`, `amount`) include `mod_wheel`, `slide` and `macro_control_1`..`macro_control_4`; name the four with `macro_names`.
-- Capped keys: `volume_db`, `osc_N_unison_voices`, `filter_N_resonance_pct`, `filter_N_drive_db`, `distortion_drive_db`.
+- Maximums: `volume_db` `8`, `filter_N_resonance_pct` `100`, `filter_N_drive_db` `20`, `distortion_drive_db` `30` (higher values are clamped). `osc_N_unison_voices` added across the enabled oscillators: `16` for bass and melody, `12` arpeggio, `10` pad, `8` chords (more is rejected). Chords and pad need `polyphony` `4` or more (the default is `16`).
 
 ## Destination
 

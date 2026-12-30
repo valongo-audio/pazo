@@ -1,6 +1,6 @@
 # Reference Matching
 
-Read this when the brief gives a reference (a WAV, a locally installed AU synth, or a hardware family). It holds Mode 2 of `SKILL.md` and the iteration rules.
+Read this when the brief gives a reference (a WAV, a locally installed AU synth, or a hardware family). It holds Mode 2 of `SKILL.md`.
 
 ## Mode 2 — From a Reference (WAV, Local AU, or Hardware Family)
 
@@ -12,8 +12,8 @@ Capture the recognizable timbral DNA of a reference without cloning or sampling 
 
 ## Working With References
 
-- **Aim for recognizable family character, never millimeter cloning.**
-- **Maximum 2–3 iterations per preset:** formulate one clear acoustic hypothesis per pass using `compare_preset_audio` metrics (spectral bands, centroid, ADSR envelope, stereo width) and adjust purposefully — **never** run automated optimizers, grid sweeps, or chase fractional distance decimals.
+- Aim for recognizable family character, not a clone.
+- Work one acoustic hypothesis at a time from the `compare_preset_audio` metrics (spectral bands, centroid, ADSR envelope, stereo width), and stop when they stop pointing at something audible. The distance is a guide, not a score: a lower decimal does not mean a better patch, so parameter sweeps rarely pay.
 - **Keep temporary WAVs outside any git repository** (use `/tmp` or a non-repo scratch directory). Never embed or sample third-party audio inside a preset.
 
 ## Hardware-Family Synthesis DNA (Brand-Free Topologies)

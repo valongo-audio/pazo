@@ -7,9 +7,9 @@ The contract only covers what must hold for a preset to plug into Casal. It neve
 | MIDI Signal | Surge XT Routing | Source / Map | Requirement | Notes |
 |---|---|---|---|---|
 | `CC 1` (Mod Wheel) | `mod_wheel` | Source `6` | Active routing (`muted=0`, `|depth| > 1e-4`), any destination | Casal's **intensity** lane: route it to whatever makes this sound more intense. |
-| `CC 74` | `Macro 3` via `customcontrol_map` | `<c p="2" v="74"/>` (Source `9`) | `Macro 3` actively wired, any destination | Casal's **character** lane. With `mpeEnabled = 0`, Surge XT's `Timbre` (29) ignores `CC 74`, so Pazo embeds `CC 74 → Macro 3` in `<dawExtraState><customcontrol_map>` (zero MIDI Learn). |
+| `CC 74` | `Macro 3` via `customcontrol_map` | `<c p="2" v="74"/>` (Source `9`) | `Macro 3` actively wired, any destination | Casal's **character** lane. Pazo embeds the map; why it is not `Timbre`: `AUTHORING.md` §2.2. |
 | `Pitch Bend` | `pitch_bend` | Source `5` | `a_pbrange_up = 2`, `a_pbrange_dn = 2` | `±2 st` slide. |
-| `Velocity` | `velocity` + `a_vca_velsense` | Source `1` | Free | Must change the sound audibly somehow (level counts); keep `a_vca_velsense` negative for normal sensitivity. |
+| `Velocity` | `velocity` + `a_vca_velsense` | Source `1` | Free | Must change the sound audibly somehow (level counts). |
 
 ## 2. Enforced Conventions
 
@@ -26,8 +26,8 @@ The contract only covers what must hold for a preset to plug into Casal. It neve
 |---|---|---|
 | `bass` | — | `mono_st_fp`, `polylimit 4`, `vca_velsense -10 dB` |
 | `melody` | — | `mono_fp`, `polylimit 4`, `vca_velsense -10 dB` |
-| `arpeggio` | — | `poly`, `polylimit 8`, portamento off |
-| `chords` | `a_polymode = 0` (Poly), `polylimit >= 4` | `poly`, `polylimit 16`, portamento off |
+| `arpeggio` | — | `poly`, `polylimit 8`, portamento off, `vca_velsense -10 dB` |
+| `chords` | `a_polymode = 0` (Poly), `polylimit >= 4` | `poly`, `polylimit 16`, portamento off, `vca_velsense -10 dB` |
 | `pad` | `a_polymode = 0` (Poly), `polylimit >= 4` | `poly`, `polylimit 16`, portamento off, `vca_velsense -8 dB` |
 
 ## 4. Real Audio Validation Pass Criteria (`validate_audio`)

@@ -1342,6 +1342,19 @@ class NativeSongCheckTests(unittest.TestCase):
         self.assertEqual(len(res["warnings"]), 1)
         self.assertIn("Not checked by Trado's own loader", res["warnings"][0])
 
+
+def test_validate_asset_reads_relative_paths_from_the_workspace(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(tmp_path))
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "broken.casalsong").write_text("{}", encoding="utf-8")
+    result = tool_validate_asset("qa/broken.casalsong")
+    assert result["path"] == str((tmp_path / "qa" / "broken.casalsong").resolve())
+    assert result["kind"] == "casalsong" or "File not found" not in " ".join(result["errors"])
+    batch = tool_validate_asset(paths=["qa/broken.casalsong", "../outside.casalsong"])
+    assert "File not found" not in " ".join(batch["results"][0]["errors"])
+    assert "'..'" in batch["results"][1]["errors"][0]
+
+
 if __name__ == "__main__":
     unittest.main()
 

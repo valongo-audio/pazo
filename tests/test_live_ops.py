@@ -580,6 +580,39 @@ class CasalRecipeOpsTest(unittest.TestCase):
         self.assertEqual(together.regenerated, [{"path": "1", "by": "plugin"}])
         self.assertEqual(self._pattern(together.payload, 1)["lanes"], {"cc1": {"controller": 11}, "cc2": {"controller": 74}})
 
+    def _voiced(self) -> dict[str, Any]:
+        """Part 1 holds a user strum neither style writes, and what a generated pattern carries."""
+        pattern = self._pattern(self.song, 1)
+        pattern.update(rate="1/16", seed=7, pitchA="scale", pitchB="scale")
+        pattern["voice"] = {"mode": "chord", "voicing": "close", "registerLow": 36, "registerHigh": 60, "strum": "up"}
+        second = self.song["tracks"][0]["styles"][1]
+        second["voicing"] = "open"
+        return self.song
+
+    def test_a_new_recipe_drops_what_the_styles_write_over_the_pattern(self) -> None:
+        song = self._voiced()
+        for path, value in (("1/recipe/style", "second-bass"), ("1/recipe/x", 90)):
+            with self.subTest(path):
+                pattern = self._pattern(apply_ops("casal", song, [_set(path, value)]).payload, 1)
+                self.assertFalse({"rate", "seed", "pitchA", "pitchB"} & set(pattern))
+                # No style of these declares a strum or a register: they are the user's.
+                voice = {"registerLow": 36, "registerHigh": 60, "strum": "up"}
+                if path.endswith("x"):
+                    voice["voicing"] = "close"  # pulse-bass does not write a voicing either
+                self.assertEqual(pattern["voice"], voice)
+
+    def test_a_new_recipe_keeps_the_voice_and_rate_the_batch_sets(self) -> None:
+        ops = [_set("1/rate", "1/4"), _set("1/voice/voicing", "close"), _set("1/recipe/style", "second-bass")]
+        pattern = self._pattern(apply_ops("casal", self._voiced(), ops).payload, 1)
+        self.assertEqual((pattern["rate"], pattern["voice"]["voicing"]), ("1/4", "close"))
+        self.assertNotIn("mode", pattern["voice"])
+
+    def test_a_new_recipe_leaves_what_a_voice_lock_replaces(self) -> None:
+        song = self._voiced()
+        song["tracks"][0]["voiceLock"] = {"pitchA": "scale", "voice": dict(self._pattern(song, 1)["voice"])}
+        pattern = self._pattern(apply_ops("casal", song, [_set("1/recipe/style", "second-bass")]).payload, 1)
+        self.assertEqual((pattern["pitchA"], pattern["voice"]), ("scale", self._pattern(song, 1)["voice"]))
+
     def test_a_batch_that_edits_the_lanes_of_the_pattern_keeps_them(self) -> None:
         for edit in (_set("1/lanes/gate/3", 1), _clear("1/lanes/gate"), _copy("2", "1"), _copy("2/lanes/gate", "1/lanes/hold")):
             with self.subTest(edit):

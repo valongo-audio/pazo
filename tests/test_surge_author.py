@@ -217,8 +217,11 @@ class SurgeAuthorTest(unittest.TestCase):
         self.assertIn("reverb2", info["fx_types"])
         self.assertEqual(info["built_in_wavetables"], list(SURGE_WAVETABLE_NAMES))
         self.assertIn("custom_wavetable_spec", info)
-        self.assertIn("wavetable", info["wavetable_osc_params"])
-        self.assertIn("window", info["wavetable_osc_params"])
+        controls = info["oscillator_params"]
+        self.assertEqual(set(controls), set(info["oscillator_types"]) - {"audio_in"})
+        self.assertIn("M1 Ratio (integer 1..32)", controls["fm2"]["oscN_param1"])
+        self.assertIn("oscN_unison", controls["classic"])
+        self.assertNotIn("oscN_unison", controls["fm2"])
 
     def test_synthesized_wt_wavetables_create_edit_describe_and_pack(self) -> None:
         # All 19 built-ins synthesize cleanly as valid vawt .wt blobs
@@ -340,6 +343,31 @@ class SurgeAuthorTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 synthesize_surge_wavetable({"name": "Moog Saw", "frames": [{"shape": "saw"}]})
 
+    def test_cc74_source_names_reach_the_macro_that_receives_cc74(self) -> None:
+        # With MPE off, Surge XT's Timbre ignores CC 74, so these names must not resolve to it.
+        others = [
+            {"source": s, "destination": "filter1_cutoff", "depth": 6.0}
+            for s in ("mod_wheel", "macro1", "macro2", "macro4")
+        ]
+        for name in ("cc74", "slide"):
+            with self.subTest(name=name):
+                xml_str = build_surge_patch_xml(
+                    "Character Lane",
+                    "bass",
+                    params={"osc1_type": "classic", "filter1_type": "lp24"},
+                    modulations=[*others, {"source": name, "destination": "osc1_param0", "depth": 0.3}],
+                )
+                self.assertIn('source="9"', xml_str)
+                self.assertNotIn('source="29"', xml_str)
+                self.assertEqual(validate_surge_patch(xml_str, role="bass"), [])
+
+    def test_patch_with_latin1_name_is_read(self) -> None:
+        from pazo.state_packers import pack_surge_sub3, unpack_surge_sub3_full
+
+        blob = pack_surge_sub3('<patch revision="22"><meta name="XYcomputer"/></patch>')
+        text, _ = unpack_surge_sub3_full(blob.replace(b"XY", b"\xb5 "))
+        self.assertIn('name="\u00b5 computer"', text)
+
     def test_modulation_entries_missing_keys_name_the_contract(self) -> None:
         cases = (
             ("modulations", {"source": "macro1", "depth": 0.5}, "destination"),
@@ -381,6 +409,41 @@ class SurgeAuthorTest(unittest.TestCase):
         self.assertEqual(float(params_el.find("a_osc1_param3").get("value")), 0.95)
         self.assertAlmostEqual(float(params_el.find("a_osc1_param4").get("value")), 0.1, places=4)
         self.assertAlmostEqual(float(params_el.find("a_lfo0_magnitude").get("value")), 0.4, places=4)
+
+    def _osc_values(self, params: dict, name: str = "Osc Controls") -> list[str]:
+        import xml.etree.ElementTree as ET
+
+        mods = [
+            {"source": s, "destination": "filter1_cutoff", "depth": 6.0}
+            for s in ("mod_wheel", "macro1", "macro2", "macro3", "macro4")
+        ]
+        xml_str = build_surge_patch_xml(name, "chords", params={"filter1_type": "lp12", **params}, modulations=mods)
+        params_el = ET.fromstring(xml_str).find("parameters")
+        return [params_el.find(f"a_osc1_param{i}").get("value") for i in range(7)]
+
+    def test_osc_controls_use_the_range_of_each_type(self) -> None:
+        fm2 = self._osc_values({"osc1_param1": 3, "osc1_param3": 9, "osc1_param6": -0.5, "osc1_type": "fm2"})
+        self.assertEqual((fm2[1], fm2[3], float(fm2[6])), ("3", "9", -0.5))
+        self.assertEqual(self._osc_values({"osc1_type": "fm2", "osc1_param1": 99})[1], "32")
+        self.assertEqual(float(self._osc_values({"osc1_type": "fm3", "osc1_param1": 4.5})[1]), 4.5)
+        self.assertEqual(self._osc_values({"osc1_type": "twist", "osc1_param0": 12})[0], "12")
+        self.assertEqual(self._osc_values({"osc1_type": "window", "osc1_param2": 6})[2], "6")
+        self.assertEqual(self._osc_values({"osc1_type": "sine", "osc1_unison": 5})[6], "5")
+        self.assertAlmostEqual(float(self._osc_values({"osc1_type": "sine", "osc1_param3_hz": 440})[3]), 0.0)
+
+    def test_osc_unison_is_rejected_where_surge_has_none(self) -> None:
+        for osc_type in ("fm2", "fm3", "string", "twist"):
+            with self.subTest(osc_type=osc_type), self.assertRaisesRegex(ValueError, "no unison"):
+                self._osc_values({"osc1_type": osc_type, "osc1_unison": 4})
+
+    def test_unknown_names_are_rejected_with_the_closest_ones(self) -> None:
+        with self.assertRaisesRegex(ValueError, "did you mean filter1_cutoff"):
+            self._osc_values({"osc1_type": "classic", "filter1_cuttoff": 0})
+        with self.assertRaisesRegex(ValueError, "no parameter"):
+            build_surge_patch_xml(
+                "Typo", "bass", params={"osc1_type": "classic"},
+                modulations=[{"source": "mod_wheel", "destination": "filter1_cuttoff", "depth": 3}],
+            )
 
 
 if __name__ == "__main__":

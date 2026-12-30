@@ -1,7 +1,5 @@
 # Trado `.tradosong` Schema Reference (Schema v1)
 
-> Always save newly authored Trado songs with the `.tradosong` extension (never `.song`, which collides with Studio Pro project files). Legacy `.song` files remain accepted on read.
-
 Trado uses strict JSON validation: unknown keys or out-of-range numbers reject the entire file.
 
 ## 1. Top-Level Song Object
@@ -43,14 +41,14 @@ Every part requires `length` and **at least one** of `recipe` or `rows`:
 
 | Key | Type | Required | Constraints / Meaning |
 |---|---|---|---|
-| `name` | string | no | Up to 24 UTF-8 bytes (e.g. `"Intro"`, `"Verse 1"`, `"Drop"`). Always name every part. |
-| `length` | int | **yes** | `1..64` steps. Must be `16`, `32`, or `64` when using `recipe` (1, 2, or 4 bars of 4/4 at 1/16). Odd meters use manual `rows` only (`3/4` = 12, `5/4` = 20, `6/8` = 12, `7/8` = 14, `12/8` = 24). |
-| `bars` | int | no | `1..64`. How many bars this part plays in Song Mode. **Always set this** so Song Mode has full musical sections and aligns with Casal! |
-| `recipe` | object | cond. | Drummer generator settings (see §3). |
+| `name` | string | no | Up to 24 UTF-8 bytes (e.g. `"Intro"`, `"Verse 1"`, `"Drop"`), shown in the song bar. |
+| `length` | int | **yes** | `1..64` steps. With `recipe`: `16`, `32` or `64` (1, 2 or 4 bars of 4/4 at 1/16). Other meters use `rows`. |
+| `bars` | int | no | `1..64`. How many bars this part plays in Song Mode. Set it: it is the section's length. |
+| `recipe` | object | cond. | Drummer generator settings (see §3). With `rows` too, the rows are what plays and the recipe stays ready for the pad. |
 | `rows` | row[] | cond. | Manual step rows (0–32 rows; `[]` = silent break). See §4. |
-| `groove` | object | no | Per-part groove settings (see §5). Always write explicitly; style `suggested` is NOT auto-applied. |
-| `fillsWheel` | number | no | `0.0..1.0` exact fills wheel override (optional). |
-| `locks` | string[] | no | Instruments locked against Drummer rewrites (optional). |
+| `groove` | object | no | Per-part groove settings (see §5). A style's `suggested` groove is not applied to songs. |
+| `fillsWheel` | number | no | Position of the *Fills* wheel; it wins over `recipe.fill`: `0` none, up to `0.33` beat, up to `0.66` half, above that bar. |
+| `locks` | string[] | no | Instruments the Drummer does not rewrite. |
 
 ## 3. Recipe Object (`parts[i].recipe`)
 
@@ -61,7 +59,7 @@ Every part requires `length` and **at least one** of `recipe` or `rows`:
 | `y` | number | style start | `0.0..1.0` intensity (soft → hard). |
 | `pieces` | string[] | all in style | Subset of the 9 pieces: `kick`, `snare`, `clap`, `rim`, `hihat`, `ride`, `crash`, `toms`, `perc`. Only list pieces the style defines. |
 | `ways` | object | `{}` | Map of piece name → number in `[-0.5, 0.5]` offsetting that piece's complexity from `x` (e.g. `{"hihat": 0.25, "kick": -0.2}`). |
-| `seed` | int \| string | `1` | Deterministic seed (`0..9007199254740991`, or digit string). Change per repeated section for subtle variation. |
+| `seed` | int \| string | `1` | Deterministic seed: `0..9007199254740991` as a number, or up to `18446744073709551615` as a digit string. It draws the style's alternatives and ghosts, so a new seed varies a repeated section. |
 | `fill` | string | `"none"` | `"none"`, `"beat"`, `"half"`, or `"bar"`. Requires `length` 32 or 64 and fills in the style. |
 
 ## 4. Manual Row Object (`parts[i].rows[j]`)
@@ -70,16 +68,26 @@ All fields except `instrument` are optional strings:
 
 | Key | Format | Meaning |
 |---|---|---|
-| `instrument` | string (**required**) | One of the 21 role names below (unique per part). |
+| `instrument` | string (**required**) | One of the 21 roles below, or `name:<row name>` for a row of the note map. Unique per part. |
 | `steps` | `[01]{0,64}` | 1 char per step (`1` = hit, `0` = rest). Steps 1, 5, 9, 13 are the four beats of a 4/4 bar at 1/16. |
 | `vel` | space-separated ints `1..127` | One per step starting at step 1, **including empty steps** (may stop early; remaining steps default to `100`). |
 | `chance` | space-separated ints `0..100` | Probability per step (default `100`). |
 | `rep` | space-separated ints `1..4` | Repeats/rolls per step (default `1`). |
 | `acc` | `[01]{0,64}` | Accent bitmask (uses `groove.accent_velocity`). |
 | `flam` | `[01]{0,64}` | Flam grace-note bitmask. |
-| `cond` | space-separated ints `0..11` | Trig conditions (omit unless needed). |
+| `cond` | space-separated ints `0..11` | Lap condition per step (table below; default `0`). |
 | `ofs` | space-separated ints `-63..63` | Timing offset in ms per step (negative = push/early, positive = laid-back/late). |
-| `clk` | `[01]{0,64}` | Cell lock bitmask (leave out). |
+| `clk` | `[01]{0,64}` | Locked cells: the Drummer and Generate do not rewrite them. |
+
+**Lap conditions (`cond`).** The step plays only on some laps of its track:
+
+| Value | Plays on | Value | Plays on |
+|---|---|---|---|
+| `0` | every lap | `6`..`9` | lap 1, 2, 3 or 4 of every 4 |
+| `1`, `2` | lap 1 or 2 of every 2 | `10` | the first lap only |
+| `3`..`5` | lap 1, 2 or 3 of every 3 | `11` | every lap except the first |
+
+Laps, like steps, count from bar 1 of the song, not from the part's entry: `10` stays silent in a part that enters later. Use a one-time hit there as a separate part.
 
 ### All 21 Instrument Roles & Default Reza 16-Row Mapping
 
@@ -104,16 +112,16 @@ All fields except `instrument` are optional strings:
 
 ## 5. Groove Object (`parts[i].groove`)
 
-| Key | Range / Enum | Default | Musical Guidance |
+| Key | Range / Enum | Default | Meaning |
 |---|---|---|---|
-| `swing` | int `50..75` | `50` | `50` = straight, `55..60` = house/funk bounce, `64..66` = triplet shuffle. Delays every 2nd step of `rate`. |
-| `humanize_velocity` | int `0..30` | `0` | `0..3` tight electronic, `5..10` natural drummer. |
-| `humanize_timing_ms` | int `0..20` | `0` | `0..2` machine, `2..6` live feel. |
-| `accent_velocity` | int `1..127` | `120` | Velocity of steps with `acc="1"`. |
-| `beat_emphasis` | int `0..20` | `0` | Extra velocity on quarter-note downbeats. |
+| `swing` | int `50..75` | `50` | Delays every 2nd step of `rate`: `50` straight, `66` a triplet shuffle. |
+| `humanize_velocity` | int `0..30` | `0` | Random velocity spread, ±. |
+| `humanize_timing_ms` | int `0..20` | `0` | Random delay of `0` to this many ms. |
+| `accent_velocity` | int `1..127` | `127` | Velocity of steps with `acc="1"`. |
+| `beat_emphasis` | int `0..20` | `0` | Extra velocity on the quarters, and half of it on the eighths between them. |
 | `note_length` | int `10..100` | `50` | Gate length % of step. |
 | `flam_ms` | int `5..50` | `25` | Grace-note spacing in ms. |
-| `rate` | `"1/4"`, `"1/8"`, `"1/16"`, `"1/32"`, `"1/8T"`, `"1/16T"`, `"1/32T"` | `"1/16"` | Use `"1/8"` for swung 8th-note grooves (e.g. jazz ride or slow 74 BPM ballad!). |
+| `rate` | `"1/4"`, `"1/8"`, `"1/16"`, `"1/32"`, `"1/8T"`, `"1/16T"`, `"1/32T"` | `"1/16"` | Use `"1/8"` for swung 8th-note grooves (a jazz ride, a slow ballad). |
 
 ## 6. Minimal Complete Manual + Recipe Song Example
 

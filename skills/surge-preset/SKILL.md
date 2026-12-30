@@ -43,7 +43,7 @@ In every mode, pick the output path and each patch's identity first, then author
 
 ### Mode 2 — From a Reference (WAV, Local AU, or Hardware Family)
 
-Capture the recognizable timbral DNA of a reference without cloning or sampling it. Read `references/REFERENCE-MATCHING.md` and follow it, including its iteration rules.
+Capture the recognizable timbral DNA of a reference without cloning or sampling it. Read `references/REFERENCE-MATCHING.md` and follow it.
 
 ### Mode 3 — For a `.casalsong`
 
@@ -73,7 +73,7 @@ Every parameter is open. `create_surge_preset` / `edit_surge_preset` enforce onl
 
 ## Output Destination
 
-- Always `~/Music/Pazo/<slug>/presets/`, unless the caller passes an exact directory (a factory or custom bank).
+- `~/Music/Pazo/<slug>/presets/`, or the exact directory the user or caller gives.
 - When done, if it is reusable, ask **once** whether to keep it in Surge XT (not if already asked for; `pazo` asks for its whole session): `save_to_library` (`folder="<Role>"`), then relay its `next`.
 - For a host preset, convert the finished file: `export_vstpreset` (VST3, any OS) or `export_aupreset` (AU, macOS).
 
@@ -89,15 +89,15 @@ Every parameter is open. `create_surge_preset` / `edit_surge_preset` enforce onl
 1. Synthesize from scratch: never read, edit or copy factory or third-party Surge XT libraries (`patches_factory/`, `patches_3rdparty/`).
 2. Set `author="Valongo Audio"`. No third-party synth, brand, artist or album names in filenames, `preset_name`, `category`, `comments`.
 3. Zero-config MIDI (`mpeEnabled = 0`): Channel 1 only; pitch bend `±2 st` (`a_pbrange_up = 2`, `a_pbrange_dn = 2`); active `mod_wheel` (`CC 1`, Casal's intensity lane) and `Macro 3` (`CC 74`, Casal's character lane) modulations, routed wherever suits the sound.
-4. With `mpeEnabled = 0` the `Timbre` modsource ignores `CC 74`, so Pazo maps `CC 74` to `Macro 3` in `<customcontrol_map>`. State any MIDI or contract conflict with the request up front; never work around it silently.
+4. With `mpeEnabled = 0` the `Timbre` modsource ignores `CC 74`, so Pazo maps `CC 74` to `Macro 3`. Route `macro3` (`cc74` and `slide` mean the same), not `timbre`. State any MIDI or contract conflict with the request up front; never work around it silently.
 5. Tidy patch: mute unused oscillators and switch off unused filters and FX slots, so it opens legible.
 
 ## Deep References
 
 Read before authoring or troubleshooting (also `format_guide("surge")`):
 
-- `references/CONTRACT.md`: Casal ↔ Surge XT v1 MIDI contract, UI Organization Standard, modsource IDs, per-role bounds, audio thresholds.
-- `references/AUTHORING.md`: parameter scales, `a_vca_velsense` polarity, `CC 74 → Macro 3`, gain staging, the synthesis palette.
+- `references/CONTRACT.md`: Casal ↔ Surge XT MIDI contract, enforced conventions, role defaults, audio checks.
+- `references/AUTHORING.md`: parameter scales, `a_vca_velsense` polarity, modsource IDs, gain staging, the synthesis palette.
 - `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family (it holds the hardware-family DNA tables).
 
 ## Live Editing
