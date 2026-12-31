@@ -24,7 +24,7 @@ From a local checkout, use the installer script instead (preview first with `--d
 
 Setup registers the local MCP server and links the Pazo skills for your detected clients. Pass `--clients <list>` to target specific clients, or `--uninstall` to remove those registrations. Restart or reconnect your MCP client after setup. Pazo uses the products you have installed: with only Trado, `doctor` reports the others as missing and everything in this walkthrough still works.
 
-Ask the client to call `doctor` and check that it discovers `create_trado_note_map` and `read_live_session`. Check the reported `pazo-link` path for live editing and note any schema warning. `doctor` lists **Trado VST3** or **Trado AU**.
+Ask the client to call `doctor` and check that it discovers `create_trado_note_map` and `read_live_session`. Check that it finds `pazo-link`, which live editing needs. `doctor` lists **Trado VST3** or **Trado AU**.
 
 In Terminal, `uv tool install` puts `pazo` on your `PATH`. If you installed from a checkout and have no `pazo` on your shell path, define this shell function with your checkout path:
 
@@ -95,27 +95,27 @@ pazo trado song generate song.json --map my-kit.xml --out kit-walkthrough.trados
 pazo validate kit-walkthrough.tradosong
 ```
 
-Check generation's `used_instruments` against your verified routes. With MCP, the assistant writes the song with `write_workspace_file` using only the roles `validate_trado_note_map` reports as routed, then calls `validate_asset` with its path. If native validation is unavailable, the import and playback below provide the host check. Keep the map XML and song file together.
+Check generation's `used_instruments` against your verified routes. With MCP, the assistant writes the song with `write_workspace_file` using only the roles `validate_trado_note_map` reports as routed, then calls `validate_asset` with its path. Keep the map XML and song file together.
 
-With the map active, choose Trado **File ≡ → Open...** and select `kit-walkthrough.tradosong`. Confirm whole-song loading if prompted. In Trado's gear panel under **SONG**, select **Song** in **Loop | Song**. Select **Opening**, set the DAW to 4/4 at a comfortable tempo, enable Trado **Sync** and start the host transport from the beginning with a timeline long enough for both parts. Hear the four kicks and two snares in the first bar, then the single downbeat kick in the second. Confirm the transition and check for silent, wrong or doubled pads and any hanging notes after stopping.
+With the map active, choose Trado **File ≡ → Open...** and select `kit-walkthrough.tradosong`. If Trado asks about unsaved changes, choose **Save, then load** or **Discard changes**. In Trado's gear panel under **SONG**, select **Song** in **Loop | Song**. Select **Opening**, set the DAW to 4/4 at a comfortable tempo, enable Trado **Sync** and start the host transport from the beginning with a timeline long enough for both parts. Hear the four kicks and two snares in the first bar, then the single downbeat kick in the second. Confirm the transition and check for silent, wrong or doubled pads and any hanging notes after stopping.
 
-Use the route for the host you're checking.
+Use the route for your DAW.
 
 - **Bitwig Studio** uses the same instrument track and device order from step 2 (**Trado** → **Drum Machine** with the chosen kit).
 - **Logic Pro** uses the drum track's **MIDI FX → Audio Units → Valongo Audio → Trado MIDI** slot before the kit instrument. A MIDI region can be made from Trado's export. Use **Sync** off to audition that region alone.
 - **Studio Pro** uses **Trado** as an insert FX on a source track and **Trado / MIDI out 1** as the MIDI input of a separate drum instrument track. Keep the transport running even for row audition.
 - **Ableton Live** uses **Trado** on a MIDI track. On the drum track, use **MIDI From** to select the Trado track and monitor the receiving track.
 
-In Trado use **File ≡ → Export .mid → Whole song (2b)...** for this example. The number in the menu is the current song length. **All parts to folder...** writes separate files. You can also drag the **.mid** handle into your DAW for a part. Import the whole-song file onto a drum instrument track with the same preset. Silence the live Trado playback while auditioning the exported clip. Check the two bars, per-pad pitches, effective channels where the host preserves them, and musical feel. If the host remaps channels during import, record that separately from the contents of the MIDI file.
+In Trado use **File ≡ → Export .mid → Whole song (2b)...** for this example. The number in the menu is the current song length. **All parts to folder...** writes separate files. You can also drag **Part** or **Song** from Trado's top bar into your DAW. Import the whole-song file onto a drum instrument track with the same preset. Silence the live Trado playback while auditioning the exported clip.
 
-### 5. Pull, edit, verify and save
+### 5. Edit live and save
 
-1. In Trado's gear panel under **SONG**, enable **Pazo Link**. Stop playback for the first edit. Ask your MCP client to Pull with `read_live_session` (empty arguments). Choose the target Trado instance by ID and track or song name. Record the ID. If the pull is partial, pull again before editing. If Link is unavailable, check the helper reported by `doctor` and that the open instance has **Pazo Link** enabled. You can continue with the song file and manual edits during a bridge outage.
-2. Call `read_live_part` with that `id` and `part: 1`. Record `edit_rev`, the kick row path and its steps. Confirm the active map, kit and effective channel in the host. For the example song, the kick's second sixteenth is empty. If the returned row path is `1/kick`, pass these arguments to `apply_live_edit`, replacing the ID with the one from Pull. Use your actual row path if it differs.
+1. In Trado's gear panel under **SONG**, check that **Pazo Link** is on (the default). Stop playback for the first edit. Ask your MCP client to read the session with `read_live_session`. Choose the target Trado instance by its track or song name and note its ID. If the result is partial, read again before editing. If Link is unavailable, check the helper reported by `doctor` and that the open instance has **Pazo Link** enabled.
+2. Call `read_live_part` with that `id` and `part: 1`. Note the kick row's path and its steps. For the example song, the kick's second sixteenth is empty. If the returned row path is `1/kick`, pass these arguments to `apply_live_edit`, replacing the ID with the one you noted. Use your actual row path if it differs.
 
    ```json
    {"edits":[{"id":"INSTANCE_ID","ops":[{"op":"set","path":"1/kick/2","value":1}]}]}
    ```
 
-3. Check for `applied` when stopped and record the `edit_id`. Pull again and re-read part 1. Confirm a fresh `edit_rev`, the new step and the untouched rows and part 2. Start playback and hear the extra kick just after the opening downbeat. To test a queued edit, set **File ≡ → This part → Bar** and temporarily set **Loop | Song** to **Loop** on **Opening**. While it plays, pull and turn on a different empty step, such as kick step 3. Record the acknowledgement. If it reports `queued`, let playback cross the bar line, then pull again and verify the grid, revision and extra hit. Check undo with `revert_live_edit` and that edit's ID before making another edit. Pull and listen again. For a conflict test, pull, make a manual grid change in Trado, then send a different edit based on that pull. Expect `conflict` with your manual change intact. Pull again and review. Restore **Song** mode before saving.
-4. Save the edited song in Trado with **File ≡ → Save as...**, which opens your system's file window. Link edits the current in-memory song. Use **File → Save As...** in the DAW to save a test copy of the project. Close and reopen the project and verify the kit preset, selected map, note and channel assignments, Song Mode, part lengths, edited step and audible hit. Pull again from the reopened instance using the ID it reports now. As a separate portability check, select the same map in a fresh Trado instance and import the saved song. Compare the grid and listen again.
+3. The result says `applied` and gives an `edit_id`. Start playback and hear the extra kick just after the opening downbeat. If you edit the part that is playing, the result says `queued` and the change comes in at the next boundary; choose where under **File ≡ → This part** (**Bar**, **Part end** or **Immediate**). To undo an edit, call `revert_live_edit` with its `edit_id`. If you change the grid by hand after Pazo has read it, Pazo's next edit returns `conflict` and leaves your change intact: read the session again and repeat the edit.
+4. Save the edited song in Trado with **File ≡ → Save as...**, which opens your system's file window. Live edits change the song open in Trado, not the file, so save it after editing. Save your DAW project too. To use the song in another project, select the same note map there and open the saved file.
