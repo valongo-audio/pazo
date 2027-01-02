@@ -165,8 +165,10 @@ class _FakeAu:
     def __init__(self, ref_db: float, base_amp: float, vel_high_boost: float = 1.0) -> None:
         self.ref_db, self.base_amp, self.vel_high_boost = ref_db, base_amp, vel_high_boost
         self.renders = 0
+        self.phase_modes = []
 
-    def prepare(self, preset_path, deterministic_render=True):  # noqa: ANN001
+    def prepare(self, preset_path, deterministic_render=True, platform_name=None):  # noqa: ANN001
+        self.phase_modes.append(deterministic_render)
         return str(preset_path).encode()
 
     def run(self, synth, jobs, sample_rate=44100, platform_name=None):  # noqa: ANN001
@@ -230,6 +232,8 @@ class LevelFixAndCacheTests(unittest.TestCase):
         first = self._run(fake, [{"path": str(self.vital), "role": "bass"}])
         self.assertEqual(first["status"], "passed", first)
         self.assertNotIn("fix", first["results"][0])
+        self.assertEqual(fake.phase_modes, [True, False])
+        self.assertEqual(set(first["results"][0]["metrics"]["held_note"]), {"deterministic", "natural"})
         renders = fake.renders
         second = self._run(fake, [{"path": str(self.vital), "role": "bass"}])
         self.assertEqual(fake.renders, renders)
@@ -302,8 +306,8 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
                 write_wav(wp, l, r, sr=SR)
                 analysed[name] = analyse_wav(wp, dur_s, compute_low_stereo=(name == "base"))
 
-            violations, metrics = evaluate_role_audio("bass", analysed, dur_s)
-            self.assertEqual(violations, [], f"Expected synthetic bass pass, got: {violations}")
+            violations, warnings, metrics = evaluate_role_audio("bass", analysed, dur_s)
+            self.assertEqual((violations, warnings), ([], []))
             self.assertLess(metrics["bass_low_stereo"], 0.05)
             self.assertGreater(metrics["vel_centroid_pct"], 10.0)
             self.assertGreater(metrics["cc1_centroid_pct"], 12.0)
@@ -314,8 +318,8 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
             l_w, r_w = _synth_tone(f0_hz=65.4, dur_s=dur_s, amp=0.30, stereo_pan_side=0.50)
             write_wav(wp_wide, l_w, r_w, sr=SR)
             bad_stereo["base"] = analyse_wav(wp_wide, dur_s, compute_low_stereo=True)
-            v_wide, m_wide = evaluate_role_audio("bass", bad_stereo, dur_s)
-            self.assertFalse(any("bass" in v for v in v_wide), v_wide)  # a wide bass is a mix choice
+            v_wide, w_wide, m_wide = evaluate_role_audio("bass", bad_stereo, dur_s)
+            self.assertFalse(any("bass" in v for v in v_wide + w_wide), v_wide + w_wide)  # a wide bass is a mix choice
             self.assertGreater(m_wide["bass_low_stereo"], 0.20)
 
             bad_clip = dict(analysed)
@@ -323,19 +327,23 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
             l_c, r_c = _synth_tone(f0_hz=65.4, dur_s=dur_s, amp=1.05)
             write_wav(wp_clip, l_c, r_c, sr=SR)
             bad_clip["cc1_high"] = analyse_wav(wp_clip, dur_s)
-            v_clip, m_clip = evaluate_role_audio("bass", bad_clip, dur_s)
-            self.assertFalse(any("peak" in v or "clip" in v for v in v_clip), v_clip)  # peaks are data
+            v_clip, w_clip, m_clip = evaluate_role_audio("bass", bad_clip, dur_s)
+            self.assertFalse(any("peak" in v or "clip" in v for v in v_clip + w_clip), v_clip + w_clip)  # peaks are data
             self.assertGreater(m_clip["cc1_peak"], 0.98)
 
             bad_vel = dict(analysed)
             bad_vel["vel_high"] = analysed["vel_low"]
-            v_vel, _ = evaluate_role_audio("bass", bad_vel, dur_s)
-            self.assertTrue(any("audio(velocity)" in v for v in v_vel), v_vel)
+            v_vel, w_vel, m_vel = evaluate_role_audio("bass", bad_vel, dur_s)
+            self.assertEqual(v_vel, [])  # whether a lane should respond is the design's choice
+            self.assertTrue(w_vel[0].startswith("velocity 60->115 changes nothing audible"), w_vel)
+            self.assertEqual(m_vel["responses"], {"velocity": {"audible": False}, "cc1": {"audible": True}, "cc74": {"audible": True}})
 
             bad_cc74 = dict(analysed)
             bad_cc74["cc74_high"] = analysed["base"]
-            v_cc74, _ = evaluate_role_audio("bass", bad_cc74, dur_s)
-            self.assertTrue(any("audio(cc74)" in v for v in v_cc74), v_cc74)
+            v_cc74, w_cc74, m_cc74 = evaluate_role_audio("bass", bad_cc74, dur_s)
+            self.assertEqual(v_cc74, [])
+            self.assertTrue(w_cc74[0].startswith("CC 74 0->127 changes nothing audible"), w_cc74)
+            self.assertFalse(m_cc74["responses"]["cc74"]["audible"])
 
     def test_evaluate_role_audio_melody_vibrato_and_chord_peak(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -355,15 +363,15 @@ class SyntheticAudioMetricsTests(unittest.TestCase):
                 write_wav(wp, l, r, sr=SR)
                 analysed[name] = analyse_wav(wp, dur_s)
 
-            violations, metrics = evaluate_role_audio("melody", analysed, dur_s)
-            self.assertEqual(violations, [], f"Vibrato CC1 lead should pass, got: {violations}")
+            violations, warnings, metrics = evaluate_role_audio("melody", analysed, dur_s)
+            self.assertEqual((violations, warnings), ([], []))
             self.assertGreaterEqual(metrics["cc1_drift_cents"], 8.0)
 
             bad_ch = dict(analysed)
             l_ch, r_ch = _synth_tone(f0_hz=130.8, dur_s=0.80, total_s=1.65, amp=1.02)
             bad_ch["chord"] = analyse_audio_arrays(0.5 * (l_ch + r_ch), 0.5 * (l_ch - r_ch), SR, 0.80, spectral=False)
-            v_ch, m_ch = evaluate_role_audio("chords", bad_ch, 0.80)
-            self.assertFalse(any("audio(chord)" in v for v in v_ch), v_ch)
+            v_ch, w_ch, m_ch = evaluate_role_audio("chords", bad_ch, 0.80)
+            self.assertFalse(any("audio(chord)" in v for v in v_ch + w_ch), v_ch + w_ch)
             self.assertGreater(m_ch["chord_peak"], 0.98)
 
     def test_the_kick_note_is_where_its_sweep_comes_to_rest(self) -> None:
@@ -504,3 +512,38 @@ class LiveAuValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_held_note_reports_width_and_timbre_without_quality_thresholds():
+    from pazo.audio_validate import measure_held_note
+
+    t = np.arange(int(SR * 3.15)) / SR
+    mid = 0.2 * np.sin(2 * np.pi * 220 * t)
+    side = np.zeros_like(mid)
+    static = measure_held_note(mid, side, SR, 3.0)
+    assert static["stereo_width"] == 0
+    assert static["centroid_span_semitones"] < 0.01
+    moving = mid + 0.2 * (t / 3.15) * np.sin(2 * np.pi * 3300 * t)
+    wide = measure_held_note(moving, 0.5 * moving, SR, 3.0)
+    assert wide["side_mid_ratio"] == 0.5
+    assert wide["centroid_span_semitones"] > 1
+    assert wide["high_band_span_db"] > 1
+    short = mid.copy()
+    short[t > 0.2] = 0
+    assert measure_held_note(short, side, SR, 3.0)["centroid_span_semitones"] is None
+
+
+def test_zero_lfo_magnitude_warns_on_existing_patch(tmp_path):
+    from pazo.surge_author import edit_surge_preset
+
+    path = tmp_path / "Motion.fxp"
+    create_surge_preset(path, "Motion", "pad", **surge_sketch("pad"))
+    edit_surge_preset(path, params={"lfo1_amp": 0}, modulations=[
+        {"source": "lfo1", "destination": "osc1_param0", "depth": 0.2},
+    ])
+    result = validate_audio_items([{"path": str(path), "role": "pad"}], render=False)
+    assert result["status"] == "passed"
+    assert "magnitude is zero" in result["results"][0]["warnings"][0]
+    edit_surge_preset(path, params={"lfo1_amp": 1})
+    result = validate_audio_items([{"path": str(path), "role": "pad"}], render=False)
+    assert not result["results"][0]["warnings"]

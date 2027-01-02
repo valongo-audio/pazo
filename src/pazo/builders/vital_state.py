@@ -1,14 +1,13 @@
 """Pure-Python validator and packer for Vital presets (.vital JSON -> .clap-preset / .vstpreset).
 
-The contract is deliberately small so the sound itself stays the author's choice.
-It only enforces integration:
+Errors are for what cannot work, so the sound itself stays the author's choice:
 - author == "Valongo Audio" (factory "Casal" presets allowed when explicitly permitted)
 - zero third-party synth/brand names in metadata or filename
-- MPE disabled (mpe_enabled == 0, mpe == 0), pitch_bend_range == 2.0
-- active mod_wheel (CC 1) and slide (CC 74) modulations (any destination)
-- 4 named Macros (free names), each actively modulating something
+- MPE disabled (mpe_enabled == 0, mpe == 0): Casal plays one channel
 - a sound source, and no enabled oscillator routed into a disabled filter (silence trap)
-- chords/pad polyphonic; CPU budget
+
+`vital_preset_warnings` says the rest, which may be the design's choice: a controller lane that moves
+nothing, a macro without name or target, a pitch bend range other than 2, too few voices for chords.
 """
 
 from __future__ import annotations
@@ -25,14 +24,13 @@ from ..state_packers import pack_vital_clap_preset
 TOL = 1e-4
 MOD_EPS = 1e-4
 
-# Macro slots: names are free (chosen per sound); each must be named and modulated.
+# Macro slots: none to four, with free names.
 MACRO_SLOTS: tuple[tuple[str, str], ...] = (
     ("macro1", "macro_control_1"),
     ("macro2", "macro_control_2"),
     ("macro3", "macro_control_3"),
     ("macro4", "macro_control_4"),
 )
-DEFAULT_MACRO_NAMES: tuple[str, ...] = ("Energy", "Motion", "Character", "Texture")
 
 BRAND_RE = re.compile(
     r"\b(?:moog|legend|diva|prophet|juno|oberheim|roland|serum|massive|sylenth|u-he|arturia|synapse)\b",
@@ -56,16 +54,9 @@ ROLE_ALIASES: dict[str, str] = {
     "pads": "pad",
 }
 
-# Per-role rules are functional only: what a role must physically do in a mix.
-# min_polyphony: chords/pad receive stacked notes from Casal.
-# unison_sum: CPU budget across enabled oscillators (polyphonic roles multiply voices).
-ROLE_CONTRACT: dict[str, dict[str, Any]] = {
-    "bass": {"min_polyphony": None, "unison_sum": 16},
-    "melody": {"min_polyphony": None, "unison_sum": 16},
-    "arpeggio": {"min_polyphony": None, "unison_sum": 12},
-    "chords": {"min_polyphony": 4.0, "unison_sum": 8},
-    "pad": {"min_polyphony": 4.0, "unison_sum": 10},
-}
+# Casal sends these roles several notes at once.
+STACKED_ROLES = frozenset({"chords", "pad"})
+STACKED_VOICES = 4
 
 # Vital oscillator destinations: 0=Filter 1, 1=Filter 2, 2=Filter 1+2, 3=Effects,
 # 4=Direct Out, 5..13 = individual effects. Only filter routes can be silence traps.
@@ -155,6 +146,54 @@ def extract_active_modulations(settings: dict[str, Any]) -> list[dict[str, Any]]
     return active
 
 
+def lane_warning(cc: int, source: str) -> str:
+    return f"CC {cc} ({source}) moves nothing: a Casal lane on it does nothing with this preset"
+
+
+def bend_range_warning(up: float | None, down: float | None) -> str | None:
+    """Casal bends by one whole range, 1..24, which has to be the synth's; every profile sets 2."""
+    if up == down == 2:
+        return None
+    if up == down and up is not None and float(up).is_integer() and 1 <= up <= 24:
+        return f"Pitch bend range is ±{up:g} st: give the Casal track the same range (its profiles set ±2), or slides land out of tune"
+    return f"Pitch bend range is +{up}/-{down} st: Casal slides need one whole range from 1 to 24, equal up and down"
+
+
+def is_named_macro(label: Any) -> bool:
+    """Whether the author named it: an untouched macro reads `MACRO 1` in Vital and `-` in Surge XT."""
+    text = str(label or "").strip()
+    return bool(text) and text != "-" and re.fullmatch(r"macro\s*\d", text, re.IGNORECASE) is None
+
+
+def macro_warnings(macros: list[tuple[int, Any, bool]]) -> list[str]:
+    """`macros` holds `(number, label, routed)`: a knob on the panel should say what it does, and do it."""
+    found = []
+    for number, label, routed in macros:
+        if is_named_macro(label) and not routed:
+            found.append(f"Macro {number} is named {str(label).strip()!r} but moves nothing")
+        elif routed and not is_named_macro(label):
+            found.append(f"Macro {number} is routed but has no name")
+    return found
+
+
+def vital_preset_warnings(data: dict[str, Any], *, role: str | None = None, preset_path: Path | None = None) -> list[str]:
+    """What a valid preset leaves out or needs from the Casal track. Each may be the design's choice."""
+    settings = data.get("settings") if isinstance(data, dict) else None
+    if not isinstance(settings, dict):
+        return []
+    sources = {m["source"] for m in extract_active_modulations(settings)}
+    warnings = [lane_warning(cc, source) for cc, source in ((1, "mod_wheel"), (74, "slide")) if source not in sources]
+    bend = _get_num(settings, "pitch_bend_range", 2.0)
+    if text := bend_range_warning(bend, bend):
+        warnings.append(text)
+    warnings += macro_warnings([(i, data.get(key), src in sources) for i, (key, src) in enumerate(MACRO_SLOTS, 1)])
+    resolved = normalize_vital_role(role) if role else infer_vital_role(data, preset_path)
+    voices = _get_num(settings, "polyphony", 8.0) or 0.0
+    if resolved in STACKED_ROLES and voices < STACKED_VOICES:
+        warnings.append(f"Role {resolved!r} gets stacked notes, and polyphony {voices:g} plays only {voices:g} at a time")
+    return warnings
+
+
 def validate_vital_preset(
     data: dict[str, Any],
     *,
@@ -205,48 +244,11 @@ def validate_vital_preset(
             if not _approx_eq(mpe, 0.0):
                 errors.append(f"settings.{mpe_key} must be 0.0 (MPE disabled), got {settings.get(mpe_key)!r}")
 
-    pb = _get_num(settings, "pitch_bend_range")
-    if not _approx_eq(pb, 2.0):
-        errors.append(f"settings.pitch_bend_range must be 2.0, got {settings.get('pitch_bend_range')!r}")
+    if role is not None and normalize_vital_role(role) is None:
+        errors.append(f"Unknown Vital role {role!r}")
 
-    # Role resolution
-    resolved_role: str | None = None
-    if role is not None:
-        resolved_role = normalize_vital_role(role)
-        if resolved_role is None:
-            errors.append(f"Unknown Vital role {role!r}")
-    else:
-        resolved_role = infer_vital_role(data, preset_path)
-
-    spec = ROLE_CONTRACT.get(resolved_role) if resolved_role else None
-
-    # Active modulations: CC 1 and CC 74 must do something; what they do is free.
-    mods = settings.get("modulations")
-    by_source: dict[str, list[dict[str, Any]]] = {}
-    if isinstance(mods, list):
-        for m in extract_active_modulations(settings):
-            by_source.setdefault(m["source"], []).append(m)
-        if not by_source.get("mod_wheel"):
-            errors.append("Missing active modulation from 'mod_wheel' (CC 1, Casal's intensity lane)")
-        if not by_source.get("slide"):
-            errors.append("Missing active modulation from 'slide' (CC 74, Casal's character lane)")
-    else:
+    if not isinstance(settings.get("modulations"), list):
         errors.append("settings.modulations must be a list")
-
-    for macro_key, mod_src in MACRO_SLOTS:
-        label = data.get(macro_key)
-        if not isinstance(label, str) or not label.strip():
-            errors.append(f"{macro_key} must be a non-empty macro name, got {label!r}")
-        if isinstance(mods, list) and not by_source.get(mod_src):
-            errors.append(f"Missing active modulation from '{mod_src}' ({macro_key})")
-
-    if spec is not None and spec["min_polyphony"] is not None:
-        poly = _get_num(settings, "polyphony")
-        if poly is None or poly < spec["min_polyphony"] - TOL:
-            errors.append(
-                f"role '{resolved_role}' plays stacked notes: settings.polyphony must be >= {spec['min_polyphony']:g}, "
-                f"got {settings.get('polyphony')!r}"
-            )
 
     # Sound source and silence traps
     f1_on = (_get_num(settings, "filter_1_on", 0.0) or 0.0) >= 0.5
@@ -256,7 +258,6 @@ def validate_vital_preset(
     if not active_oscs and not sample_on:
         errors.append("No active sound source (osc_1_on..osc_3_on or sample_on must be enabled)")
 
-    unison_sum = 0.0
     for n in active_oscs:
         dest_num = _get_num(settings, f"osc_{n}_destination", 0.0)
         dest = int(round(dest_num)) if dest_num is not None else -1
@@ -268,18 +269,6 @@ def validate_vital_preset(
             errors.append(f"osc_{n}_destination is 2 (Filter 1+2), but both filters are off (silent)")
         elif not 0 <= dest < len(OSC_DESTINATIONS):
             errors.append(f"osc_{n}_destination is {dest_num!r}; valid range is 0..{len(OSC_DESTINATIONS) - 1}")
-
-        uni = _get_num(settings, f"osc_{n}_unison_voices", 1.0) or 1.0
-        unison_sum += uni
-
-    if spec is not None and unison_sum > spec["unison_sum"] + TOL:
-        errors.append(
-            f"role '{resolved_role}' CPU budget: at most {spec['unison_sum']} total unison voices across enabled oscs (got {unison_sum:g})"
-        )
-
-    oversampling = _get_num(settings, "oversampling", 0.0)
-    if oversampling is None or oversampling > 1.0 + TOL:
-        errors.append(f"settings.oversampling must be <= 1.0 (got {settings.get('oversampling')!r})")
 
     return errors
 

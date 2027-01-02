@@ -11,11 +11,13 @@ import struct
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from .arturia_catalog import AUTHORING_VERSIONS, arturia_preset_root, arturia_vst3_bundles, read_arturia_catalog
+from .arturia_effects import EffectControl, EffectRack, effect_rack
 from .au_render import AuRenderError, AuUnavailableError, export_aupreset, run_au_render_batch
 from .external_plugins import default_vst3_dirs
 from .paths import normalize_platform
@@ -29,8 +31,9 @@ class ArturiaPresetError(ValueError):
 @dataclass(frozen=True)
 class Parameter:
     field: str
-    address: int
+    address: int | None  # None: kept in the preset state only, not published as a plug-in parameter
     steps: int | None = None  # number of normalized intervals for enumerated controls
+    positions: tuple[str, ...] | None = None  # names the plug-in does not give
 
 
 @dataclass(frozen=True)
@@ -70,7 +73,13 @@ ADAPTERS = {
         'noise_level': P('JunoDCO_NoiseVol', 13), 'cutoff': P('JunoVCF_Freq', 14),
         'resonance': P('JunoVCF_Res', 15), 'filter_env_amount': P('JunoVCF_EnvAmt', 17),
         'filter_lfo_amount': P('JunoVCF_LFOAmt', 18), 'filter_keytrack': P('JunoVCF_KeyAmt', 19),
-        'hpf_cutoff': P('HPF_Cutoff', 20), 'delay_mix': P('Delay_Wet', 28),
+        'hpf_cutoff': P('HPF_Cutoff', 20), 'delay_on': P('DelayOn', 22, 1),
+        'delay_sync': P('Delay_MidiSync', 23, 1), 'delay_time_synced': P('Delay_DelayTimeSynced', 24, 15),
+        'delay_time': P('Delay_DelayTimeMs', 25), 'delay_feedback': P('Delay_Feedback', 26),
+        'delay_width': P('Delay_StereoWidth', 27), 'delay_mix': P('Delay_Wet', 28),
+        'reverb_on': P('ReverbOn', 29, 1), 'reverb_size': P('Dattorro_E_Size', 30),
+        'reverb_decay': P('Dattorro_Decay', 31), 'reverb_damping': P('Dattorro_Damping', 32),
+        'reverb_predelay': P('Dattorro_Predelay', 33),
         'reverb_mix': P('Dattorro_Wet', 34), 'attack': P('Env1_JunoADSR_Attack', 35),
         'decay': P('Env1_JunoADSR_Decay', 36), 'sustain': P('Env1_JunoADSR_Sustain', 37),
         'release': P('Env1_JunoADSR_Release', 38), 'lfo_rate': P('JunoLFO_RateUnSynced', 45),
@@ -141,8 +150,7 @@ ADAPTERS = {
         'attack': P('Env2_Attack', 19), 'decay': P('Env2_Decay', 20),
         'sustain': P('Env2_Sustain', 21), 'release': P('Env2_Release', 22),
         'lfo_rate': P('LFO_RateUnSynced', 23), 'filter_stereo': P('Filter_Spread_Global_Amount', 25),
-        'osc_stereo': P('Osc_Spread_Global_Amount', 26), 'fx1_mix': P('FX1_Dry_Wet', 30),
-        'fx2_mix': P('FX2_Dry_Wet', 31), 'fx3_mix': P('FX3_Dry_Wet', 32),
+        'osc_stereo': P('Osc_Spread_Global_Amount', 26),
     }),
     'CS-80 V4': Adapter(72, 'CSV4', {
         'vco1_pw': P('VCO1_PW', 10), 'vco1_pwm': P('VCO1_PWM', 11),
@@ -154,8 +162,12 @@ ADAPTERS = {
         'hpf1_cutoff': P('VCF1_HpfCutoffFreq', 23), 'cutoff': P('VCF1_LpfCutoffFreq', 26),
         'resonance': P('VCF1_LpfResonance', 27), 'hpf2_cutoff': P('VCF2_HpfCutoffFreq', 30),
         'cutoff2': P('VCF2_LpfCutoffFreq', 33), 'resonance2': P('VCF2_LpfResonance', 34),
+        'filter1_initial_level': P('VcfEnv1_InitialLevel', 36), 'filter1_attack_level': P('VcfEnv1_AttackLevel', 37),
         'filter1_attack': P('VcfEnv1_Attack', 38), 'filter1_decay': P('VcfEnv1_Decay', 39),
-        'filter1_release': P('VcfEnv1_Release', 40), 'vca1_sine': P('VCA1_SineLevel', 47),
+        'filter1_release': P('VcfEnv1_Release', 40),
+        'filter2_initial_level': P('VcfEnv2_InitialLevel', 41), 'filter2_attack_level': P('VcfEnv2_AttackLevel', 42),
+        'filter2_attack': P('VcfEnv2_Attack', 43), 'filter2_decay': P('VcfEnv2_Decay', 44),
+        'filter2_release': P('VcfEnv2_Release', 45), 'vca1_sine': P('VCA1_SineLevel', 47),
         'vca1_level': P('VCA1_VcaLevel', 48), 'vca2_sine': P('VCA2_SineLevel', 51),
         'vca2_level': P('VCA2_VcaLevel', 52), 'attack': P('VcaEnv1_Attack', 54),
         'decay': P('VcaEnv1_Decay', 55), 'sustain': P('VcaEnv1_Sustain', 56),
@@ -236,8 +248,6 @@ ADAPTERS = {
         'sustain': P('Upper Sustain', 34), 'upper_volume': P('Upper Volume', 35),
         'resonator_mode': P('Resonator Mode', 36, 3), 'crescendo': P('Crescendo', 46),
         'ensemble': P('Ensemble On/Off', 47, 1), 'ensemble_stereo': P('Ensemble Stereo', 48, 1),
-        'fx1_type': P('FX 1 Type', 49, 1), 'fx1_mix': P('FX 1 Mix', 50),
-        'fx2_type': P('FX 2 Type', 67, 1), 'fx2_mix': P('FX 2 Mix', 68),
         'reverb_mix': P('Reverb Mix', 84), 'reverb_model': P('Reverb Model', 85, 23),
         'volume': P('Master Volume', 86), 'mod_amount': P('Mod Amount', 87),
     }),
@@ -280,7 +290,7 @@ ADAPTERS = {
         'resonance': P('VCF_Emphasis', 47), 'filter_env_amount': P('VCF_EnvAmount', 48),
         'drive': P('VCF_Drive', 49), 'filter_lfo_amount': P('VCF_LFOModFilterOn', 50, 1),
         'filter_keytrack': P('VCF_KbTrack', 51), 'filter_12db': P('VCF_12dBOn', 53, 1),
-        'lfo_waveform': P('Waveform', 57), 'lfo_rate': P('LFORate', 58),
+        'lfo_waveform': P('Waveform', 57, 4), 'lfo_rate': P('LFORate', 58),
         'modwheel_lfo_amount': P('ModWheelAmount', 63),
         'attack': P('VCAAttack', 64), 'decay': P('VCADecay', 65),
         'sustain': P('VCASustain', 66), 'release': P('VCARelease', 67),
@@ -289,7 +299,7 @@ ADAPTERS = {
         'glide': P('Portamento_Time', 72), 'glide_legato': P('Portamento_Legato', 73, 1),
         'unison': P('UnisonOn', 74, 1), 'unison_detune': P('UnisonDetune', 75),
         'stereo_spread': P('UnisonSpread', 76), 'unison_voices': P('UnisonVoices', 77, 4),
-        'osc_volume': P('OscVolume', 79), 'pan': P('Pan', 80),
+        'pan': P('Pan', 80),
     }),
     'Synthx V': Adapter(97, 'STHX', {
         'osc1_octave': P('LayerA_DCO_OctaveOsc1', 4, 4), 'osc2_octave': P('LayerA_DCO_OctaveOsc2', 5, 4),
@@ -326,7 +336,7 @@ ADAPTERS = {
         'osc1_saw_shape': P('OscPair_1_ShapeSawtooth', 19), 'osc1_tri_shape': P('OscPair_1_ShapeTriangle', 21),
         'osc2_coarse': P('OscPair_2_Range', 23, 96), 'osc2_fine': P('OscPair_2_Fine', 24),
         'osc2_waveform': P('OscPair_2_Waveform', 25, 2), 'osc2_pulse_width': P('OscPair_2_PulseWidth', 26),
-        'osc2_pwm_depth': P('OscPair_2_PWMDepth', 27), 'osc_mix': P('OscPair_Common_OscillatorBalance', 28),
+        'osc2_pwm_depth': P('OscPair_2_PWMDepth', 27), 'osc_mix': P('OscillatorBalance', 28),
         'osc_sync': P('OscPair_2_SyncOn', 29, 1), 'ring_mod': P('OscPair_Common_RingModulatorOn', 30, 1),
         'cross_mod': P('OscPair_Common_CrossModulationDepth', 31),
         'mod_dest': P('OscPair_Common_LFO1_EnvelopeDestination', 32, 2),
@@ -345,11 +355,7 @@ ADAPTERS = {
         'lfo_waveform': P('LFO1_Waveform', 59, 3), 'lfo_rate': P('LFO1_RateUnSynced', 60),
         'lfo2_rate': P('LFO2_Rate', 66), 'lfo2_depth': P('LFO2_Depth', 67),
         'lfo2_dest': P('LFO2_DepthSelectDestination', 68, 2), 'bass': P('ToneControl_Bass', 73),
-        'treble': P('ToneControl_Treble', 74), 'glide_on': P('Glider_On', 75, 1),
-        'fx1_mix': P('FX1_Dry_Wet', 276), 'fx1_bypass': P('FX1_Bypass', 277, 1),
-        'fx2_mix': P('FX2_Dry_Wet', 415), 'fx2_bypass': P('FX2_Bypass', 416, 1),
-        'fx3_mix': P('FX3_Dry_Wet', 554), 'fx3_bypass': P('FX3_Bypass', 555, 1),
-        'fx4_mix': P('FX4_Dry_Wet', 693), 'fx4_bypass': P('FX4_Bypass', 694, 1),
+        'treble': P('ToneControl_Treble', 74),
     }),
     'SQ80 V': Adapter(65, 'SQ80', {
         'volume': P('Master_Volume', 0),
@@ -404,11 +410,10 @@ ADAPTERS = {
         'filter_sustain': P('FilterEnv_DADSR_Sustain', 38), 'filter_release': P('FilterEnv_DADSR_Release', 39),
         'lfo1_wave': P('LFO1_Wave', 45, 5), 'lfo1_rate': P('LFO1_RateUnSynced', 46), 'lfo1_amp': P('LFO1_Amp', 49),
         'lfo2_wave': P('LFO2_Wave', 50, 5), 'lfo2_rate': P('LFO2_RateUnSynced', 51), 'lfo2_amp': P('LFO2_Amp', 54),
-        'pan_spread': P('PanSpreadAmount', 66), 'glide': P('Glider_Time', 68),
+        'pan_spread': P('PanSpreadAmount', 66), 'glide': P('HardwareGlideTime', 67),
         'legato': P('LegatoSwitch', 69, 1), 'unison': P('UnisonSwitch', 70, 1),
         'unison_detune': P('WaveOscContainer_UnisonDetune', 71, 6),
         'chorus': P('ChorusOnOff', 72, 1), 'chorus_depth': P('ChorusDepth', 73), 'chorus_rate': P('ChorusRate', 74),
-        'fx1_mix': P('FX1_Dry_Wet', 107), 'fx2_mix': P('FX2_Dry_Wet', 240), 'fx3_mix': P('FX3_Dry_Wet', 373),
     }),
     'CZ V': Adapter(37, 'CsCz', {
         'volume': P('MasterVolume', 0), 'master_tune': P('MasterTuneCents', 5, 200),
@@ -457,7 +462,7 @@ ADAPTERS = {
         'op2_eg_mode': P('Op 2 EG Mode', 155, 2), 'op2_attack': P('Op 2 DADSR Attack', 157),
         'op2_decay': P('Op 2 DADSR Decay', 158), 'op2_sustain': P('Op 2 DADSR Sustain', 161),
         'op2_release': P('Op 2 DADSR Release', 159),
-        'fx1_mix': P('FX Mix 1', 674), 'fx2_mix': P('FX Mix 2', 675),
+        'fx_bus1_mix': P('FX Mix 1', 674), 'fx_bus2_mix': P('FX Mix 2', 675),
         'macro1': P('Macro 1', 932), 'macro2': P('Macro 2', 933),
         'macro3': P('Macro 3', 934), 'macro4': P('Macro 4', 935),
     }),
@@ -484,7 +489,12 @@ ADAPTERS = {
         'lfo2_rate': P('Voice1_LFO2_Speed', 245), 'lfo2_waveform': P('Voice1_LFO2_Wave', 246, 6),
     }, sparse=True),
 }
+for _instrument, _adapter in ADAPTERS.items():
+    if (_rack := effect_rack(_instrument)) is not None:
+        _adapter.parameters.update({name: P(c.field, c.address, c.steps, c.positions)
+                                    for name, c in _rack.controls.items()})
 
+# `wired`: audible in a preset made from Default. `only`: the condition it needs.
 EXPRESSION_PROFILES: dict[str, dict[str, Any]] = {
     'Mini V4': {
         'casal_profile': 'arturia',
@@ -511,7 +521,7 @@ EXPRESSION_PROFILES: dict[str, dict[str, Any]] = {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'cutoff (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'Rise (direct)', 'wired': False},
         'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / mod matrix', 'wired': False},
     },
     'Jup-8 V4': {
@@ -525,7 +535,7 @@ EXPRESSION_PROFILES: dict[str, dict[str, Any]] = {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'cutoff (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'LFO rate (audible when LFO mod > 0)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'LFO rate (audible when the LFO modulates something)', 'wired': False},
         'cc1': {'name': 'Mod Wheel', 'target': 'filter cutoff sweep (ModWheel->Filter wired)', 'wired': True},
     },
     'CS-80 V4': {
@@ -546,8 +556,8 @@ EXPRESSION_PROFILES: dict[str, dict[str, Any]] = {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'cutoff (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
-        'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / mod', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'Function 1 rate (audible when Function 1 modulates something)', 'wired': False},
+        'cc1': {'name': 'Mod Wheel', 'target': 'vibrato (default)', 'wired': True},
     },
     'SEM V3': {
         'casal_profile': 'arturia',
@@ -558,72 +568,72 @@ EXPRESSION_PROFILES: dict[str, dict[str, Any]] = {
     },
     'Solina V2': {
         'casal_profile': 'arturia',
-        'cc74': {'name': 'Brightness', 'target': 'VCF cutoff (direct & Macro 1 synced)', 'wired': True},
-        'cc71': {'name': 'Timbre', 'target': 'VCF resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'LFO / ensemble modulation (Macro 4)', 'wired': False},
+        'cc74': {'name': 'Brightness', 'target': 'VCF cutoff (direct & Macro 1 synced)', 'wired': True, 'only': 'on low notes: the filter shapes the bass section'},
+        'cc71': {'name': 'Timbre', 'target': 'VCF resonance (direct & Macro 2 synced)', 'wired': True, 'only': 'on low notes: the filter shapes the bass section'},
+        'cc77': {'name': 'Movement', 'target': 'vibrato control (direct)', 'wired': False},
         'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / filter modulation (default)', 'wired': True},
     },
     'MiniBrute V': {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'cutoff (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'filter envelope amount (Macro 4)', 'wired': True},
         'cc1': {'name': 'Mod Wheel', 'target': 'LFO / pitch / filter modulation (default)', 'wired': True},
     },
     'Memory V': {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'VCF cutoff (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'VCF emphasis / resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'LFO modulation amount (Macro 4)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'LFO modulation amount (Macro 4)', 'wired': True},
         'cc1': {'name': 'Mod Wheel', 'target': 'LFO modulation amount (default)', 'wired': True},
     },
     'Synthx V': {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'Layer A filter frequency (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'Layer A filter resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'pitch and tone modulation (Macro 4)', 'wired': True},
         'cc1': {'name': 'Mod Wheel', 'target': 'LFO modulation (default)', 'wired': True},
     },
     'Jup-8000 V': {
         'casal_profile': 'arturia',
-        'cc74': {'name': 'Brightness', 'target': 'filter cutoff (direct & Macro 1 synced)', 'wired': True},
-        'cc71': {'name': 'Timbre', 'target': 'filter resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc74': {'name': 'Brightness', 'target': 'filter cutoff (Macro 1 wired)', 'wired': True},
+        'cc71': {'name': 'Timbre', 'target': 'filter resonance (Macro 2 wired)', 'wired': True},
+        'cc77': {'name': 'Movement', 'target': 'Macro 4 (no destination)', 'wired': False},
         'cc1': {'name': 'Mod Wheel', 'target': 'LFO1 / modulation (default)', 'wired': True},
     },
     'SQ80 V': {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'CEM filter cutoff (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'CEM filter resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'LFO 1 synced rate (audible when LFO 1 modulates something)', 'wired': False},
         'cc1': {'name': 'Mod Wheel', 'target': 'LFO / vibrato modulation (default)', 'wired': True},
     },
     'Prophet-VS V': {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'filter cutoff (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'filter resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'LFO 1 amount / vibrato (direct)', 'wired': True},
         'cc1': {'name': 'Mod Wheel', 'target': 'LFO / vector modulation (default)', 'wired': True},
     },
     'CZ V': {
         'casal_profile': 'arturia',
-        'cc74': {'name': 'Brightness', 'target': 'Osc 1 DCW / brightness (Macro 1)', 'wired': True},
-        'cc71': {'name': 'Timbre', 'target': 'phase distortion / modulation amount (Macro 2)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc74': {'name': 'Brightness', 'target': 'Line 1 DCW (direct)', 'wired': True, 'only': 'when line_select plays line 1 (0, 2/3 or 1)'},
+        'cc71': {'name': 'Timbre', 'target': 'Line 2 DCW (direct)', 'wired': True, 'only': 'when line_select plays line 2 (1/3 or 2/3); Default plays line 1'},
+        'cc77': {'name': 'Movement', 'target': 'LFO 2 rate (audible when LFO 2 modulates something)', 'wired': False},
         'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / LFO modulation (default)', 'wired': True},
     },
     'DX7 V': {
         'casal_profile': 'arturia',
-        'cc74': {'name': 'Brightness', 'target': 'Macro 1 / operator brightness', 'wired': True},
-        'cc71': {'name': 'Timbre', 'target': 'Macro 2 / FM timbre & feedback', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc74': {'name': 'Brightness', 'target': 'not assigned in the plug-in Default MIDI map', 'wired': False},
+        'cc71': {'name': 'Timbre', 'target': 'not assigned in the plug-in Default MIDI map', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'LFO 1 pitch modulation depth / vibrato (direct)', 'wired': True},
         'cc1': {'name': 'Mod Wheel', 'target': 'LFO pitch/amp modulation (default)', 'wired': True},
     },
     'Matrix-12 V2': {
         'casal_profile': 'arturia',
         'cc74': {'name': 'Brightness', 'target': 'Voice 1 filter frequency (direct & Macro 1 synced)', 'wired': True},
         'cc71': {'name': 'Timbre', 'target': 'Voice 1 filter resonance (direct & Macro 2 synced)', 'wired': True},
-        'cc77': {'name': 'Movement', 'target': 'Macro 4 on KeyLab (direct CC 77)', 'wired': False},
+        'cc77': {'name': 'Movement', 'target': 'LFO 1 amount (audible when LFO 1 modulates something)', 'wired': False},
         'cc1': {'name': 'Mod Wheel', 'target': 'vibrato / modulation matrix (default)', 'wired': True},
     },
 }
@@ -640,12 +650,242 @@ def adapter_for(instrument: str) -> Adapter:
     return ADAPTERS[instrument]
 
 
-def list_arturia_parameters(instrument: str) -> dict[str, Any]:
+_LINEAR_DISPLAY = [0.0, 0.25, 0.5, 0.75, 1.0]
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _compact_positions(names: list[str]) -> list[str] | str:
+    """A long run of evenly spaced whole numbers as one phrase; any other list as it is."""
+    numbers = [_number(name) for name in names]
+    if len(names) > 8 and all(n is not None and n == int(n) for n in numbers):
+        gaps = {b - a for a, b in zip(numbers, numbers[1:])}
+        if len(gaps) == 1:
+            return f'{names[0]} to {names[-1]} in steps of {abs(int(gaps.pop()))}'
+    return names
+
+
+def _parameter_details(parameter: Parameter, facts: dict[str, Any]) -> dict[str, Any]:
+    row: dict[str, Any] = {'label': facts['label'], 'default': round(facts['value'], 4)}
+    if facts['unit']:
+        row['unit'] = facts['unit']
+    if parameter.positions:
+        row['positions'] = list(parameter.positions)
+    elif parameter.steps:
+        row['positions'] = _compact_positions(facts['text'])
+    elif facts['unit'] or [_number(text) for text in facts['text']] != _LINEAR_DISPLAY:
+        row['display'] = facts['text']
+    return row
+
+
+def _parameter_facts(bundle: str, state: bytes, adapter: Adapter) -> tuple[dict[str, Any], bytes]:
+    """What the plug-in says of every mapped control with `state` loaded, by parameter id, and the state it saves."""
+    with tempfile.TemporaryDirectory(prefix='pazo-arturia-') as td:
+        request, preset, output = Path(td) / 'request.json', Path(td) / 'state', Path(td) / 'parameters.json'
+        request.write_text(json.dumps({str(p.address): p.steps for p in adapter.parameters.values() if p.address is not None}),
+                           encoding='utf-8')
+        preset.write_bytes(state)
+        _run_vst3_host('--parameters', bundle, preset, request, output)
+        return json.loads(output.read_text(encoding='utf-8')), output.with_suffix('.state').read_bytes()
+
+
+@lru_cache(maxsize=None)
+def _installed_parameter_facts(instrument: str, bundle: str, init: str, version: str) -> dict[str, Any]:
+    """Ask the installed plug-in, once per process and version, for the facts of every mapped control."""
+    return _parameter_facts(bundle, Path(init).read_bytes(), _installed_adapter(instrument, bundle, init, version))[0]
+
+
+_LINK_TOLERANCE = 0.001
+_MIN_COMPATIBLE = 0.75
+# Effect modules the plug-ins save without offering them, next to the ones Pazo maps.
+_IDLE_MODULES = {'Dry', 'MultiDisto'}
+_EFFECT_MODULE = re.compile(rb'(?<!\S)\d+ FX\d_([A-Za-z0-9]+)_')
+
+
+@lru_cache(maxsize=None)
+def _installed_adapter(instrument: str, bundle: str, init: str, version: str) -> Adapter:
+    """The adapter for the installed version, asked once per process.
+
+    The verified version uses it as it is. In any other, only the controls that answer stay: each gets its own value in
+    the preset, and the plug-in must show it at the expected parameter. Switches take the positions the plug-in reports.
+    """
+    known = adapter_for(instrument)
+    if version == AUTHORING_VERSIONS[instrument]:
+        return known
+    if not Path(init).is_file():
+        raise ArturiaPresetError(f'Installed init template unavailable: {init}')
+    initial = Path(init).read_bytes()
+    _metadata(initial, known)
+    facts, state = _parameter_facts(bundle, initial, known)
+    usable: dict[str, Parameter] = {}
+    for name, parameter in known.parameters.items():
+        found = len(_find_parameter_matches(state, parameter.field))
+        if found != 1 and not (known.sparse and not found):
+            continue
+        if parameter.address is not None:
+            reported = facts.get(str(parameter.address))
+            if reported is None:
+                continue
+            if reported['steps'] and reported['steps'] != parameter.steps:
+                parameter = replace(parameter, steps=reported['steps'], positions=None)
+        usable[name] = parameter
+    for turn in range(2):
+        adapter = replace(known, parameters=usable)
+        wanted = {name: (index + turn) % (p.steps + 1) / p.steps if p.steps else ((index * 37 + turn * 53) % 997 + 1) / 999
+                  for index, (name, p) in enumerate(usable.items())}
+        facts, saved = _parameter_facts(bundle, _apply(state, adapter, wanted), adapter)
+        kept = _values(saved, adapter, [name for name, p in usable.items() if p.address is None])
+        shown = {name: kept.get(name) if p.address is None else facts.get(str(p.address), {}).get('value')
+                 for name, p in usable.items()}
+        usable = {name: p for name, p in usable.items()
+                  if shown[name] is not None and abs(shown[name] - wanted[name]) < _LINK_TOLERANCE}
+    rack = effect_rack(instrument)
+    effects = rack.controls if rack else {}
+    own = [name for name in known.parameters if name not in effects]
+    if sum(name in usable for name in own) < _MIN_COMPATIBLE * len(own):
+        raise ArturiaPresetError(f'{instrument} {version} is too different from the versions Pazo knows to create presets for it')
+    if rack and not _same_effects(rack, state, usable):
+        # The plug-in does not name the loaded effect: with another set, a position could load a different one.
+        usable = {name: p for name, p in usable.items() if p.address is not None or not _picks_effect(effects.get(name))}
+    return replace(known, parameters=usable)
+
+
+def _picks_effect(control: EffectControl | None) -> bool:
+    return control is not None and not control.effect and control.setting == 'type'
+
+
+def _same_effects(rack: EffectRack, state: bytes, usable: dict[str, Parameter]) -> bool:
+    mapped = {name for model in ADAPTERS.values() for p in model.parameters.values()
+              for name in _EFFECT_MODULE.findall(b'0 ' + p.field.encode('ascii'))}
+    if {name.decode('ascii') for name in set(_EFFECT_MODULE.findall(state)) - mapped} - _IDLE_MODULES:
+        return False
+    expected = {(c.slot, c.effect) for c in rack.controls.values() if c.effect}
+    return expected == {(c.slot, c.effect) for name, c in rack.controls.items() if c.effect and name in usable}
+
+
+def _rack_in_use(instrument: str, adapter: Adapter) -> EffectRack | None:
+    """The effects of a synth, when the installed version loads them by the positions Pazo knows."""
+    rack = effect_rack(instrument)
+    known = adapter_for(instrument).parameters
+    if rack and all(adapter.parameters.get(name) == known[name] for name, c in rack.controls.items() if _picks_effect(c)):
+        return rack
+    return None
+
+
+def _effects_overview(rack: EffectRack | None, initial: dict[str, float]) -> dict[str, Any] | None:
+    """Slots, what each can load and the settings of every effect, without a row for each of them."""
+    if rack is None:
+        return None
+    settings: dict[str, list[str]] = {}
+    for control in rack.controls.values():
+        if control.effect and control.setting not in settings.setdefault(control.effect, []):
+            settings[control.effect].append(control.setting)
+    first = next(iter(settings), None)
+    reading = ('fx<slot>_type picks the effect, by its position in the list; slots after the first take the same names '
+               'and are not repeated under parameters.')
+    if 'fx1_on' in rack.controls:
+        reading += ' fx<slot>_on must be 1.'
+    if 'fx1_bypass' in rack.controls:
+        reading += ' fx<slot>_bypass must be 0.'
+    if 'fx1_send' in rack.controls:
+        reading += ' With fx<slot>_send at 1 (send instead of insert), fx<slot>_send_level feeds the effect.'
+    if 'fx1_mix' in rack.controls or 'mix' in settings.get(first or '', []):
+        name = 'fx<slot>_mix' if 'fx1_mix' in rack.controls else 'fx<slot>_<effect>_mix'
+        reading += f' Raise {name}: it is the dry/wet, and at 0 the effect is not heard.'
+    if first:
+        reading += (f' Settings are fx<slot>_<effect>_<setting>: search="fx1_{first}" shows their units and positions. '
+                    'A setting does nothing unless its effect is loaded.')
+    overview: dict[str, Any] = {'slots': len(rack.types), 'reading': reading, 'settings': settings}
+    if len(set(rack.types)) > 1:
+        overview['types'] = {f'fx{slot}': list(types) for slot, types in enumerate(rack.types, 1)}
+    loaded = {}
+    for slot, types in enumerate(rack.types, 1):
+        if (value := initial.get(f'fx{slot}_type')) is not None:
+            loaded[f'fx{slot}'] = types[round(value * (len(types) - 1))]
+    if loaded:
+        overview['loaded_in_default'] = loaded
+    return overview
+
+
+def _effect_warnings(rack: EffectRack | None, requested: dict[str, float], state: dict[str, float]) -> list[str]:
+    """Effect settings that were written but cannot be heard: wrong effect loaded, slot off or fully dry."""
+    if rack is None:
+        return []
+    warnings = []
+    for slot, types in enumerate(rack.types, 1):
+        touched = [rack.controls[name] for name in requested if name in rack.controls and rack.controls[name].slot == slot]
+        if not touched:
+            continue
+        loaded = types[round(state.get(f'fx{slot}_type', 0.0) * (len(types) - 1))]
+        for effect in dict.fromkeys(c.effect for c in touched if c.effect and c.effect != loaded):
+            warnings.append(f'fx{slot}_{effect}_* does nothing: fx{slot}_type loads {loaded}')
+        if loaded == 'none' or not any(value for name, value in requested.items() if name.startswith(f'fx{slot}_')):
+            continue
+        for switch, heard in ((f'fx{slot}_on', 1), (f'fx{slot}_bypass', 0)):
+            if switch in rack.controls and state.get(switch, heard) != heard:
+                warnings.append(f'fx{slot} ({loaded}) is off: set {switch} to {heard}')
+        if state.get(f'fx{slot}_send') and not state.get(f'fx{slot}_send_level', 1.0):
+            warnings.append(f'fx{slot} ({loaded}) is not heard: it is a send and fx{slot}_send_level is 0')
+        mix = next((m for m in (f'fx{slot}_mix', f'fx{slot}_{loaded}_mix') if m in rack.controls), None)
+        if mix and not state.get(mix, 1.0):
+            warnings.append(f'fx{slot} ({loaded}) is not heard: {mix} is 0')
+    return warnings
+
+
+def _hidden_effect(instrument: str, name: str, search: str) -> bool:
+    """Effect rows that `effects` already describes: all but slot 1's own, and the other slots of a general search."""
+    rack = effect_rack(instrument)
+    control = rack.controls.get(name) if rack else None
+    if control is None:
+        return False
+    return control.slot > 1 and 'fx' not in search.casefold() or bool(control.effect) and not search
+
+
+def list_arturia_parameters(instrument: str, *, search: str = '') -> dict[str, Any]:
+    """Controls Pazo can set. With the synth installed, the plug-in adds their real meaning."""
     adapter = adapter_for(instrument)
-    return {'ok': True, 'instrument': instrument, 'verified_version': AUTHORING_VERSIONS[instrument],
-            'expression': EXPRESSION_PROFILES[instrument],
-            'parameters': {name: {'range': [0, 1], **({'intervals': p.steps} if p.steps else {})}
-                           for name, p in adapter.parameters.items()}}
+    facts: dict[str, Any] = {}
+    initial: dict[str, float] = {}
+    installed = None
+    try:
+        bundle, root, installed = _installed(instrument)
+        init = root / instrument / 'Factory/Factory/Default'
+        if not init.is_file():
+            raise ArturiaPresetError(f'Installed init template unavailable: {init}')
+        adapter = _installed_adapter(instrument, str(bundle), str(init), installed)
+        facts = _installed_parameter_facts(instrument, str(bundle), str(init), installed)
+        raw = init.read_bytes()
+        initial = {name: float(found[0][1]) for name, parameter in adapter.parameters.items() if parameter.address is None
+                   and len(found := _find_parameter_matches(raw, parameter.field)) == 1}
+        details = {'status': 'ok', 'source': 'installed plug-in',
+                   'reading': "default: value in the Default preset. positions: names of a switch's positions in order; "
+                              'position k is the value k / intervals. display: what the plug-in shows at 0, 0.25, 0.5, '
+                              '0.75 and 1, in unit; without display the scale is 0 to 1.'}
+    except ArturiaPresetError as exc:
+        details = {'status': 'unavailable', 'reason': str(exc)}
+    parameters = {}
+    for name, parameter in adapter.parameters.items():
+        row = {'range': [0, 1], **({'intervals': parameter.steps} if parameter.steps else {})}
+        found = facts.get(str(parameter.address))
+        if found:
+            row |= _parameter_details(parameter, found)
+        elif parameter.positions:
+            row |= {'label': name.replace('_', ' '), 'positions': list(parameter.positions)}
+            if name in initial:
+                row['default'] = round(initial[name], 4)
+        if _hidden_effect(instrument, name, search):
+            continue
+        if search.casefold() in f"{name} {row.get('label', '')}".casefold():
+            parameters[name] = row
+    effects = None if search else _effects_overview(_rack_in_use(instrument, adapter), initial)
+    return {'ok': True, 'instrument': instrument, **({'version': installed} if installed else {}),
+            'expression': EXPRESSION_PROFILES[instrument], 'details': details,
+            **({'effects': effects} if effects else {}), 'parameters': parameters}
 
 
 def _read_string(raw: bytes, position: int) -> tuple[str, int]:
@@ -683,8 +923,14 @@ def _stamp_metadata(raw: bytes, adapter: Adapter, name: str) -> bytes:
 
 def _find_parameter_matches(raw: bytes, field: str) -> list[re.Match[bytes]]:
     key = field.encode('ascii')
-    pattern = rb'(?<!\S)' + str(len(key)).encode() + rb' ' + re.escape(key) + rb' (' + _NUMBER + rb')(?=\s|$)'
-    return list(re.finditer(pattern, raw))
+    literal = str(len(key)).encode() + b' ' + key + b' '
+    pattern = re.compile(rb'(?<!\S)' + re.escape(literal) + rb'(' + _NUMBER + rb')(?=\s|$)')
+    found, position = [], raw.find(literal)
+    while position >= 0:  # a literal search first: archives reach megabytes and a synth has hundreds of fields
+        if match := pattern.match(raw, position):
+            found.append(match)
+        position = raw.find(literal, position + 1)
+    return found
 
 
 def _parameter_match(raw: bytes, field: str) -> re.Match[bytes]:
@@ -731,11 +977,18 @@ def _normalize_parameters(adapter: Adapter, params: dict[str, Any]) -> dict[str,
 _MACRO_MAPPING = re.compile(rb'(?<!\S)\d+ Macro([1-4])_Mapped(\d+) 4 (.{4})(?= )', re.DOTALL)
 _SEM_MAP_HEADER = re.compile(rb' 0 0 0 7 0 0 0 0 0 0 (\d+) 0 0 0 ')
 _SEM_MOD_DST = re.compile(rb'(?<!\S)\d+ Modulations_Dst\d+_Src\d+_Amount [^\s]+')
-_SEM_DEFAULT_MODS: dict[str, float] = {
-    'Modulations_VCF Cutoff_Macro 1_Amount': 0.9,
-    'Modulations_VCF Res_Macro 2_Amount': 0.9,
-    'Modulations_VCF Filter_Macro 4_Amount': 0.85,
-    'Modulations_VCF Cutoff_Modulation Wheel_Amount': 0.85,
+# Macros without a destination in Default: a route from rest (0) that only adds, so the sound at rest stays.
+_MATRIX_EXPRESSION: dict[str, dict[str, float]] = {
+    'SEM V3': {
+        'Modulations_VCF Cutoff_Macro 1_Amount': 0.9,
+        'Modulations_VCF Res_Macro 2_Amount': 0.9,
+        'Modulations_VCF Filter_Macro 4_Amount': 0.85,
+        'Modulations_VCF Cutoff_Modulation Wheel_Amount': 0.85,
+    },
+    'Jup-8000 V': {
+        'Modulations_Filter_Cutoff_Macro 1_Amount': 0.9,
+        'Modulations_Filter_Resonance_Macro 2_Amount': 0.9,
+    },
 }
 _DEFAULT_EXPRESSION_FIELDS: dict[str, dict[str, float]] = {
     'OP-Xa V': {'Modulations_Filter Frequency_ModWheel_Amount': 0.85},
@@ -761,13 +1014,13 @@ def _has_field(raw: bytes, field: str) -> bool:
 
 def _apply_default_expression(raw: bytes, instrument: str) -> bytes:
     """Wire zero-at-rest Casal/MIDI CC expression on synths whose Default leaves it disconnected."""
-    if instrument == 'SEM V3':
+    if instrument in _MATRIX_EXPRESSION:
         header = _SEM_MAP_HEADER.search(raw)
         dst_matches = list(_SEM_MOD_DST.finditer(raw))
         if header is not None and dst_matches:
             added = 0
             chunk = b''
-            for key, val in sorted(_SEM_DEFAULT_MODS.items()):
+            for key, val in sorted(_MATRIX_EXPRESSION[instrument].items()):
                 kb = key.encode('ascii')
                 pat = rb'(?<!\S)' + str(len(kb)).encode() + rb' ' + re.escape(kb) + rb' ' + _NUMBER + rb'(?=\s|$)'
                 if re.search(pat, raw):
@@ -788,7 +1041,8 @@ def _apply_default_expression(raw: bytes, instrument: str) -> bytes:
 
 
 def _apply(raw: bytes, adapter: Adapter, params: dict[str, float]) -> bytes:
-    edited_by_addr = {adapter.parameters[name].address: value for name, value in params.items()}
+    edited_by_addr = {adapter.parameters[name].address: value for name, value in params.items()
+                      if adapter.parameters[name].address is not None}
     by_macro: dict[int, list[tuple[int, int, int, int]]] = {}
     for match in _MACRO_MAPPING.finditer(raw):
         addr = struct.unpack('<I', match.group(3))[0]
@@ -838,6 +1092,12 @@ def _apply(raw: bytes, adapter: Adapter, params: dict[str, float]) -> bytes:
             (f'__Macro{mac}', val),
         ):
             raw = _try_set_field(raw, suffix, target_val)
+    for name, value in params.items():
+        if name.endswith('_type') and (names := adapter.parameters[name].positions) \
+                and names[round(value * (len(names) - 1))] == 'trance_gate':
+            # SEM V3 and Jup-8000 V start with every step off, which mutes the synth; the other racks start with all on.
+            steps = f'FX{name[2]}_TranceGate_GateSequencer_Steps 32 '.encode('ascii')
+            raw = raw.replace(steps + bytes(32), steps + b'\x01' * 32)
     inserted = 0
     insert_chunks: list[bytes] = []
     for name, value in params.items():
@@ -865,21 +1125,27 @@ def _apply(raw: bytes, adapter: Adapter, params: dict[str, float]) -> bytes:
     return raw
 
 
+def _run_vst3_host(*arguments: str | Path) -> None:
+    try:
+        proc = subprocess.run([sys.executable, str(Path(__file__).with_name('_arturia_vst3.py')), *map(str, arguments)],
+                              capture_output=True, text=True, errors='replace', timeout=60,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ArturiaPresetError(f'Arturia VST3 state host unavailable: {exc}') from exc
+    if proc.returncode != 0:
+        raise ArturiaPresetError(f'Arturia VST3 host failed (exit {proc.returncode}): {(proc.stderr or proc.stdout)[-500:]}')
+
+
 def _roundtrip(bundle: Path, comp: bytes, cont: bytes) -> tuple[str, bytes, bytes]:
     with tempfile.TemporaryDirectory(prefix='pazo-arturia-') as td:
         root = Path(td)
         (root / 'input-comp').write_bytes(comp)
         (root / 'input-cont').write_bytes(cont)
+        _run_vst3_host(bundle, root / 'input-comp', root / 'input-cont', root)
         try:
-            proc = subprocess.run([sys.executable, str(Path(__file__).with_name('_arturia_vst3.py')),
-                                   str(bundle), str(root / 'input-comp'), str(root / 'input-cont'), td],
-                                  capture_output=True, text=True, errors='replace', timeout=60,
-                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-            if proc.returncode != 0:
-                raise ArturiaPresetError(f'Arturia VST3 host failed (exit {proc.returncode}): {(proc.stderr or proc.stdout)[-500:]}')
             cid = json.loads((root / 'info.json').read_text())['class_id']
             return cid, (root / 'component').read_bytes(), (root / 'controller').read_bytes()
-        except (OSError, subprocess.TimeoutExpired, KeyError) as exc:
+        except (OSError, KeyError) as exc:
             raise ArturiaPresetError(f'Arturia VST3 state host unavailable: {exc}') from exc
 
 
@@ -920,15 +1186,22 @@ def _verify(raw: bytes, adapter: Adapter, name: str, params: dict[str, float]) -
     return actual
 
 
+def _published(adapter: Adapter, params: dict[str, float]) -> dict[str, float]:
+    """Requested values by plug-in parameter id; settings that live only in the state are checked there."""
+    return {str(adapter.parameters[name].address): value for name, value in params.items()
+            if adapter.parameters[name].address is not None}
+
+
 def _validate_audio(instrument: str, adapter: Adapter, state: bytes, params: dict[str, float]) -> dict[str, Any]:
     if normalize_platform() != 'darwin':
         return {'status': 'unavailable', 'reason': 'Offline AU audio validation is macOS-only'}
     import numpy as np
 
+    expected = _published(adapter, params)
     try:
         (mono, side, sr), = run_au_render_batch('arturia', [{
             'state_bytes': state, 'events': [(0.05, 0x90, 60, 100), (1.05, 0x80, 60, 0)],
-            'total_s': 1.6, 'expected_parameters': {str(adapter.parameters[k].address): v for k, v in params.items()},
+            'total_s': 1.6, 'expected_parameters': expected,
         }], arturia_component=(instrument, adapter.au_subtype))
     except AuUnavailableError as exc:
         return {'status': 'unavailable', 'reason': str(exc)}
@@ -938,13 +1211,13 @@ def _validate_audio(instrument: str, adapter: Adapter, state: bytes, params: dic
     peak = float(max(np.max(np.abs(mono + side)), np.max(np.abs(mono - side))))
     if not math.isfinite(rms) or not math.isfinite(peak) or rms < 1e-5:
         raise ArturiaPresetError('Arturia AU render was silent or non-finite')
-    return {'status': 'ok', 'sample_rate': sr, 'rms': rms, 'peak': peak, 'parameters_verified': len(params)}
+    return {'status': 'ok', 'sample_rate': sr, 'rms': rms, 'peak': peak, 'parameters_verified': len(expected)}
 
 
 _AUPRESET_ELSEWHERE = '.aupreset is a macOS Audio Unit format; use a .vstpreset output on this system'
 
 
-def _installed(instrument: str) -> tuple[Path, Path]:
+def _installed(instrument: str) -> tuple[Path, Path, str]:
     plat = normalize_platform()
     root = arturia_preset_root(platform_name=plat)
     if plat not in ('darwin', 'win32') or root is None:
@@ -952,9 +1225,7 @@ def _installed(instrument: str) -> tuple[Path, Path]:
     bundle = arturia_vst3_bundles(default_vst3_dirs(platform_name=plat), platform_name=plat).get(instrument)
     if bundle is None:
         raise ArturiaPresetError(f'{instrument} VST3 is not installed')
-    if bundle['version'] != AUTHORING_VERSIONS[instrument]:
-        raise ArturiaPresetError(f'{instrument} {bundle["version"]} is not verified for authoring; expected {AUTHORING_VERSIONS[instrument]}')
-    return Path(bundle['path']), root
+    return Path(bundle['path']), root, str(bundle['version'])
 
 
 def _write_preset_bytes(target: Path, blob: bytes, overwrite: bool) -> None:
@@ -1003,12 +1274,16 @@ def create_arturia_preset(instrument: str, output_path: str | Path, preset_name:
         raise ArturiaPresetError(_AUPRESET_ELSEWHERE)
     if target.exists() and not overwrite:
         raise ArturiaPresetError(f'Output already exists: {target}')
-    bundle, root = _installed(instrument)
+    bundle, root, version = _installed(instrument)
     if target.is_relative_to(root.resolve()) or target.is_relative_to(root.parent.resolve()):
         raise ArturiaPresetError('Choose an output outside the installed Arturia library')
+    init = root / instrument / 'Factory/Factory/Default'
+    adapter = _installed_adapter(instrument, str(bundle), str(init), version)
+    if absent := [name for name in requested if name not in adapter.parameters]:
+        raise ArturiaPresetError(f'{instrument} {version} does not have {", ".join(absent)}; use list_arturia_parameters')
+    requested = _normalize_parameters(adapter, params)
     source_cid = None
     if source_path is None:
-        init = root / instrument / 'Factory/Factory/Default'
         if not init.is_file() or not init.resolve().is_relative_to(root.resolve()):
             raise ArturiaPresetError(f'Installed init template unavailable: {init}')
         initial = init.read_bytes()
@@ -1051,7 +1326,7 @@ def create_arturia_preset(instrument: str, output_path: str | Path, preset_name:
     audio = _validate_audio(instrument, adapter, saved_comp, requested)
     extra: dict[str, Any] = {'format': 'vstpreset'}
     if suffix == '.aupreset':
-        expected_au = {str(adapter.parameters[name].address): value for name, value in requested.items()}
+        expected_au = _published(adapter, requested)
         try:
             au_info = export_aupreset(
                 'arturia',
@@ -1072,7 +1347,12 @@ def create_arturia_preset(instrument: str, output_path: str | Path, preset_name:
         }
     else:
         _write_preset_bytes(target, blob, overwrite)
-    return {'ok': True, 'instrument': instrument, 'version': AUTHORING_VERSIONS[instrument],
+    rack = _rack_in_use(instrument, adapter)
+    slots = [n for n, c in rack.controls.items() if not c.effect or c.setting == 'mix'] if rack else []
+    warnings = _effect_warnings(rack, requested, _values(reloaded_comp, adapter, [n for n in slots if n in adapter.parameters]))
+    if warnings:
+        extra['warnings'] = warnings
+    return {'ok': True, 'instrument': instrument, 'version': version,
             'path': str(target), 'name': preset_name, 'author': _AUTHOR, 'class_id': cid,
             'parameters': actual, 'expression': EXPRESSION_PROFILES[instrument],
             'state_verified': True, 'audio': audio, **extra}
@@ -1181,6 +1461,16 @@ def export_arturia_preset(
     }
 
 
+def _described_values(instrument: str, raw: bytes, adapter: Adapter) -> dict[str, float]:
+    """Every mapped control except the settings of effects that no slot has loaded."""
+    rack = effect_rack(instrument)
+    controls = rack.controls if rack else {}
+    values = _values(raw, adapter, [n for n in adapter.parameters if n not in controls or not controls[n].effect])
+    loaded = {(slot, types[round(values.get(f'fx{slot}_type', 0.0) * (len(types) - 1))])
+              for slot, types in enumerate(rack.types if rack else (), 1)}
+    return values | _values(raw, adapter, [n for n, c in controls.items() if (c.slot, c.effect) in loaded])
+
+
 def describe_arturia_preset(instrument: str, path: str | Path) -> dict[str, Any]:
     adapter = adapter_for(instrument)
     src = Path(path).expanduser()
@@ -1189,9 +1479,9 @@ def describe_arturia_preset(instrument: str, path: str | Path) -> dict[str, Any]
         comp = _unpack_aupreset(raw)
         metadata, _ = _metadata(comp, adapter)
         return {'ok': True, 'instrument': instrument, 'format': 'aupreset', **metadata,
-                'parameters': _values(comp, adapter, adapter.parameters)}
+                'parameters': _described_values(instrument, comp, adapter)}
     cid, comp, cont = _unpack_preset(raw)
     metadata, _ = _metadata(comp, adapter)
     _metadata(cont, adapter)
     return {'ok': True, 'instrument': instrument, 'format': 'vstpreset', 'class_id': cid, **metadata,
-            'parameters': _values(comp, adapter, adapter.parameters)}
+            'parameters': _described_values(instrument, comp, adapter)}

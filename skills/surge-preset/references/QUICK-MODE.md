@@ -18,7 +18,7 @@ An opt-in shortcut for **one** `.fxp` preset. In this mode only, it replaces the
 ## What It Keeps
 
 - `doctor`, only if not already checked in this conversation (stop if Surge XT is missing).
-- The write-time contract check of `create_surge_preset` (free; no separate `validate_asset` call).
+- The write-time check of `create_surge_preset` (free; no separate `validate_asset` call).
 - Every Non-Negotiable Rule in `SKILL.md`.
 
 ## Cost
@@ -26,12 +26,13 @@ An opt-in shortcut for **one** `.fxp` preset. In this mode only, it replaces the
 About **3 tool calls**: `doctor` (if needed), one `create_surge_preset`, and at most one fix if the write-time check fails (nothing was written then, so send the corrected `create_surge_preset`). To pass on the first try:
 
 - Each unmuted oscillator has `oscN_type` (`classic`, `modern`, `wavetable`, `window`, `fm2`, `fm3`, `string`, `twist`, `alias`, `sh_noise`, `sine`) or an entry in `wavetables={N: ...}` (e.g. `{1: "formant_sweep"}`).
-- `modulations` (`source`, `destination`, `depth`) include `mod_wheel` and `macro1`..`macro4`; name the four with `macro_names` (`macro3` is what `CC 74` drives).
-- Maximums: `volume_db` `6`, `oscN_unison` `16`, `filterN_resonance_pct` `100`, `waveshaper_drive_db` `48` (higher values are clamped). Chords and pad stay in `poly` with `polylimit` `4` or more (the default is `16`).
+- `velocity`, envelopes and `lfo1..6` modulate scene parameters, never `volume` or an FX parameter.
+- Not required, but `warnings` mentions them: `mod_wheel` (`CC 1`) and `macro3` (`CC 74`) routed somewhere, and a name in `macro_names` for each macro you route.
+- Maximums: `volume_db` `6`, `oscN_unison` `16`, `filterN_resonance_pct` `100`, `waveshaper_drive_db` `48` (higher values are clamped).
 
 ## Destination
 
-The session folder in Output Destination of `SKILL.md`, or the path the caller gave. Pass `overwrite=false` so an existing patch is never replaced.
+The session folder in Output Destination of `SKILL.md`, or the path the caller gave. An existing patch is never replaced unless you pass `overwrite=true`.
 
 ## Closing Line
 

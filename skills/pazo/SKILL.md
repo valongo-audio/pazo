@@ -11,7 +11,7 @@ Turn a musical prompt into a session using installed plugins.
 
 ## Rules
 
-1. Black box: use only Pazo skills, their `references/`, `pazo-mcp`, and any optional DAW MCP already connected (web search for musical knowledge, the host's manual or the connected DAW MCP’s own documentation). Never read plugin or compiler source.
+1. Black box: use only Pazo skills, their `references/`, `pazo-mcp`, and any connected DAW/synth MCP for live controls (web search for musical knowledge, the host's manual or the connected DAW MCP’s own documentation). Never read plugin or compiler source.
 2. Work on the tracks the user has open, whatever their number and names. Trado and Casal play live: never bypass them with DAW MIDI clips, even through a DAW MCP or when Link fails (stop and report), unless the user explicitly asks for raw MIDI.
 3. Never target an uninstalled plugin.
 4. No artist, album, song or brand names in the slug, file or track names, `title`, `comment` or metadata. Name things as [references/CREATIVE-DIRECTION.md](references/CREATIVE-DIRECTION.md) §2 says.
@@ -25,6 +25,7 @@ Turn a musical prompt into a session using installed plugins.
 
 - If `pazo-mcp`'s tools are not available, stop: ask the user to run `pazo setup` and restart the client. Never substitute the CLI, internal binaries or another preset MCP for it.
 - Call `doctor` first. For live work, discover the DAW MCP tools and inspect the project and Link state (see LIVE-EDITING). Report missing products with fix hints and use what is installed; stop if no instrument or sequencer works.
+- Surge XT follows `doctor().surge.authoring_profile`.
 - Call `list_catalog` only for the categories needed (`reza_kits`, `casal_songs`, `vital_presets`, `arturia_presets`…) with `query`; never `"all"`.
 
 ### 2. One question round
@@ -64,7 +65,7 @@ Workspace, unless the user names another folder (an existing one is earlier work
 
 - Default hybrid: installed catalog assets where an existing asset fits; custom for hero voices, specific sound design or empty categories (CREATIVE-DIRECTION §4). Catalog only or all custom on request.
 - Load each domain skill (`trado`, `casal`, `reza`, `vital-preset`, `surge-preset`, `arturia-preset`); call `format_guide(<domain>)` only if skills fail to load.
-- Batch `validate_asset` for songs/kits, then `validate_audio` for new presets/kits/voices (Arturia checks AU during creation). Retry only failed items.
+- Batch `validate_asset` for songs/kits, then `validate_audio` for new presets/kits/voices. Retry only failed items.
 
 ### 5. Build
 
@@ -84,7 +85,7 @@ Then, if reusable items exist, ask **once** for the whole session whether to sav
 
 ## After Delivery
 
-For open-session changes, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, DAW MCP metering and requested changes, export). New sections, tracks or sounds follow CREATIVE-DIRECTION. Never rebuild over an open project silently.
+For open-session changes, follow [references/LIVE-EDITING.md](references/LIVE-EDITING.md) (`read_live_session`, `apply_live_edit`, `revert_live_edit`, MCP sound edits, metering, export). New sections, tracks or sounds follow CREATIVE-DIRECTION. Never rebuild over an open project silently.
 
 `.mid` files or editable MIDI clips: `export_midi` on the exported song, never by hand or shell.
 

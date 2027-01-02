@@ -21,7 +21,7 @@ Before writing XML, get the brief: full kit (`.rezakit`) or single voice (`.reza
 - Called by another agent (such as `pazo`): ask that agent for any missing field that changes the result. Inside `/pazo`, Pazo's intake rule governs user questions.
 - Called by a person: if kit vs. voice, genre/engine character or dry vs. roomy is missing, ask 1–3 closed questions in one round, each with a recommended option, before writing files.
 - Minor defaults (filename, default folder, secondary percussion slots) need no question; state them in the summary.
-- For a required custom kit, use `write_workspace_file` with the full XML. It creates parent directories and can replace a draft. If authoring is blocked, report the blocker and use a catalog kit only with the user's agreement.
+- For a required custom kit, use `write_workspace_file` with the full XML. It creates parent directories; to rewrite your own draft pass `overwrite=true`. If authoring is blocked, report the blocker and use a catalog kit only with the user's agreement.
 
 ## Five Synthesis Engines (`model`)
 

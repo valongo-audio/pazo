@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .arturia_catalog import AUTHORING_VERSIONS, read_arturia_catalog
+from .arturia_catalog import read_arturia_catalog
 from .au_render import arturia_au_installed, check_au_availability
 from .builders.casal_state import CASAL_STATE_VERSION
 from .builders.reza_state import REZA_STATE_VERSION, REZA_VOICE_VERSION
@@ -45,6 +45,7 @@ from .paths import (
     vst3_user_presets_dir,
 )
 from .surge_content import inspect_surge_additional_content
+from .surge_version import surge_installation
 
 PAZO_CASAL_SONG_VERSION = 1
 PAZO_VITAL_CONTRACT_VERSION = 1
@@ -178,19 +179,10 @@ def _check_audio_validation_availability(
     }
 
 
-def _arturia_version_mismatches(instruments: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """Instruments Pazo can author, installed in a version other than the verified one."""
-    return [
-        {"name": i["name"], "installed": i["version"], "verified": AUTHORING_VERSIONS[i["name"]]}
-        for i in instruments
-        if i["name"] in AUTHORING_VERSIONS and not i["authoring_supported"]
-    ]
-
-
 def _arturia_audio_validation(
     ready: list[str], home: Path, *, compiler_ready: bool, platform_name: str | None = None,
 ) -> dict[str, Any]:
-    """Whether `create_arturia_preset` can render what it writes. Looks for the Audio Units; opens none."""
+    """Whether Arturia presets can be rendered. Looks for the Audio Units; opens none."""
     plat = normalize_platform(platform_name)
     if plat != "darwin":
         return {
@@ -202,13 +194,13 @@ def _arturia_audio_validation(
         }
     missing = [name for name in ready if not arturia_au_installed(name, home=home, platform_name=plat)]
     if not ready:
-        reason = "No installed instrument is in a version verified for authoring."
+        reason = "None of the installed instruments is one Pazo can create presets for."
     elif not compiler_ready:
         reason = "Xcode Command Line Tools (`swiftc`) not found. Run `xcode-select --install`."
     elif len(missing) == len(ready):
         reason = "No Audio Unit installed for the instruments ready for authoring."
     else:
-        reason = "Checked when each preset is created, not by validate_audio."
+        reason = "Ready."
         if missing:
             reason += f" No Audio Unit for: {', '.join(missing)}."
     available = bool(ready) and compiler_ready and len(missing) < len(ready)
@@ -328,8 +320,9 @@ def run_doctor(
     available_synths: list[str] = []
     if installed_plugin_paths.get("Vital CLAP") or installed_plugin_paths.get("Vital VST3"):
         available_synths.append("vital")
-    if installed_plugin_paths.get("Surge XT CLAP") or installed_plugin_paths.get("Surge XT VST3"):
+    if installed_plugin_paths.get("Surge XT CLAP") or installed_plugin_paths.get("Surge XT VST3") or installed_au.get("Surge XT AU"):
         available_synths.append("surge")
+    surge = surge_installation(home=resolved_home, **kw)
 
     tstyles = trado_styles_dir(resolved_home, **kw)
     cstyles = casal_styles_dir(resolved_home, **kw)
@@ -390,10 +383,11 @@ def run_doctor(
         },
         {
             "id": "surge_plugin",
-            "name": "Surge XT (CLAP / VST3)",
+            "name": "Surge XT (CLAP / VST3 / AU)",
             "status": "ok" if "surge" in available_synths else "missing",
             "optional": True,
-            "path": str(installed_plugin_paths.get("Surge XT CLAP") or installed_plugin_paths.get("Surge XT VST3") or plugins[5]["path"]),
+            "path": str(installed_plugin_paths.get("Surge XT CLAP") or installed_plugin_paths.get("Surge XT VST3")
+                        or installed_au.get("Surge XT AU") or plugins[5]["path"]),
             "enables": "Surge XT synth tracks and custom .fxp presets",
             "how_to_fix": "Install Surge XT (CLAP and VST3).",
         },
@@ -571,13 +565,13 @@ def run_doctor(
         )
     report: dict[str, Any] = {
         "version": __version__,
+        "surge": surge,
         "arturia": {
             "instruments": arturia.instruments, "preset_count": len(arturia.presets),
             "database": str(arturia.database) if arturia.database else None,
             "warning": arturia.warning,
             "authoring_ready": len(ready),
             "catalog_only": len(arturia.instruments) - len(ready),
-            "version_mismatches": _arturia_version_mismatches(arturia.instruments),
         },
         "ok": missing_core_plugins == 0 and format_compat["ok"],
         "missing_plugins": missing_core_plugins,

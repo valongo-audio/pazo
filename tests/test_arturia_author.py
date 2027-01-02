@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from pazo import arturia_author as author
 from pazo.arturia_author import (
     ADAPTERS,
     EXPRESSION_PROFILES,
@@ -127,9 +128,10 @@ def test_list_arturia_parameters_and_unsupported_instrument():
         res = list_arturia_parameters(model)
         assert res["ok"] is True
         assert res["instrument"] == model
-        assert res["verified_version"] == AUTHORING_VERSIONS[model]
+        assert "verified_version" not in res
         if "cutoff" in res["parameters"]:
-            assert res["parameters"]["cutoff"] == {"range": [0, 1]}
+            assert res["parameters"]["cutoff"]["range"] == [0, 1]
+            assert "intervals" not in res["parameters"]["cutoff"]
         else:
             assert next(iter(res["parameters"].values()))["range"] == [0, 1]
     assert list_arturia_parameters("Mini V4")["parameters"]["osc1_waveform"]["intervals"] == 5
@@ -139,6 +141,66 @@ def test_list_arturia_parameters_and_unsupported_instrument():
 
     with pytest.raises(ArturiaPresetError, match="Unsupported Arturia"):
         list_arturia_parameters("Pigments")
+
+
+def test_parameter_facts_come_from_the_installed_plugin(tmp_path, monkeypatch):
+    _seed_fake_arturia_env(tmp_path, monkeypatch)
+    author._installed_parameter_facts.cache_clear()
+    calls = []
+
+    def host(mode, bundle, init, request, output):
+        calls.append(mode)
+        facts = {}
+        for address, steps in json.loads(Path(request).read_text()).items():
+            facts[address] = {"label": f"P{address}", "unit": "", "value": 0.5,
+                              "text": [str(n) for n in range(steps + 1)] if steps else ["0.000", "0.250", "0.500", "0.750", "1.00"]}
+        facts["17"] |= {"label": "Filter Cutoff", "unit": "Hz", "text": ["15.4", "113", "677", "4042", "15200"]}
+        facts["4"]["text"] = ["Triangle", "Saw-Triangle", "Sawtooth", "Square", "Wide", "Narrow"]
+        Path(output).write_text(json.dumps(facts))
+        Path(output).with_suffix(".state").write_bytes(Path(init).read_bytes())
+
+    monkeypatch.setattr(author, "_run_vst3_host", host)
+    res = list_arturia_parameters("Mini V4")
+    assert res["details"]["status"] == "ok"
+    assert res["parameters"]["cutoff"] == {
+        "range": [0, 1], "label": "Filter Cutoff", "default": 0.5, "unit": "Hz",
+        "display": ["15.4", "113", "677", "4042", "15200"],
+    }
+    assert res["parameters"]["osc1_waveform"]["positions"][2] == "Sawtooth"
+    assert "display" not in res["parameters"]["resonance"]  # a plain 0..1 scale adds nothing
+    assert set(list_arturia_parameters("Mini V4", search="cutoff")["parameters"]) == {"cutoff", "fx1_distortion_filter_cutoff"}
+    assert calls == ["--parameters"]  # asked once per process
+    author._installed_parameter_facts.cache_clear()
+
+
+def test_parameter_list_survives_a_missing_or_failing_plugin(tmp_path, monkeypatch):
+    _seed_fake_arturia_env(tmp_path, monkeypatch, version="0.0.1")
+
+    def host(*_):
+        raise ArturiaPresetError("no answer")
+
+    monkeypatch.setattr(author, "_run_vst3_host", host)
+    res = list_arturia_parameters("Mini V4")
+    assert res["ok"] is True and res["details"]["status"] == "unavailable"
+    assert res["parameters"]["cutoff"] == {"range": [0, 1]}
+
+
+def test_long_numeric_switches_are_one_phrase():
+    assert author._compact_positions([str(n) for n in range(32, 128)]) == "32 to 127 in steps of 1"
+    assert author._compact_positions(["16'", "8'", "4'"]) == ["16'", "8'", "4'"]
+    assert author._compact_positions([str(n) for n in (1, 2, 4, 8, 16, 32, 64, 128, 256)])[2] == "4"
+
+
+@pytest.mark.parametrize("instrument", list(ADAPTERS))
+def test_real_plugins_name_every_control(instrument):
+    if not _installed_verified_model(instrument):
+        pytest.skip(f"Verified {instrument} not installed on macOS")
+    res = list_arturia_parameters(instrument)
+    assert res["details"]["status"] == "ok"
+    for name, row in res["parameters"].items():
+        assert row["label"], name
+        if "intervals" in row and isinstance(row["positions"], list):
+            assert len(row["positions"]) == row["intervals"] + 1 and all(row["positions"]), name
 
 
 def test_normalize_parameters_validation_and_quantization():
@@ -239,6 +301,11 @@ def test_archive_metadata_and_macro_clearing_for_all_adapters():
     # Idempotent if applied again
     assert _apply_default_expression(sem_wired, "SEM V3") == sem_wired
 
+    jup = _apply_default_expression(sem_fake, "Jup-8000 V")
+    assert b" 0 0 0 7 0 0 0 0 0 0 12 0 0 0 " in jup
+    assert b"40 Modulations_Filter_Cutoff_Macro 1_Amount 0.9" in jup
+    assert b"43 Modulations_Filter_Resonance_Macro 2_Amount 0.9" in jup
+
     opxa_fake = b"44 Modulations_Filter Frequency_ModWheel_Amount 0.5 "
     assert b"44 Modulations_Filter Frequency_ModWheel_Amount 0.85 " in _apply_default_expression(opxa_fake, "OP-Xa V")
     p5_fake = b"20 FilterWheelModSwitch 0 "
@@ -251,8 +318,9 @@ def test_archive_metadata_and_macro_clearing_for_all_adapters():
         expr = info["expression"]
         assert expr["casal_profile"] == "arturia"
         assert {"cc74", "cc71", "cc77", "cc1"}.issubset(expr)
-        assert expr["cc74"]["wired"] is True
-        assert expr["cc71"]["wired"] is True
+        # DX7 V's own Default MIDI map assigns neither.
+        assert expr["cc74"]["wired"] is (model != "DX7 V")
+        assert expr["cc71"]["wired"] is (model != "DX7 V")
 
     # Malformed archive header & wrong instrument ID
     with pytest.raises(ArturiaPresetError, match="Unrecognized"):
@@ -354,12 +422,7 @@ def test_create_edit_describe_and_safety_guards(tmp_path, monkeypatch):
     assert not (tmp_path / "fail.vstpreset").exists()
 
 
-def test_version_platform_and_audio_failure_handling(tmp_path, monkeypatch):
-    # Unsupported plugin version
-    _seed_fake_arturia_env(tmp_path, monkeypatch, instrument="Mini V4", version="4.9.9.9999")
-    with pytest.raises(ArturiaPresetError, match="not verified for authoring"):
-        create_arturia_preset("Mini V4", tmp_path / "v.vstpreset", "BadVer", {"cutoff": 0.5})
-
+def test_platform_and_audio_failure_handling(tmp_path, monkeypatch):
     # Non-macOS platform
     _seed_fake_arturia_env(tmp_path, monkeypatch, instrument="Mini V4")
     monkeypatch.setattr("pazo.arturia_author.normalize_platform", lambda *a, **k: "linux")

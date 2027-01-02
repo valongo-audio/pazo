@@ -22,6 +22,7 @@ from fake_pazo_midi import read_calls, write_fake_pazo_midi
 from pazo.paths import casal_songs_dir, reza_kits_dir, trado_kits_dir
 from synth_sketch import surge_sketch, vital_sketch
 from pazo.mcp_server import (
+    tool_compare_preset_audio,
     create_mcp_server,
     reset_live_session_manager,
     tool_apply_live_edit,
@@ -1389,3 +1390,46 @@ def test_list_catalog_matches_multi_word_queries(tmp_path, monkeypatch):
     assert res["ok"] is True
     names = [item["name"] for item in res["items"]["trado_songs"]]
     assert names == ["Midnight Acid Groove"]
+
+
+@pytest.mark.parametrize("synth", ["vital", "surge"])
+def test_preset_tools_replace_a_file_only_when_told_to(synth, tmp_path):
+    create, edit, sketch, ext = {
+        "vital": (tool_create_vital_preset, tool_edit_vital_preset, lambda: vital_sketch(), ".vital"),
+        "surge": (tool_create_surge_preset, tool_edit_surge_preset, lambda: surge_sketch("melody"), ".fxp"),
+    }[synth]
+    mine, other, export = tmp_path / f"mine{ext}", tmp_path / f"other{ext}", tmp_path / "mine.vstpreset"
+    other.write_text("keep me", encoding="utf-8")
+    export.write_text("keep me", encoding="utf-8")
+
+    refused = create(output_path=str(other), preset_name="Copper Reed", role="melody", **sketch())
+    assert not refused["ok"] and "overwrite=true" in refused["error"]
+    # A taken export path stops the call before the preset itself is written.
+    refused = create(output_path=str(mine), preset_name="Copper Reed", role="melody", vstpreset_path=str(export), **sketch())
+    assert not refused["ok"] and "vstpreset_path" in refused["error"] and not mine.exists()
+
+    assert create(output_path=str(mine), preset_name="Copper Reed", role="melody", **sketch())["ok"]
+    before = mine.read_bytes()
+    assert edit(preset_path=str(mine), role="melody", preset_name="Copper Reed Two")["ok"]
+    assert edit(preset_path=str(mine), output_path=str(mine), role="melody", preset_name="Copper Reed Three")["ok"]
+    assert mine.read_bytes() != before
+    refused = edit(preset_path=str(mine), output_path=str(other), role="melody")
+    assert not refused["ok"] and "overwrite=true" in refused["error"]
+    assert other.read_text(encoding="utf-8") == export.read_text(encoding="utf-8") == "keep me"
+    assert edit(preset_path=str(mine), output_path=str(other), role="melody", overwrite=True)["ok"]
+    assert create(output_path=str(mine), preset_name="Copper Reed", role="melody", overwrite=True, **sketch())["ok"]
+
+
+def test_workspace_and_render_files_are_not_replaced_by_default(monkeypatch, tmp_path):
+    monkeypatch.setenv("PAZO_WORKSPACE_DIR", str(tmp_path))
+    assert tool_write_workspace_file("a/b.style", "one")["ok"]
+    refused = tool_write_workspace_file("a/b.style", "two")
+    assert not refused["ok"] and "overwrite=true" in refused["error"]
+    assert (tmp_path / "a/b.style").read_text(encoding="utf-8") == "one"
+    assert tool_write_workspace_file("a/b.style", "two", overwrite=True)["ok"]
+
+    reference, preset = tmp_path / "ref.wav", tmp_path / "x.vital"
+    reference.write_bytes(b"ref")
+    preset.write_text("{}", encoding="utf-8")
+    refused = tool_compare_preset_audio(str(reference), preset_path=str(preset), save_render_path=str(reference))
+    assert not refused["ok"] and "save_render_path" in refused["error"] and reference.read_bytes() == b"ref"

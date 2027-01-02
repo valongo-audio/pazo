@@ -21,14 +21,14 @@ from .reza_state import (
     validate_reza_xml,
 )
 from .surge_state import (
-    SURGE_MACRO_SLOTS,
-    SURGE_ROLE_CONTRACT,
+    SURGE_ROLES,
     SurgeValidationError,
     build_surge_clap_preset,
     infer_surge_role,
     load_surge_fxp_parts,
     load_surge_xml,
     normalize_surge_role,
+    surge_preset_warnings,
     validate_surge_patch,
 )
 from .trado_state import (
@@ -48,6 +48,7 @@ from .vital_state import (
     build_vital_clap_preset,
     infer_vital_role,
     validate_vital_preset,
+    vital_preset_warnings,
 )
 
 __all__ = [
@@ -67,14 +68,14 @@ __all__ = [
     "compute_macro_tune_for_key",
     "validate_reza_voice_xml",
     "validate_reza_xml",
-    "SURGE_MACRO_SLOTS",
-    "SURGE_ROLE_CONTRACT",
+    "SURGE_ROLES",
     "SurgeValidationError",
     "build_surge_clap_preset",
     "infer_surge_role",
     "load_surge_fxp_parts",
     "load_surge_xml",
     "normalize_surge_role",
+    "surge_preset_warnings",
     "validate_surge_patch",
     "TRADO_SONG_SCHEMA_VERSION",
     "TRADO_STATE_VERSION",
@@ -90,4 +91,5 @@ __all__ = [
     "build_vital_clap_preset",
     "infer_vital_role",
     "validate_vital_preset",
+    "vital_preset_warnings",
 ]

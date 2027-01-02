@@ -1,13 +1,13 @@
 """Pure-Python validator and packer for Surge XT presets (.fxp / <patch> XML -> .clap-preset / .vstpreset).
 
-The contract is deliberately small so the sound itself stays the author's choice.
-It only enforces integration:
+Errors are for what cannot work, so the sound itself stays the author's choice:
 - author == "Valongo Audio", zero third-party synth/brand names in metadata or filename
-- MPE disabled (mpeEnabled == 0), pitch bend range == ±2 semitones
-- active Mod Wheel / CC 1 (source=6) and CC 74 (Macro 3 via customcontrol_map, or Timbre) routings
-- Macros 1-4 named (free names), resting at 0.0 and actively wired; Macros 5-8 wired whenever named
-- opens on Scene A with at least one sound source (oscillator, noise or ring modulator)
-- chords/pad polyphonic
+- MPE disabled (mpeEnabled == 0): Casal plays one channel
+- at least one sound source (oscillator, noise or ring modulator) in a scene that plays
+- no voice modulation source on a global parameter (crashes Surge XT)
+
+`surge_preset_warnings` says the rest, which may be the design's choice: a controller lane that moves
+nothing, a macro without name or target, a pitch bend range other than 2, too few voices for chords.
 """
 
 from __future__ import annotations
@@ -21,9 +21,18 @@ from ..state_packers import (
     SURGE_WT_SLOTS,
     inspect_surge_wt,
     pack_surge_clap_preset,
-    unpack_surge_fxp_full,
+    pack_surge_sub3,
+    unpack_surge_fxp_parts,
 )
-from .vital_state import BRAND_RE, ROLE_ALIASES
+from .vital_state import (
+    BRAND_RE,
+    ROLE_ALIASES,
+    STACKED_ROLES,
+    STACKED_VOICES,
+    bend_range_warning,
+    lane_warning,
+    macro_warnings,
+)
 
 TOL = 1e-4
 MOD_EPS = 1e-4
@@ -92,25 +101,8 @@ def find_unsafe_global_modulations(root: ET.Element) -> list[dict[str, Any]]:
                 unsafe.append({"source": src, "destination": p_el.tag})
     return unsafe
 
-# Standardized Macro Front Panel (indices 0..3 in <customcontroller>)
-# Macros 1-4 are required (free names, chosen per sound); Macro 3 receives CC 74.
-SURGE_MACRO_SLOTS: tuple[tuple[int, str, int], ...] = (
-    (0, "Energy", MOD_SOURCE_MACRO_1),
-    (1, "Motion", MOD_SOURCE_MACRO_2),
-    (2, "Character", MOD_SOURCE_MACRO_3),
-    (3, "Texture", MOD_SOURCE_MACRO_4),
-)
-
-# Per-role rules are functional only: roles that play stacked notes must be polyphonic.
-# playmode: 0=Poly, 1=Mono, 2=Mono ST, 3=Mono FP, 4=Mono ST+FP, 5=Latch
-SURGE_ROLE_CONTRACT: dict[str, dict[str, Any]] = {
-    "bass": {"poly_required": False},
-    "melody": {"poly_required": False},
-    "arpeggio": {"poly_required": False},
-    "chords": {"poly_required": True},
-    "pad": {"poly_required": True},
-}
-MIN_POLY_VOICES = 4
+SURGE_ROLES = ("arpeggio", "bass", "chords", "melody", "pad")
+_SOURCES = ("o1", "o2", "o3", "noise", "ring12", "ring23")
 
 
 class SurgeValidationError(ValueError):
@@ -211,33 +203,92 @@ def extract_surge_modulations(root: ET.Element) -> list[dict[str, Any]]:
     return active
 
 
+def playing_scenes(params: ET.Element) -> tuple[str, ...]:
+    """Scenes that sound: the active one in Single mode (0), both in Key Split, Dual and Channel Split."""
+    if _param_int(params, "scenemode", 0):
+        return ("a", "b")
+    return ("b",) if _param_int(params, "scene_active", 0) else ("a",)
+
+
+def surge_preset_warnings(root: ET.Element, *, role: str | None = None, preset_path: Path | None = None) -> list[str]:
+    """What a valid patch leaves out or needs from the Casal track. Each may be the design's choice."""
+    params = root.find("parameters")
+    if params is None:
+        return []
+    sources = {int(m["source"]) for m in extract_surge_modulations(root)}
+    cc_map = {
+        _parse_int(c.get("p")): _parse_int(c.get("v")) for c in root.findall("dawExtraState/customcontrol_map/c")
+    }
+    warnings = []
+    if MOD_SOURCE_MODWHEEL not in sources:
+        warnings.append(lane_warning(1, "mod_wheel"))
+    if not any(cc == 74 and macro is not None and MOD_SOURCE_MACRO_1 + macro in sources for macro, cc in cc_map.items()):
+        warnings.append(lane_warning(74, "macro3"))
+    for scene in playing_scenes(params):
+        text = bend_range_warning(_param_int(params, f"{scene}_pbrange_up", 2), _param_int(params, f"{scene}_pbrange_dn", 2))
+        if text and text not in warnings:
+            warnings.append(text)
+    labels = {_parse_int(entry.get("i")): entry.get("label") for entry in root.findall("customcontroller/entry")}
+    warnings += macro_warnings([(i + 1, labels.get(i), MOD_SOURCE_MACRO_1 + i in sources) for i in range(8)])
+    resolved = normalize_surge_role(role) if role else infer_surge_role(root, preset_path)
+    if resolved in STACKED_ROLES:
+        voices = _param_int(params, "polylimit", 16) or 0
+        if all(_param_int(params, f"{scene}_polymode", 0) for scene in playing_scenes(params)):
+            warnings.append(f"Role {resolved!r} gets stacked notes, and a mono play mode plays one at a time")
+        elif voices < STACKED_VOICES:
+            warnings.append(f"Role {resolved!r} gets stacked notes, and polylimit {voices} plays only {voices} at a time")
+    return warnings + surge_modulation_warnings(root)
+
+
+def surge_modulation_warnings(root: ET.Element) -> list[str]:
+    """Point out routed ordinary LFOs whose base magnitude is zero."""
+    params = root.find("parameters")
+    if params is None:
+        return []
+    warnings = set()
+    for route in extract_surge_modulations(root):
+        source = route["source"]
+        if not MOD_SOURCE_VOICE_LFO_1 <= source < MOD_SOURCE_SCENE_LFO_1 + 6:
+            continue
+        index = source - MOD_SOURCE_VOICE_LFO_1
+        scene = "b" if route["destination"].startswith("b_") else "a"
+        magnitude = params.find(f"{scene}_lfo{index}_magnitude")
+        # Formula outputs do not necessarily use the ordinary LFO magnitude.
+        if magnitude is None or _param_int(params, f"{scene}_lfo{index}_shape") == 9:
+            continue
+        if _parse_float(magnitude.get("value")) == 0:
+            label = f"LFO {index + 1}" if index < 6 else f"Scene LFO {index - 5}"
+            warnings.add(f"Scene {scene.upper()} {label} has an active route but base magnitude is zero; check magnitude or its modulation.")
+    return sorted(warnings)
+
+
 def load_surge_fxp_parts(source: str | Path | bytes) -> tuple[str, dict[int, bytes], Path | None]:
     """Load (xml_text, {slot_index: wt_bytes}, preset_path) from an .fxp path, bytes, or XML string."""
-    preset_path: Path | None = None
-    if isinstance(source, Path):
-        preset_path = source
-        raw = source.read_bytes()
-        if raw.startswith(b"CcnK"):
-            xml_text, wavetables = unpack_surge_fxp_full(raw)
-            return xml_text, wavetables, preset_path
-        return raw.decode("utf-8"), {}, preset_path
-    if isinstance(source, bytes):
-        if source.startswith(b"CcnK"):
-            xml_text, wavetables = unpack_surge_fxp_full(source)
-            return xml_text, wavetables, None
-        return source.decode("utf-8"), {}, None
-    if isinstance(source, str):
-        stripped = source.lstrip()
-        if stripped.startswith("<"):
-            return source, {}, None
-        p = Path(source).expanduser()
-        preset_path = p
-        raw = p.read_bytes()
-        if raw.startswith(b"CcnK"):
-            xml_text, wavetables = unpack_surge_fxp_full(raw)
-            return xml_text, wavetables, preset_path
-        return raw.decode("utf-8"), {}, preset_path
-    raise TypeError(f"Unsupported Surge XT preset source type: {type(source).__name__}")
+    xml_text, wavetables, _, path = _load_surge_fxp_full(source)
+    return xml_text, wavetables, path
+
+
+def _load_surge_fxp_full(source: str | Path | bytes) -> tuple[str, dict[int, bytes], bytes, Path | None]:
+    if isinstance(source, str) and source.lstrip().startswith("<"):
+        return source, {}, b"", None
+    path: Path | None = None
+    if isinstance(source, (str, Path)):
+        path = Path(source).expanduser()
+        raw = path.read_bytes()
+    elif isinstance(source, bytes):
+        raw = source
+    else:
+        raise TypeError(f"Unsupported Surge XT preset source type: {type(source).__name__}")
+    if raw.startswith(b"CcnK"):
+        xml, wavetables, trailing = unpack_surge_fxp_parts(raw)
+        return xml, wavetables, trailing, path
+    return raw.decode("utf-8"), {}, b"", path
+
+
+def load_surge_fxp_payload(path: str | Path) -> tuple[str, dict[int, bytes], bytes]:
+    """Load a preset for mutation or rendering, retaining native FX and snapshot data."""
+    xml, wavetables, trailing, _ = _load_surge_fxp_full(path)
+    return xml, wavetables, trailing
 
 
 def load_surge_xml(source: str | Path | bytes) -> tuple[str, Path | None]:
@@ -322,21 +373,10 @@ def validate_surge_patch(
             if mpe_val != 0:
                 errors.append(f"dawExtraState/mpeEnabled must be 0, got {mpe_val!r}")
 
-    # Pitch bend range ±2 semitones
-    pb_up = _param_int(params, "a_pbrange_up")
-    pb_dn = _param_int(params, "a_pbrange_dn")
-    if pb_up != 2 or pb_dn != 2:
-        errors.append(f"Pitch bend range must be ±2 st (a_pbrange_up=2, a_pbrange_dn=2), got +{pb_up}/-{pb_dn}")
-
-    # Clean UI opening state: Scene A active
-    scene_active = _param_int(params, "scene_active", 0)
-    if scene_active != 0:
-        errors.append(f"scene_active must be 0 (Scene A focused for clean UI), got {scene_active!r}")
-
-    # Sound source: any unmuted oscillator, noise or ring modulator in Scene A
-    sources = [f"o{i}" for i in (1, 2, 3)] + ["noise", "ring12", "ring23"]
-    if not any((_param_int(params, f"a_mute_{src}", 1) or 0) == 0 for src in sources):
-        errors.append("No active Scene A sound source (unmute an oscillator, the noise generator or a ring modulator)")
+    scenes = playing_scenes(params)
+    if not any((_param_int(params, f"{scene}_mute_{src}", 1) or 0) == 0 for scene in scenes for src in _SOURCES):
+        names = " or ".join(f"Scene {scene.upper()}" for scene in scenes)
+        errors.append(f"No active sound source in {names} (unmute an oscillator, the noise generator or a ring modulator)")
 
     # Surge XT crashes (SIGSEGV in SurgeSynthesizer::processControl) if a voice-only
     # modsource targets a global/FX parameter (anything outside a_* / b_*).
@@ -350,84 +390,8 @@ def validate_surge_patch(
             f"or use a global/scene source (mod_wheel, macro1..8, slfo1).{hint}"
         )
 
-    # Modulations: CC 1 and CC 74 must do something; what they do is free.
-    active_mods = extract_surge_modulations(root)
-    by_source: dict[int, list[dict[str, Any]]] = {}
-    for m in active_mods:
-        by_source.setdefault(int(m["source"]), []).append(m)
-
-    if not by_source.get(MOD_SOURCE_MODWHEEL):
-        errors.append("Missing active Mod Wheel / CC 1 (source=6) modulation (Casal's intensity lane)")
-
-    cc74_mapped_sources: list[int] = []
-    if daw_extra is not None:
-        ccm = daw_extra.find("customcontrol_map")
-        if ccm is not None:
-            for c_el in ccm.findall("c"):
-                p_idx = _parse_int(c_el.get("p"))
-                cc_num = _parse_int(c_el.get("v"))
-                if p_idx is not None and 0 <= p_idx <= 7 and cc_num == 74:
-                    cc74_mapped_sources.append(MOD_SOURCE_MACRO_1 + p_idx)
-    has_cc74_macro = any(bool(by_source.get(src)) for src in cc74_mapped_sources)
-    if not (has_cc74_macro or by_source.get(MOD_SOURCE_TIMBRE)):
-        errors.append(
-            "Missing active CC 74 routing (Casal's character lane): give Macro 3 (mapped to CC 74) a modulation target"
-        )
-
-    # Standardized UI Macro Front Panel (<customcontroller>)
-    cc_el = root.find("customcontroller")
-    if cc_el is None:
-        errors.append("Missing <customcontroller> element for Macro Front Panel")
-    else:
-        entries: dict[int, ET.Element] = {}
-        for entry in cc_el.findall("entry"):
-            idx = _parse_int(entry.get("i"))
-            if idx is not None:
-                entries[idx] = entry
-
-        for idx, _default_label, mod_src in SURGE_MACRO_SLOTS:
-            entry = entries.get(idx)
-            if entry is None:
-                errors.append(f"Missing Macro {idx + 1} (<customcontroller><entry i='{idx}'/>)")
-                continue
-            label = (entry.get("label") or "").strip()
-            if not label or label == "-":
-                errors.append(f"Macro {idx + 1} needs a name (free choice), got {label!r}")
-            val = _parse_float(entry.get("v"))
-            if val is None or abs(val) > TOL:
-                errors.append(f"Macro {idx + 1} ({label}) resting value must be 0.0, got {entry.get('v')!r}")
-            if not by_source.get(mod_src):
-                errors.append(f"Macro {idx + 1} ({label}, source={mod_src}) has no active modulation")
-
-        # Optional Macros 5-8: must rest at 0.0 and, if named, must have active modulations
-        for idx in range(4, 8):
-            entry = entries.get(idx)
-            if entry is None:
-                continue
-            val = _parse_float(entry.get("v"))
-            if val is not None and abs(val) > TOL:
-                errors.append(f"Macro {idx + 1} resting value must be 0.0, got {entry.get('v')!r}")
-            label = (entry.get("label") or "").strip()
-            if label and label != "-":
-                mod_src = MOD_SOURCE_MACRO_1 + idx
-                if not by_source.get(mod_src):
-                    errors.append(
-                        f"Macro {idx + 1} is labeled {label!r} but has no active modulation (source={mod_src})"
-                    )
-
-    # Role-specific contract checks
-    resolved_role = normalize_surge_role(role) if role is not None else infer_surge_role(root, preset_path)
-    if role is not None and resolved_role is None:
+    if role is not None and normalize_surge_role(role) is None:
         errors.append(f"Unknown Surge XT role {role!r} (expected bass, chords, arpeggio, melody, or pad)")
-    if resolved_role is not None:
-        spec = SURGE_ROLE_CONTRACT[resolved_role]
-        if spec["poly_required"]:
-            playmode = _param_int(params, "a_polymode")
-            polylimit = _param_int(params, "polylimit")
-            if playmode != 0:
-                errors.append(f"Role '{resolved_role}' plays stacked notes: a_polymode must be 0 (Poly), got {playmode!r}")
-            if polylimit is None or polylimit < MIN_POLY_VOICES:
-                errors.append(f"Role '{resolved_role}' plays stacked notes: polylimit must be >= {MIN_POLY_VOICES}, got {polylimit!r}")
 
     return errors
 
@@ -439,8 +403,8 @@ def build_surge_clap_preset(
     stamp_author: str | None = "Valongo Audio",
 ) -> tuple[str, bytes]:
     """Load, validate, and pack a Surge XT preset (.fxp or XML, preserving embedded .wt) into a .clap-preset blob."""
-    final_xml, wavetables = _prepare_surge_patch(source, role=role, stamp_author=stamp_author)
-    return final_xml, pack_surge_clap_preset(final_xml, wavetables=wavetables or None)
+    final_xml, wavetables, trailing = _prepare_surge_patch(source, role=role, stamp_author=stamp_author)
+    return final_xml, pack_surge_clap_preset(pack_surge_sub3(final_xml, wavetables, trailing=trailing))
 
 
 def _prepare_surge_patch(
@@ -448,8 +412,8 @@ def _prepare_surge_patch(
     *,
     role: str | None,
     stamp_author: str | None,
-) -> tuple[str, dict[int, bytes]]:
-    xml_text, wavetables, preset_path = load_surge_fxp_parts(source)
+) -> tuple[str, dict[int, bytes], bytes]:
+    xml_text, wavetables, trailing, preset_path = _load_surge_fxp_full(source)
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
@@ -467,4 +431,4 @@ def _prepare_surge_patch(
     final_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(
         root, encoding="unicode"
     )
-    return final_xml, wavetables
+    return final_xml, wavetables, trailing

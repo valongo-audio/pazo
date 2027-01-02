@@ -1,19 +1,19 @@
-"""Unified standalone offline audio validator for Vital, Surge XT, and Reza.
+"""Unified standalone offline audio validator for Vital, Surge XT, Reza and Arturia.
 
 Detects asset type strictly by file extension:
   - `.vital`     -> Vital preset (JSON contract + AU audio thresholds)
   - `.fxp`       -> Surge XT preset (XML/UI contract + AU audio thresholds)
   - `.rezakit`   -> Reza 16-voice drum kit (XML contract + 16-voice/master/Kick A pitch checks)
   - `.rezavoice` -> Reza single-voice preset (XML contract + voice health checks)
+  - `.vstpreset`, `.aupreset` -> Arturia preset of a verified model (`arturia_audio.py`)
 
-Enforces identical per-role audio checks for Vital and Surge XT. They check that the preset
-sounds and that the MIDI lanes Casal sends are audible, never its timbre, level or stereo
-image (level, peaks and mixing belong to the DAW):
-  1. Non-silent (> -40 dBFS); active RMS, peaks and bass low-band stereo are reported as data
-  2. Velocity response (v=60 -> v=115): any audible change (level, timbre, stereo, tail)
-  3. CC 1 response (0 -> 127): any audible change (level, timbre, stereo, tail, or pitch)
-  4. CC 74 response (0 -> 127): any audible change (level, timbre, stereo, tail, or pitch)
-  5. 4-note chord (chords & pad, v=120): non-silent
+Runs identical per-role audio checks for Vital and Surge XT, never on timbre, level or stereo
+image (level, peaks and mixing belong to the DAW). Only silence fails:
+  1. Non-silent (> -40 dBFS) at v=100 and v=60, and with a 4-note chord (chords & pad, v=120)
+  2. Velocity (v=60 -> v=115), CC 1 and CC 74 (0 -> 127): `responses` says whether each changes
+     anything audible (level, timbre, stereo, tail or pitch); one that does not is a warning,
+     because not every sound needs it
+  3. Active RMS, peaks and bass low-band stereo are reported as data
 
 Enforces Reza audio checks:
   1. No unmuted voice is silent (active RMS > -45 dBFS and peak > 0.01)
@@ -42,13 +42,16 @@ from .au_render import (
     AuRenderError,
     AuUnavailableError,
     DEFAULT_SAMPLE_RATE,
+    check_surge_au_revision,
     prepare_reza_kit_au_state,
     prepare_reza_voice_au_state,
     prepare_surge_au_state,
     prepare_vital_au_state,
     render_preset_note,
     run_au_render_batch,
+    surge_au_version,
 )
+from .paths import refuse_to_replace
 from .builders.reza_state import (
     PITCH_CLASS_MAP,
     validate_reza_voice_xml,
@@ -58,12 +61,14 @@ from .builders.surge_state import (
     infer_surge_role,
     load_surge_xml,
     normalize_surge_role,
+    surge_preset_warnings,
     validate_surge_patch,
 )
 from .builders.vital_state import (
     infer_vital_role,
     normalize_vital_role,
     validate_vital_preset,
+    vital_preset_warnings,
 )
 
 LEAD_IN_S = 0.050
@@ -119,6 +124,8 @@ SUPPORTED_AUDIO_EXTENSIONS: dict[str, str] = {
     ".fxp": "surge",
     ".rezakit": "reza_kit",
     ".rezavoice": "reza_voice",
+    ".vstpreset": "arturia",
+    ".aupreset": "arturia",
 }
 
 
@@ -337,6 +344,54 @@ def analyse_audio_arrays(
     }
 
 
+def measure_held_note(mono: np.ndarray, side: np.ndarray, sr: int, dur_s: float) -> dict[str, Any]:
+    """Describe a held note in amplitude-weighted stereo and level-independent spectra.
+
+    Use only the note-on interval. The sustained window starts 250 ms after note-on;
+    inactive frames are excluded so a short decay is not mistaken for timbral motion.
+    """
+    on = int(round(LEAD_IN_S * sr))
+    off = min(len(mono), int(round((LEAD_IN_S + dur_s) * sr)))
+    mid = mono[on:off]
+    sides = side[on:off]
+    mid_rms = float(np.sqrt(np.mean(mid**2))) if len(mid) else 0.0
+    side_rms = float(np.sqrt(np.mean(sides**2))) if len(sides) else 0.0
+    result: dict[str, Any] = {
+        "note_duration_s": dur_s,
+        "peak": round(float(np.max(np.maximum(np.abs(mid + sides), np.abs(mid - sides)))), 4) if len(mid) else 0.0,
+        "note_rms_db": round(_stereo_rms_db(mid, sides), 2),
+        "stereo_width": round(side_rms / (mid_rms + side_rms), 4) if mid_rms + side_rms > 1e-12 else None,
+        "side_mid_ratio": round(side_rms / mid_rms, 4) if mid_rms > 1e-12 else None,
+        "low_stereo_120hz": round(_low_band_stereo_ratio(mid, sides, sr), 4),
+        "sustain_frames": 0,
+        "centroid_span_semitones": None,
+        "high_band_span_db": None,
+    }
+    win = int(round(0.1 * sr))
+    hop = max(1, win // 2)
+    if len(mid) < win:
+        return result
+    starts = np.arange(0, len(mid) - win + 1, hop)
+    frames = starts[:, None] + np.arange(win)[None, :]
+    m = mid[frames]
+    s = sides[frames]
+    rms = np.sqrt(np.mean(m*m + s*s, axis=1))
+    active = (rms > 1e-8) & (rms >= rms.max() * 0.1) & (starts >= int(0.25 * sr))
+    result["sustain_frames"] = int(active.sum())
+    if active.sum() < 3:
+        return result
+    window = np.hanning(win)
+    power = np.abs(np.fft.rfft(m[active] * window, axis=1))**2 + np.abs(np.fft.rfft(s[active] * window, axis=1))**2
+    freqs = np.fft.rfftfreq(win, 1 / sr)
+    total = np.maximum(power.sum(axis=1), 1e-30)
+    centroid = (power @ freqs) / total
+    high = 10 * np.log10(np.maximum(power[:, freqs >= 2000].sum(axis=1) / total, 1e-8))
+    low_c, high_c = np.percentile(centroid, [10, 90])
+    result["centroid_span_semitones"] = round(float(12 * np.log2(high_c / low_c)), 3) if low_c > 0 else None
+    result["high_band_span_db"] = round(float(np.diff(np.percentile(high, [10, 90]))[0]), 3)
+    return result
+
+
 def analyse_wav(
     wav_path: str | Path,
     dur_s: float,
@@ -406,8 +461,8 @@ def build_role_render_jobs(role: str) -> tuple[list[tuple[str, tuple[int, ...], 
 # ---------------------------------------------------------------------------
 
 
-def _response_deltas(base: dict[str, Any], other: dict[str, Any], dur_s: float) -> dict[str, float]:
-    """Measure how much `other` differs audibly from `base` (any direction)."""
+def _level_and_tone_deltas(base: dict[str, Any], other: dict[str, Any]) -> dict[str, float]:
+    """Level, tone, stereo and tail differences between two takes; pitch drift is left at zero."""
     if base["centroid_hz"] > 0 and other["centroid_hz"] > 0:
         c_chg = max(other["centroid_hz"] / base["centroid_hz"], base["centroid_hz"] / other["centroid_hz"]) - 1.0
     else:
@@ -416,7 +471,7 @@ def _response_deltas(base: dict[str, Any], other: dict[str, Any], dur_s: float) 
         tail = abs(other["tail_rms_db"] - base["tail_rms_db"])
     else:
         tail = 0.0
-    deltas = {
+    return {
         "centroid_pct": c_chg * 100.0,
         "hi1k_db": abs(other["hi1k_db"] - base["hi1k_db"]),
         "level_db": abs(other["active_rms_db"] - base["active_rms_db"]),
@@ -424,6 +479,11 @@ def _response_deltas(base: dict[str, Any], other: dict[str, Any], dur_s: float) 
         "tail_db": tail,
         "drift_cents": 0.0,
     }
+
+
+def _response_deltas(base: dict[str, Any], other: dict[str, Any], dur_s: float) -> dict[str, float]:
+    """Measure how much `other` differs audibly from `base` (any direction)."""
+    deltas = _level_and_tone_deltas(base, other)
     if not _is_audible(deltas):
         deltas["drift_cents"] = _compute_pitch_drift_cents(base, other, dur_s)
     return deltas
@@ -453,9 +513,10 @@ def evaluate_role_audio(
     dur_s: float,
     *,
     quick: bool = False,
-) -> tuple[list[str], dict[str, Any]]:
-    """Evaluate mix-health and MIDI-audibility thresholds on analysed job dicts."""
+) -> tuple[list[str], list[str], dict[str, Any]]:
+    """Return `(violations, warnings, metrics)` of analysed job dicts: silence fails, a deaf lane warns."""
     violations: list[str] = []
+    warnings: list[str] = []
     metrics: dict[str, Any] = {}
 
     base = res["base"]
@@ -465,6 +526,7 @@ def evaluate_role_audio(
     metrics["note_rms_db"] = round(base["note_rms_db"], 2)
     metrics["peak"] = round(base["peak"], 4)
     metrics["centroid_hz"] = round(base["centroid_hz"], 1) if not math.isnan(base["centroid_hz"]) else None
+    metrics["stereo_width"] = round(base["stereo_mean"], 4)
 
     if base["active_rms_db"] <= SILENCE_DB:
         violations.append(
@@ -475,14 +537,14 @@ def evaluate_role_audio(
 
     if quick:
         metrics["quick"] = True
-        return violations, metrics
+        return violations, warnings, metrics
 
     vlo = res["vel_low"]
     vhi = res["vel_high"]
     cc1 = res["cc1_high"]
     cc74 = res["cc74_high"]
 
-    # 2-4. Velocity, CC 1 and CC 74 must each change the sound audibly (how is the author's choice)
+    # 2. What velocity, CC 1 and CC 74 change; whether they should is the design's choice
     metrics["vel_low_rms_db"] = round(vlo["active_rms_db"], 2)
     metrics["vel_high_peak"] = round(vhi["peak"], 4)
     if vlo["active_rms_db"] <= SILENCE_DB:
@@ -490,8 +552,9 @@ def evaluate_role_audio(
             f"audio(velocity): v=60 is silent (active RMS {vlo['active_rms_db']:.1f} dBFS <= {SILENCE_DB:.0f} dBFS)"
         )
 
+    responses = metrics["responses"] = {}
     for name, label, lo, hi in (
-        ("vel", "velocity v60->v115", vlo, vhi),
+        ("vel", "velocity 60->115", vlo, vhi),
         ("cc1", "CC 1 0->127", base, cc1),
         ("cc74", "CC 74 0->127", base, cc74),
     ):
@@ -504,11 +567,12 @@ def evaluate_role_audio(
         metrics[f"{name}_drift_cents"] = round(d["drift_cents"], 1)
         if name != "vel":
             metrics[f"{name}_peak"] = round(hi["peak"], 4)
-        if not _is_audible(d):
-            tag = "velocity" if name == "vel" else name
-            violations.append(f"audio({tag}): {label} changes nothing audible ({_describe_deltas(d)})")
+        audible = _is_audible(d)
+        responses["velocity" if name == "vel" else name] = {"audible": audible}
+        if not audible:
+            warnings.append(f"{label} changes nothing audible ({_describe_deltas(d)})")
 
-    # 5. 4-note chord (chords & pad)
+    # 3. 4-note chord (chords & pad)
     if "chord" in res:
         ch_res = res["chord"]
         metrics["chord_rms_db"] = round(ch_res["active_rms_db"], 2)
@@ -518,7 +582,7 @@ def evaluate_role_audio(
                 f"audio(chord): 4-note chord is silent (active RMS {ch_res['active_rms_db']:.1f} dBFS)"
             )
 
-    return violations, metrics
+    return violations, warnings, metrics
 
 
 def evaluate_reza_kit_audio(
@@ -637,6 +701,8 @@ def clear_audio_cache() -> None:
 
 
 def _cache_key(path: Path, kind: str, role: str | None, kit_key: str | None) -> tuple[str, str, str | None, str | None]:
+    if kind == "surge":
+        kind = f"surge@{surge_au_version() or 'unknown'}"
     return (hashlib.sha256(path.read_bytes()).hexdigest(), kind, role, kit_key)
 
 
@@ -665,18 +731,19 @@ def _run_synth_au_group(
     sample_rate: int,
     platform_name: str | None,
     quick: bool = False,
-) -> dict[int, tuple[list[str], dict[str, Any]]]:
+) -> dict[int, tuple[list[str], list[str], dict[str, Any]]]:
     """Render and evaluate all queued Vital or Surge XT items in one AU plugin process."""
     if not queue:
         return {}
     all_jobs: list[dict[str, Any]] = []
+    diagnostic_jobs: list[dict[str, Any]] = []
     slices: list[tuple[int, str, float, list[tuple[str, float]], int, int]] = []
 
     for res_idx, preset_path, role in queue:
         state_bytes = (
             prepare_vital_au_state(preset_path, deterministic_render=True)
             if synth == "vital"
-            else prepare_surge_au_state(preset_path, deterministic_render=True)
+            else prepare_surge_au_state(preset_path, deterministic_render=True, platform_name=platform_name)
         )
         role_jobs, dur_s = build_role_render_jobs(role)
         if quick:
@@ -694,10 +761,21 @@ def _run_synth_au_group(
             all_jobs.append({"state_bytes": state_bytes, "events": events, "total_s": t_s})
             job_tags.append((name, d_s))
         slices.append((res_idx, role, dur_s, job_tags, start_i, len(all_jobs)))
+        if not quick:
+            natural_state = (
+                prepare_vital_au_state(preset_path, deterministic_render=False)
+                if synth == "vital"
+                else prepare_surge_au_state(preset_path, deterministic_render=False, platform_name=platform_name)
+            )
+            note = ROLE_AUDIO_SPEC[role]["ref_note"]
+            events = [(0.0, 0xB0, 1, 0), (0.0, 0xB0, 74, 0),
+                      (LEAD_IN_S, 0x90, note, 100), (LEAD_IN_S + 3.0, 0x80, note, 0)]
+            for state in (state_bytes, natural_state):
+                diagnostic_jobs.append({"state_bytes": state, "events": events, "total_s": 3.15})
 
     rendered = run_au_render_batch(synth, all_jobs, sample_rate=sample_rate, platform_name=platform_name)
 
-    out: dict[int, tuple[list[str], dict[str, Any]]] = {}
+    out: dict[int, tuple[list[str], list[str], dict[str, Any]]] = {}
     for res_idx, role, dur_s, job_tags, start_i, end_i in slices:
         analysed: dict[str, dict[str, Any]] = {}
         for (name, d_s), (mono, side, sr) in zip(job_tags, rendered[start_i:end_i]):
@@ -711,6 +789,17 @@ def _run_synth_au_group(
                 spectral=(name != "chord"),
             )
         out[res_idx] = evaluate_role_audio(role, analysed, dur_s, quick=quick)
+    if diagnostic_jobs:
+        try:
+            observed = run_au_render_batch(synth, diagnostic_jobs, sample_rate=sample_rate, platform_name=platform_name)
+            for index, (res_idx, _, _) in enumerate(queue):
+                out[res_idx][2]["held_note"] = {
+                    mode: measure_held_note(*observed[2 * index + offset], 3.0)
+                    for offset, mode in enumerate(("deterministic", "natural"))
+                }
+        except (AuRenderError, AuUnavailableError) as exc:
+            for res_idx, _, _ in queue:
+                out[res_idx][2]["held_note"] = {"status": "unavailable", "reason": str(exc)}
     return out
 
 
@@ -807,7 +896,7 @@ def validate_audio_items(
     use_cache: bool = True,
     quick: bool = False,
 ) -> dict[str, Any]:
-    """Validate a batch of `.vital`, `.fxp`, `.rezakit`, and/or `.rezavoice` items.
+    """Validate a batch of `.vital`, `.fxp`, `.rezakit`, `.rezavoice` and Arturia preset items.
 
     Each item is `{"path": "<file>", "role": "<optional synth role>", "kit_key": "<optional Reza tonic>"}`.
     Returns `status` in `{"passed", "failed", "unavailable"}`.
@@ -822,12 +911,16 @@ def validate_audio_items(
             "error": "items must be a non-empty list of objects with 'path'.",
         }
 
+    from . import arturia_audio  # imports this module's measurements
+
     results: list[dict[str, Any]] = []
     vital_queue: list[tuple[int, Path, str]] = []
     surge_queue: list[tuple[int, Path, str]] = []
     reza_kit_queue: list[tuple[int, Path, str | None]] = []
     reza_voice_queue: list[tuple[int, Path, str | None]] = []
+    arturia_queue: list[tuple[int, dict[str, Any], str]] = []
     cache_keys: dict[int, tuple[str, str, str | None, str | None]] = {}
+    unavailable_reasons: list[str] = []
 
     def _from_cache(res_idx: int, path: Path, kind: str, role: str | None, kit_key: str | None) -> bool:
         """Serve a passed result of this process for an unchanged file; remember the key otherwise."""
@@ -949,6 +1042,7 @@ def validate_audio_items(
                     "kind": "vital",
                     "preset_name": str(preset_name or p.stem),
                     "role": role,
+                    "warnings": vital_preset_warnings(data, role=role, preset_path=p),
                     "status": "passed" if not violations else "failed",
                     "passed": not violations,
                     "violations": violations,
@@ -990,6 +1084,7 @@ def validate_audio_items(
                     }
                 )
                 continue
+            root = None
             try:
                 root = ET.fromstring(xml_str)
                 meta = root.find("meta")
@@ -1019,14 +1114,54 @@ def validate_audio_items(
                     "kind": "surge",
                     "preset_name": preset_name,
                     "role": role,
+                    "warnings": surge_preset_warnings(root, role=role, preset_path=p) if root is not None else [],
                     "status": "passed" if not violations else "failed",
                     "passed": not violations,
                     "violations": violations,
                     "metrics": {},
                 }
             )
-            if render and not violations and not _from_cache(res_idx, p, kind, role, None):
-                surge_queue.append((res_idx, p, role))
+            if render and not violations:
+                try:
+                    check_surge_au_revision(int(root.get("revision", "22")), platform_name=platform_name)
+                except AuUnavailableError as exc:
+                    reason = str(exc)
+                    if reason not in unavailable_reasons:
+                        unavailable_reasons.append(reason)
+                    results[res_idx].update(status="unavailable", audio_checked=False, reason=reason)
+                else:
+                    if not _from_cache(res_idx, p, kind, role, None):
+                        surge_queue.append((res_idx, p, role))
+
+        elif kind == "arturia":
+            from .arturia_author import ArturiaPresetError
+
+            role = normalize_vital_role(raw_role) if raw_role else None
+            preset: dict[str, Any] | None = None
+            violations = []
+            if role is None:
+                violations.append("Arturia presets do not store a role; pass role='bass|chords|arpeggio|melody|pad'")
+            try:
+                preset = arturia_audio.read_arturia_preset(p)
+            except (OSError, ArturiaPresetError) as exc:
+                violations.append(f"{p.suffix.lower()}: {exc}. validate_audio reads Arturia presets in this format; "
+                                  "check Vital, Surge XT and Reza with their own files")
+            results.append(
+                {
+                    "path": str(p),
+                    "kind": "arturia",
+                    "instrument": preset["instrument"] if preset else None,
+                    "preset_name": preset["name"] if preset else p.stem,
+                    "role": role,
+                    "warnings": [],
+                    "status": "passed" if not violations else "failed",
+                    "passed": not violations,
+                    "violations": violations,
+                    "metrics": {},
+                }
+            )
+            if render and preset and role and not _from_cache(res_idx, p, kind, role, None):
+                arturia_queue.append((res_idx, preset, role))
 
         elif kind == "reza_kit":
             try:
@@ -1092,8 +1227,6 @@ def validate_audio_items(
             if render and not violations and not _from_cache(res_idx, p, kind, None, raw_kit_key):
                 reza_voice_queue.append((res_idx, p, raw_kit_key))
 
-    unavailable_reasons: list[str] = []
-
     def _apply_group_results(
         indices: list[int],
         runner_fn: Any,
@@ -1119,8 +1252,13 @@ def validate_audio_items(
                 results[idx]["audio_checked"] = False
             return
 
-        for idx, (audio_violations, metrics) in batch_out.items():
+        for idx, (audio_violations, *heard, metrics) in batch_out.items():
             results[idx]["violations"].extend(audio_violations)
+            known = results[idx].get("warnings", [])
+            for text in heard[0] if heard else []:
+                lane = text.split(" 0->")[0]  # "CC 1": a lane that is not routed was already reported
+                if not any(other.startswith(f"{lane} (") for other in known):
+                    known.append(text)
             results[idx]["metrics"] = metrics
             results[idx]["audio_checked"] = True
             results[idx]["passed"] = not results[idx]["violations"]
@@ -1141,10 +1279,18 @@ def validate_audio_items(
         ),
     )
 
+    _apply_group_results(
+        [i for i, _, _ in arturia_queue],
+        lambda: arturia_audio.run_arturia_queue(
+            arturia_queue, results, sample_rate=sample_rate, platform_name=platform_name, quick=quick
+        ),
+    )
+
     if not quick:
         for idx, key in cache_keys.items():
             res = results[idx]
-            if res["status"] == "passed" and res.get("audio_checked"):
+            if (res["status"] == "passed" and res.get("audio_checked")
+                    and res["metrics"].get("held_note", {}).get("status") != "unavailable"):
                 _AUDIO_CACHE[key] = copy.deepcopy(res)
 
     n_total = len(results)
@@ -1191,6 +1337,7 @@ def compare_preset_to_reference_wav(
     cc74: int = 0,
     off_s: float | None = None,
     save_render_path: str | Path | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Render a Vital or Surge XT preset offline via macOS AU and compare it to a reference WAV."""
     ref_path = Path(reference_wav).expanduser().resolve()
@@ -1199,6 +1346,11 @@ def compare_preset_to_reference_wav(
     p_path = Path(preset_path).expanduser().resolve()
     if not p_path.is_file():
         return {"ok": False, "error": f"Preset file not found: {p_path}"}
+    if save_render_path is not None:
+        try:
+            refuse_to_replace(Path(save_render_path).expanduser(), overwrite, arg="save_render_path")
+        except FileExistsError as exc:
+            return {"ok": False, "error": str(exc)}
 
     key = synth.strip().lower()
     if key in ("surge_xt", "surge-xt"):

@@ -18,7 +18,7 @@ An opt-in shortcut for **one** `.vital` preset. In this mode only, it replaces t
 ## What It Keeps
 
 - `doctor`, only if not already checked in this conversation (stop if Vital is missing).
-- The write-time contract check of `create_vital_preset` (free; no separate `validate_asset` call).
+- The write-time check of `create_vital_preset` (free; no separate `validate_asset` call).
 - Every Non-Negotiable Rule in `SKILL.md`.
 
 ## Cost
@@ -27,12 +27,12 @@ About **3 tool calls**: `doctor` (if needed), one `create_vital_preset`, and at 
 
 - Each enabled `osc_N_on` has a wavetable in `wavetables={"osc_N": ...}`: `saw`, `warm_saw`, `supersaw_bright`, `square`, `pulse`, `saw_pulse`, `triangle`, `sine`, `sub`, `organ`, `bell`, `vocal`, `pwm`, `harmonic_sweep`, `formant_sweep`, `fold`, `sync_sweep`, `stepped` or `noise`.
 - An oscillator routed to a filter (`osc_N_destination` `0..2`) needs that `filter_N_on`; `3` goes to Effects.
-- `modulations` (`source`, `destination`, `amount`) include `mod_wheel`, `slide` and `macro_control_1`..`macro_control_4`; name the four with `macro_names`.
-- Maximums: `volume_db` `8`, `filter_N_resonance_pct` `100`, `filter_N_drive_db` `20`, `distortion_drive_db` `30` (higher values are clamped). `osc_N_unison_voices` added across the enabled oscillators: `16` for bass and melody, `12` arpeggio, `10` pad, `8` chords (more is rejected). Chords and pad need `polyphony` `4` or more (the default is `16`).
+- Not required, but `warnings` mentions them: `mod_wheel` (`CC 1`) and `slide` (`CC 74`) routed somewhere, and a name in `macro_names` for each `macro_control_N` you route.
+- Maximums: `volume_db` `8`, `filter_N_resonance_pct` `100`, `filter_N_drive_db` `20`, `distortion_drive_db` `30` (higher values are clamped).
 
 ## Destination
 
-The session folder in Output Destination of `SKILL.md`, or the path the caller gave. Pass `overwrite=false` so an existing preset is never replaced.
+The session folder in Output Destination of `SKILL.md`, or the path the caller gave. An existing preset is never replaced unless you pass `overwrite=true`.
 
 ## Closing Line
 

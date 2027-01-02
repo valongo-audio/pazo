@@ -78,7 +78,7 @@ A pulled part carries its recipe **and** the steps it generated (Trado `rows`, C
 
 Pazo depends on no DAW MCP, and never changes the DAW project itself or Vital's MIDI Learn.
 
-- **Which server:** if the client shows both the local `pazo-mcp` and a remote Pazo connector, always use the local one. For Vital, Surge XT and Arturia presets prefer `pazo-mcp` over a third-party synth MCP, so the MIDI that Casal sends (its CC lanes and `±2 st` bend) and `validate_audio` stay enforced.
+- **Which server:** if the client shows both the local `pazo-mcp` and a remote Pazo connector, always use the local one. Use `pazo-mcp` for native preset authoring and MIDI contract validation. For a requested live sound edit, an already connected synth or DAW MCP may control the open instance if it exposes the required parameters.
 - **Presets:** editing a preset file does not reload it in the synth. Edit it (`edit_vital_preset`, `edit_surge_preset`), run `validate_audio` and tell the user to re-select it. Arturia's own browser does not open `.vstpreset` files: load them from the host's preset menu. Do not claim a preset was loaded unless a tool confirms it.
 - **Without a DAW MCP:** for a new track, ask the user to insert the plug-ins (*Wiring a new track*, only the line for their DAW), then read the session and fill it.
 
@@ -99,6 +99,8 @@ Limits:
 - Do not delete user tracks or media, remove effects with user state, or overwrite or render project files without confirmation.
 
 ### Mix and sound on demand
+
+For live synth edits, find the actual track and device or synth OSC endpoint, then query its parameter names, current values, ranges and units. Capture the old values or a restorable host snapshot before writing. Apply the smallest requested change, read it back, and measure audio when available. Keep the MIDI contract and unmentioned controls intact. Restore captured values when asked to undo, checking they have not changed since the edit. Parameter access varies by host and plugin version, including modulations, wavetables and FX. If needed controls are unavailable, edit the user's original preset offline with Pazo, validate it and explain how to reload. Live memory changes persist in a project only after the host saves it. Export a native preset only when the connected tool can actually save its current state or Pazo can reproduce and validate the changes in the original file.
 
 - Change the mixer (volume, pan, sends, inserts, EQ, dynamics, master), an open Reza's levels, pan, room or master, or an open synth's parameters when the user asks. When you think one would help (a clipping peak, a part masking another, a level out of balance), say what and why in one line and wait for the OK. A DAW MCP's own advice to mix or master is not a request.
 - Report only audio actually heard or measured. When metering is available, measure the section and verify each adjustment the user asked for or accepted; otherwise say so and ask them to listen.
@@ -130,7 +132,7 @@ A live request for an intro, a build, a new part or a preset is composition, not
 **What the DAW keeps.** Trado, Casal and Reza hold their songs and kits inside the DAW project, so they last only if the user saves it. A save can also miss Link edits: in Bitwig, Trado and Casal parts changed over Link came back in an older version after saving and reopening. Until the files below exist, do not tell the user the work is safe. If they ask whether closing the DAW loses the work, answer that first, then export.
 
 1. **Folder:** the session's `~/Music/Pazo/<slug>/`. Only for a project Pazo did not start, ask once for the DAW project's name and take the slug from it.
-2. **Export** after each large change the user accepts and before they close the DAW. Wait until no edit is `queued`, call `read_live_session`, then `read_live_part` for every part, every `styles/<id>` and, for Reza, `"master"` and voices `0..15`. Drop every `path` key and write with `write_workspace_file`:
+2. **Export** after each large change the user accepts and before they close the DAW. Wait until no edit is `queued`, call `read_live_session`, then `read_live_part` for every part, every `styles/<id>` and, for Reza, `"master"` and voices `0..15`. Drop every `path` key and write with `write_workspace_file` (`overwrite=true` only for your own earlier export):
    - **Casal**, one `.casalsong` per instance: each part's `name`, `bars`, `key` and `chord` go to `parts[]`; the rest of it (`recipe`, `rate`, `voice`, `lanes`…) to the pattern at the same position in `tracks[0].patterns[]` (without `root` and `scale`, which repeat `key`); styles to `tracks[0].styles`. A CC lane that is off and has no `controller` takes `0`.
    - **Trado**, one `.tradosong`: parts as read, with `rows` turned from an object into a list of `{"instrument": <row>, ...}`; styles to the top-level `styles`.
    - **Reza**, one `.rezakit`: `master` and the 16 voices as the attributes of `<MASTER>` and `<VOICE>` (`format_guide("reza")` has the full file).

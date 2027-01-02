@@ -80,14 +80,14 @@ def _extract_section_headings(markdown: str) -> list[tuple[int, str]]:
 
 
 def _extract_registered_mcp_tools(mcp_server_path: Path) -> set[str]:
-    """Parse src/pazo/mcp_server.py via AST to list all `@mcp.tool()` function names, helpers included."""
+    """Parse src/pazo/mcp_server.py via AST to list all `@published(...)` function names, helpers included."""
     tree = ast.parse(mcp_server_path.read_text(encoding="utf-8"))
     registered: set[str] = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.FunctionDef):
             continue
         for dec in node.decorator_list:
-            if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr == "tool":
+            if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Name) and dec.func.id == "published":
                 registered.add(node.name)
     return registered
 

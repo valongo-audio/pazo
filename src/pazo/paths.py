@@ -585,3 +585,11 @@ def get_plugin_checks(
         ("Surge XT CLAP", [r / "Surge XT.clap" for r in clap_roots]),
         ("Surge XT VST3", [r / "Surge XT.vst3" for r in vst3_roots]),
     ]
+
+
+def refuse_to_replace(path: Path, overwrite: bool, *, arg: str = "output_path") -> None:
+    """Raise before writing over a file the caller did not say may be replaced."""
+    if path.exists() and not overwrite:
+        raise FileExistsError(
+            f"{path} already exists, so nothing was written. Use another {arg}, or overwrite=true if it may be replaced."
+        )

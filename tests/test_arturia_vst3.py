@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import sys
 from types import SimpleNamespace
 
@@ -76,3 +77,9 @@ def test_there_are_no_audio_units_off_macos(tmp_path):
     (tmp_path / 'Library/Audio/Plug-Ins/Components/Mini V4.component').mkdir(parents=True)
     assert arturia_au_installed('Mini V4', home=tmp_path, platform_name='darwin')
     assert not arturia_au_installed('Mini V4', home=tmp_path, platform_name='win32')
+
+
+def test_parameter_info_matches_the_sdk_layout():
+    info = host.ParameterInfo
+    assert (info.stepCount.offset, info.defaultNormalizedValue.offset, info.flags.offset) == (772, 776, 788)
+    assert ctypes.sizeof(info) == 792

@@ -234,7 +234,7 @@ pazo doctor
 
 ### Workspace folder (`PAZO_WORKSPACE_DIR`)
 
-Pazo's workspace file tools (`write_workspace_file`, `read_workspace_file`) are sandboxed to `~/Music/Pazo/` so chat-only clients can create files safely without terminal access. Each session gets its own folder:
+Pazo's workspace file tools (`write_workspace_file`, `read_workspace_file`) are sandboxed to `~/Music/Pazo/` so chat-only clients can create files safely without terminal access. Pazo does not replace an existing file unless your assistant asks for it explicitly. Each session gets its own folder:
 
 ```text
 ~/Music/Pazo/<session-name>/
@@ -337,7 +337,7 @@ Ask for a progression, a bassline, chords, an arpeggio, a melody or a pad — or
 - **Registers that never collide.** The bass stays low, chord voicings sit above it, arps and melodies above those.
 - **Song Mode that lines up.** Every part has explicit bars, chord cycles fit the section, and part *n* in Casal matches part *n* in Trado.
 - **Movement built in.** Velocity arcs, varied note lengths, slow CC sweeps and polymetric lanes, in proportion to the genre — or kept minimal and hypnotic if you ask.
-- **Ready for your instrument.** Casal plays any instrument plug-in; Pazo designs presets that answer Casal's CCs for Vital, Surge XT and [20 Arturia synths](#arturia-tools). Tracks named `Bass`, `Chords`, `Arp`, `Melody` or `Pad` drive Vital or Surge XT on MIDI channel 1: velocity, `CC 1` (intensity), `CC 74` (character) and ±2-semitone slides on mono lines.
+- **Ready for your instrument.** Casal plays any instrument plug-in; Pazo designs presets that answer Casal's CCs for Vital, Surge XT and [20 Arturia synths](#arturia-tools). Tracks named `Bass`, `Chords`, `Arp`, `Melody` or `Pad` drive Vital or Surge XT on MIDI channel 1: velocity, `CC 1`, `CC 74` and slides on mono lines.
 
 To open a song on its own, ask Pazo to save it to Casal's songs folder (`~/Library/Application Support/Valongo Audio/Casal/Songs/`) and pick it in Casal's **Presets** browser, or open the file with **File → Open...**.
 
@@ -372,16 +372,19 @@ Pazo designs original presets from scratch — it never copies or edits third-pa
 
 **What every preset has:**
 
-- It sounds full at rest, with all four **Macros** at zero.
-- **CC 1** adds intensity and **CC 74** changes character or space, so Casal's lanes move the sound with no MIDI Learn.
+- It sounds finished at rest, before you touch a control.
+- **CC 1** and **CC 74**, the two lanes of Casal's Vital and Surge XT profiles, move whatever suits that sound, with no MIDI Learn. If a sound gains nothing from one of them, Pazo leaves it out and tells you.
 - Velocity does what the part needs (level, tone, attack, or deliberately nothing).
-- Four named Macros, each with an audible job, and a one-line comment explaining them.
+- **Macros** only for what is worth turning by hand: up to four in Vital and eight in Surge XT, each with its name.
+- A pitch bend of ±2 semitones, the range Casal's profiles expect. Ask for a wider one for long slides, and set the same value in Casal's **Settings → Pitch bend range**.
+
+You can ask for anything the synth does, including two layered or split scenes in Surge XT.
 
 **Validation.** On macOS, with the AU versions and the Command Line Tools installed, Pazo renders every preset offline and checks that it sounds and that velocity and CC change it; level and peaks are reported, not judged. If rendering is not available (or on Linux and Windows), Pazo says that only the static checks ran.
 
 **Where they go:** the session's `presets/` folder. If you want to keep one, Pazo saves it to the `Pazo` bank of Vital's user presets (`~/Music/Vital/User/Presets/Pazo/<Role>/`) or Surge XT's user patches.
 
-**Quick mode.** Say *quick*, *fast* or *no validation* for a single preset: Pazo asks nothing, states its assumptions, stays inside safe level limits and skips the render. Never used inside a full session.
+**Quick mode.** Say *quick*, *fast* or *no validation* for a single preset: Pazo asks nothing, states its assumptions and skips the render. Never used inside a full session.
 
 **Vital or Surge XT?** Pazo uses the synth you ask for. If you do not choose, it picks the one that suits each sound best among those installed (for example Surge XT's string model for a plucked sound) and tells you why.
 
@@ -474,17 +477,18 @@ Each DAW has its own way to load a preset file. These come from each vendor's do
 
 ## Arturia tools
 
-Pazo's Arturia integration on macOS and Windows lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` files, or `.aupreset` on macOS. On Windows the audio of a new preset is not checked. Pazo designs new presets for 20 synths: Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V, SEM V3, Solina V2, MiniBrute V, Memory V, Synthx V, Jup-8000 V, SQ80 V, Prophet-VS V, CZ V, DX7 V, and Matrix-12 V2. It does so only for the instrument version it supports: `pazo doctor` tells you which of yours are ready and which version the others need. You can browse and export the catalog of any installed Arturia instrument, with any version.
+Pazo's Arturia integration on macOS and Windows lets you explore installed Arturia instruments, inspect local preset metadata, design new presets for supported synths, and export selected local presets to standard `.vstpreset` files, or `.aupreset` on macOS. On Windows the audio of a new preset is not checked. Pazo designs new presets for 20 synths: Mini V4, Jun-6 V, Prophet-5 V, MiniFreak V, Jup-8 V4, OP-Xa V, CS-80 V4, KORG MS-20 V, Acid V, SEM V3, Solina V2, MiniBrute V, Memory V, Synthx V, Jup-8000 V, SQ80 V, Prophet-VS V, CZ V, DX7 V, and Matrix-12 V2. It works with the version you have installed, using the controls that version offers; `pazo doctor` tells you which of your instruments are ready. CS-80 V3 and other earlier generations count as different instruments. You can browse and export the catalog of any installed Arturia instrument, with any version.
 
 - `list_catalog` with `arturia_instruments` or `arturia_presets` discovers installed instruments and local preset metadata.
-- `list_arturia_parameters` lists the controls and MIDI CC mappings available for supported authoring instruments.
-- `create_arturia_preset` creates a sound from the instrument's default preset or refines one Pazo made before.
+- `list_arturia_parameters` lists the controls of a supported instrument with their real units and the name of every switch position, its built-in effects, and what each MIDI CC moves.
+- `create_arturia_preset` creates a sound from the instrument's default preset or refines one Pazo made before. It can use the synth's own reverb, delay, chorus and other effects, which are saved in the preset.
 - `describe_arturia_preset` inspects supported preset files.
+- `validate_audio` plays a preset offline and checks that it sounds and that it answers velocity and the MIDI CCs (macOS).
 - `export_arturia_preset` exports a selected local catalog preset, preserving its original metadata.
 
 Try asking, “List my installed Arturia instruments and design a warm bass preset for a supported synth. Save it as a VST3 preset.” Load the result from [your DAW's preset menu](#loading-presets-in-your-daw): Arturia's own browser does not open `.vstpreset` files.
 
-In Casal, choose the **Arturia** synth profile in **Settings** so its CC lanes match these presets: `CC 74` (brightness), `CC 71` (timbre), `CC 77` (movement) and `CC 1`. What each one moves depends on the synth.
+In Casal, choose the **Arturia** synth profile in **Settings** so its CC lanes match these presets: `CC 74` (brightness), `CC 71` (timbre), `CC 77` (movement) and `CC 1`. What each one moves depends on the synth: DX7 V, for example, answers `CC 77` and `CC 1` only.
 
 ## Example prompts
 
@@ -534,7 +538,7 @@ If your AI app accepts audio, you can attach a short bounce of your track to pro
 | Vital | `create_vital_preset`, `edit_vital_preset`, `describe_vital_preset`, `list_vital_parameters` | Design, edit and inspect `.vital` presets. |
 | Surge XT | `create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters` | Design, edit and inspect `.fxp` presets. |
 | Arturia (macOS, Windows) | `list_catalog`, `list_arturia_parameters`, `create_arturia_preset`, `describe_arturia_preset`, `export_arturia_preset` | Discover local instruments and presets, inspect supported controls, author and export host presets. |
-| MIDI `.mid` | `export_midi` | Export a Trado or Casal song to a `.mid` file, as the plug-in plays it. You can choose the Casal track, the Trado note map, the tempo, the meter and the number of bars. |
+| MIDI `.mid` | `export_midi` | Export a Trado or Casal song to a `.mid` file, as the plug-in plays it. You can choose the Casal track, the Trado note map, the tempo, the meter and the number of bars. Without a tempo, the file takes the song's own, or 120 BPM if it has none. |
 | VST3 `.vstpreset` | `export_vstpreset`, `create_vital_preset`, `create_surge_preset`, `create_arturia_preset`, `export_arturia_preset` | Write a standard VST3 preset when you create a sound, convert an existing Vital, Surge XT or Reza one, or export one from your Arturia catalog. |
 | Audio Unit `.aupreset` (macOS) | `export_aupreset`, `create_vital_preset`, `create_surge_preset`, `create_arturia_preset`, `export_arturia_preset` | Write an `.aupreset` when you create a sound, or convert an existing Vital, Surge XT, Reza or Arturia one. |
 | Live DAW editing | `read_live_session`, `read_live_part`, `apply_live_edit`, `revert_live_edit` | Read open Trado, Casal and Reza instances, fill or edit them, and undo. |
@@ -558,7 +562,7 @@ In clients that show MCP prompts, the `pazo` prompt starts a session from your r
 | `pazo vst-preset <vital\|surge\|reza> <preset> <out.vstpreset>` | Export a preset to a `.vstpreset` (`--overwrite`). |
 | `pazo au-preset <vital\|surge\|reza\|arturia> <preset> <out.aupreset>` | macOS: export a preset to an `.aupreset` (`--name`, `--overwrite`; `--instrument` is required for Arturia). |
 | `pazo arturia catalog` | macOS and Windows: list your Arturia presets, or your instruments with `--instruments` (`--query`, `--limit`). |
-| `pazo arturia params <instrument>` | List the controls and CCs Pazo can set on a supported synth. |
+| `pazo arturia params <instrument>` | List the controls Pazo can set on a supported synth, with units and switch positions, and its CCs (`--search`). |
 | `pazo arturia describe <instrument> <preset>` | Inspect a `.vstpreset` or `.aupreset`. |
 | `pazo arturia create <instrument> <output> --name <name> --params <json>` | Create a preset, or edit one Pazo made with `--source` (`--overwrite`). |
 | `pazo arturia export <instrument> <output>` | Export a catalog preset, chosen with `--id`, `--name` or `--preset-path` (`--overwrite`). |

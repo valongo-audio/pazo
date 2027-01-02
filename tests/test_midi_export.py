@@ -60,6 +60,25 @@ def test_trado_export_applies_a_note_map(tmp_path, helper, name):
     assert args["--kit"] == str(kit.resolve()) and args["--bpm"] == "120" and "--track" not in args
 
 
+@pytest.mark.parametrize("name", ["tune.casalsong", "beat.tradosong"])
+@pytest.mark.parametrize(("content", "options", "passed"), [
+    ('{"bpm": 72}', {}, "72"),
+    ('\ufeff{"bpm": 72.5}', {}, "72.5"),
+    ('{"bpm": 72}', {"bpm": 90}, "90"),
+    ("{}", {}, None),
+    ('{"bpm": 0}', {}, None),
+    ('{"bpm": "72"}', {}, None),
+    ('{"bpm": true}', {}, None),
+    ("[]", {}, None),
+    ("not json", {}, None),
+])
+def test_the_tempo_is_the_songs_unless_asked(tmp_path, helper, name, content, options, passed):
+    song = tmp_path / name
+    song.write_text(content, encoding="utf-8")
+    assert export_song_midi(song, tmp_path / "a.mid", **options)["ok"]
+    assert _render_args(helper).get("--bpm") == passed
+
+
 def test_an_existing_output_needs_overwrite(tmp_path, helper):
     song, out = _song(tmp_path, "a.casalsong"), tmp_path / "a.mid"
     out.write_bytes(b"keep")
@@ -159,3 +178,6 @@ def test_the_real_pazo_midi_renders_both_plugins(tmp_path):
         assert (res["plugin"], res["bars"]) == (plugin, bars) and res["events"] > 0
         assert song.with_suffix(".mid").read_bytes().startswith(b"MThd")
         assert json.loads(events.read_text(encoding="utf-8"))
+        bpm = json.loads(song.read_text(encoding="utf-8")).get("bpm", 120)
+        tempo = song.with_suffix(".mid").read_bytes().split(b"\xff\x51\x03", 1)[1][:3]
+        assert int.from_bytes(tempo, "big") == round(60_000_000 / bpm)

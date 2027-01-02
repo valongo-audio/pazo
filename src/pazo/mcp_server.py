@@ -15,7 +15,7 @@ import sys
 import argparse
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 try:
     from pydantic import StrictBool, StrictInt
@@ -23,6 +23,7 @@ except ImportError:  # The direct tool functions do not require the MCP SDK.
     StrictBool = bool
     StrictInt = int
 
+from . import __version__
 from .arturia_catalog import read_arturia_catalog
 from .arturia_author import (
     create_arturia_preset,
@@ -51,6 +52,7 @@ from .library_save import save_to_library as _save_to_library
 from .paths import (
     casal_songs_dir,
     pazo_workspace_dir,
+    refuse_to_replace,
     reza_kits_dir,
     reza_voices_dir,
     surge_user_presets_root,
@@ -68,6 +70,7 @@ from .trado_author import (
     read_trado_note_map,
     write_trado_note_map,
 )
+from .tool_schema import published
 from .vst_export import export_preset_to_vstpreset
 from .vital_author import (
     create_vital_preset as _create_vital_preset,
@@ -78,6 +81,20 @@ from .vital_author import (
 
 
 # Keep in step with _FORMAT_GUIDE_MAP (plus "list"): the MCP schema lists these as an enum.
+CatalogCategory = Literal[
+    "all",
+    "trado_songs",
+    "trado_styles",
+    "casal_songs",
+    "casal_styles",
+    "reza_kits",
+    "reza_voices",
+    "vital_presets",
+    "surge_presets",
+    "surge_wavetables",
+    "arturia_instruments",
+    "arturia_presets",
+]
 FormatGuideKind = Literal[
     "list",
     "pazo",
@@ -289,20 +306,7 @@ def tool_list_catalog(
     cap = max(1, min(int(limit), 500))
     effective_cap = min(cap, 5) if use_summary else cap
 
-    valid_categories = (
-        "all",
-        "trado_songs",
-        "trado_styles",
-        "casal_songs",
-        "casal_styles",
-        "reza_kits",
-        "reza_voices",
-        "vital_presets",
-        "surge_presets",
-        "surge_wavetables",
-        "arturia_instruments",
-        "arturia_presets",
-    )
+    valid_categories = get_args(CatalogCategory)
     if cat not in valid_categories:
         return {"ok": False, "error": f"Unknown category {category!r}; choose from {valid_categories}"}
     if wanted_id and cat not in ("trado_styles", "casal_styles"):
@@ -657,7 +661,7 @@ def tool_format_guide(kind: str) -> dict[str, Any]:
 def tool_write_workspace_file(
     relative_path: str,
     content: str,
-    overwrite: bool = True,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Write a text asset file inside ~/Music/Pazo/ (for MCP-only clients such as Claude Desktop)."""
     if not isinstance(content, str):
@@ -670,11 +674,9 @@ def tool_write_workspace_file(
         }
     try:
         ws_root, target = _resolve_workspace_path(relative_path)
-    except ValueError as exc:
+        refuse_to_replace(target, overwrite, arg="relative_path")
+    except (ValueError, FileExistsError) as exc:
         return {"ok": False, "error": str(exc)}
-
-    if target.exists() and not overwrite:
-        return {"ok": False, "error": f"File already exists and overwrite=False: {target}"}
 
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -822,7 +824,7 @@ def tool_validate_audio(
     render: bool = True,
     quick: bool = False,
 ) -> dict[str, Any]:
-    """Validate one or more `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` assets with real offline AU audio.
+    """Validate one or more `.vital`, `.fxp`, `.rezakit`, `.rezavoice` or Arturia assets with real offline AU audio.
 
     Each entry in `items` is `{"path": "<file>", "role": "<optional synth role>", "kit_key": "<optional tonic>"}`.
     Returns `status="unavailable"` with a clear reason on non-macOS or when AU tools/plugins are absent.
@@ -874,6 +876,7 @@ def tool_compare_preset_audio(
     cc74: int = 0,
     off_s: float | None = None,
     save_render_path: str | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Compare a Vital or Surge XT preset render (or an existing WAV) against a reference WAV.
 
@@ -894,7 +897,7 @@ def tool_compare_preset_audio(
             return {"ok": False, "error": str(exc)}
 
     if not preset_path:
-        return {"ok": False, "error": "Provide either 'preset_path' (to render via CLAP) or 'render_wav'."}
+        return {"ok": False, "error": "Provide either 'preset_path' (to render it) or 'render_wav'."}
 
     p = _resolve_vital_tool_path(preset_path)
     resolved_synth = (synth or "").strip().lower()
@@ -912,6 +915,7 @@ def tool_compare_preset_audio(
         cc74=cc74,
         off_s=off_s,
         save_render_path=save_render_path,
+        overwrite=overwrite,
     )
 
 
@@ -960,6 +964,13 @@ def tool_export_midi(
         return {"ok": False, "code": "invalid_input", "error": str(exc)}
 
 
+def _check_optional_exports(overwrite: bool, aupreset_path: str | None, vstpreset_path: str | None) -> None:
+    """Refuse a taken export path before the preset itself is written."""
+    for arg, raw in (("aupreset_path", aupreset_path), ("vstpreset_path", vstpreset_path)):
+        if raw:
+            refuse_to_replace(_resolve_vital_tool_path(raw), overwrite, arg=arg)
+
+
 def _attach_optional_synth_exports(
     res: dict[str, Any],
     *,
@@ -1002,13 +1013,14 @@ def tool_create_vital_preset(
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
     lfo_shapes: dict[str, Any] | None = None,
-    overwrite: bool = True,
+    overwrite: bool = False,
     aupreset_path: str | None = None,
     vstpreset_path: str | None = None,
 ) -> dict[str, Any]:
     """Design an original .vital preset from a silent base (author='Valongo Audio'); roles only set how it plays."""
     try:
         target = _resolve_vital_tool_path(output_path)
+        _check_optional_exports(overwrite, aupreset_path, vstpreset_path)
         res = _create_vital_preset(
             output_path=target,
             preset_name=preset_name,
@@ -1050,6 +1062,7 @@ def tool_edit_vital_preset(
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
     lfo_shapes: dict[str, Any] | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Edit an existing Pazo/user .vital preset using display units (_hz/_ms/_s/_pct/_db) or raw Vital keys."""
     try:
@@ -1068,6 +1081,7 @@ def tool_edit_vital_preset(
             remove_modulations=remove_modulations,
             macro_names=macro_names,
             lfo_shapes=lfo_shapes,
+            overwrite=overwrite,
         )
     except VitalValidationError as exc:
         return {"ok": False, "error": str(exc), "errors": exc.errors}
@@ -1087,9 +1101,9 @@ def tool_describe_vital_preset(
         return {"ok": False, "error": str(exc)}
 
 
-def tool_list_vital_parameters() -> dict[str, Any]:
+def tool_list_vital_parameters(prefix: str = "", search: str = "") -> dict[str, Any]:
     """List curated Vital musical parameters, display-unit suffixes (_hz/_ms/_s/_pct/_db), and synthesized wavetables."""
-    return _list_vital_parameters()
+    return _list_vital_parameters(prefix=prefix, search=search)
 
 
 def tool_export_aupreset(
@@ -1138,9 +1152,9 @@ def tool_describe_arturia_preset(instrument: str, preset_path: str) -> dict[str,
     return res
 
 
-def tool_list_arturia_parameters(instrument: str) -> dict[str, Any]:
+def tool_list_arturia_parameters(instrument: str, search: str = "") -> dict[str, Any]:
     try:
-        res = list_arturia_parameters(instrument)
+        res = list_arturia_parameters(instrument, search=search)
     except ValueError as exc:
         res = {"ok": False, "error": str(exc)}
     return res
@@ -1180,13 +1194,16 @@ def tool_create_surge_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
-    overwrite: bool = True,
+    overwrite: bool = False,
     aupreset_path: str | None = None,
     vstpreset_path: str | None = None,
+    target_version: Literal["1.3.4", "1.4.2"] | None = None,
+    formulae: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Design an original Surge XT .fxp preset (with optional synthesized .wt wavetables) from a neutral base."""
     try:
         target = _resolve_vital_tool_path(output_path)
+        _check_optional_exports(overwrite, aupreset_path, vstpreset_path)
         res = _create_surge_preset(
             output_path=target,
             preset_name=preset_name,
@@ -1200,6 +1217,8 @@ def tool_create_surge_preset(
             remove_modulations=remove_modulations,
             macro_names=macro_names,
             overwrite=overwrite,
+            target_version=target_version,
+            formulae=formulae,
         )
         return _attach_optional_synth_exports(
             res,
@@ -1228,6 +1247,8 @@ def tool_edit_surge_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
+    formulae: dict[str, str] | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Edit an existing Pazo/user Surge XT .fxp preset (preserving or updating embedded .wt wavetables)."""
     try:
@@ -1246,6 +1267,8 @@ def tool_edit_surge_preset(
             modulations=modulations,
             remove_modulations=remove_modulations,
             macro_names=macro_names,
+            formulae=formulae,
+            overwrite=overwrite,
         )
     except SurgeValidationError as exc:
         return {"ok": False, "error": str(exc), "errors": exc.errors}
@@ -1265,9 +1288,9 @@ def tool_describe_surge_preset(
         return {"ok": False, "error": str(exc)}
 
 
-def tool_list_surge_parameters() -> dict[str, Any]:
+def tool_list_surge_parameters(target_version: Literal["1.3.4", "1.4.2"] | None = None, effect: str | None = None, search: str = "") -> dict[str, Any]:
     """List curated Surge XT parameters, osc/filter/FX enums, synthesized wavetables, display-unit suffixes, and UI layout conventions."""
-    return _list_surge_parameters()
+    return _list_surge_parameters(target_version, effect=effect, search=search)
 
 
 def tool_read_live_session() -> dict[str, Any]:
@@ -1295,15 +1318,13 @@ def _compact_json(result: dict[str, Any]) -> str:
     return json.dumps(result, separators=(",", ":"), ensure_ascii=False)
 
 
-def _text_result_options(mcp: Any) -> dict[str, Any]:
-    """`mcp.tool()` arguments that stop a structured copy of a text result being added."""
-    if "structured_output" in inspect.signature(mcp.tool).parameters:
-        return {"structured_output": False}
-    return {}  # mcp 1.x releases without the argument
-
-
 def _register_trado_maps(mcp: Any) -> None:
-    @mcp.tool()
+    @published(
+        mcp, "create",
+        relative_path="New .xml path under ~/Music/Pazo; an existing file is refused.",
+        mapping="The map: name, target, evidence, rows and the options above.",
+        instance_channel="Trado's MIDI channel, for a kit that leaves it unchanged.",
+    )
     def create_trado_note_map(
         relative_path: str,
         mapping: dict[str, Any],
@@ -1323,16 +1344,16 @@ def _register_trado_maps(mcp: Any) -> None:
         """
         return tool_create_trado_note_map(relative_path, mapping, instance_channel)
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        relative_path="Path of the .xml under ~/Music/Pazo.",
+        instance_channel="Trado's MIDI channel; needed when inherited and channel-specific rows share a note.",
+    )
     def validate_trado_note_map(
         relative_path: str,
         instance_channel: StrictInt | None = None,
     ) -> dict[str, Any]:
-        """Validate workspace-relative TRADOKIT XML and report row coverage and MIDI routing.
-
-        Provide instance_channel when inherited and channel-specific rows share a note.
-        Validation checks file and route validity locally.
-        """
+        """Validate a TRADOKIT XML note map and report row coverage and MIDI routing."""
         return tool_validate_trado_note_map(relative_path, instance_channel)
 
 
@@ -1398,84 +1419,135 @@ def create_mcp_server() -> Any:
                 "Install it with: pip install 'pazo[mcp]' or run via: uv run --with mcp pazo-mcp"
             ) from exc
 
-    server = server_cls("pazo", instructions=_SUITE_INSTRUCTIONS)
+    options: dict[str, Any] = {"instructions": _SUITE_INSTRUCTIONS}
+    if "version" in inspect.signature(server_cls.__init__).parameters:
+        options["version"] = __version__
+    server = server_cls("pazo", **options)
+    if "version" not in options:  # mcp 1.x would report its own version as Pazo's
+        server._mcp_server.version = __version__
     setup_logging("mcp")
     instrument_server(server)
-    text_result = _text_result_options(server)
     mcp = server
 
-    @mcp.tool()
+    @published(mcp, "read")
     def doctor() -> dict[str, Any]:
-        """Inspect installed products (Trado, Casal, Reza, Vital, Surge XT, Arturia), AI schema compatibility, audio validation status, and live bridge."""
+        """Check what is installed and working: Trado, Casal, Reza, Vital, Surge XT, Arturia, AI schema compatibility, audio validation and the live bridge. Call it first, once per conversation. For a support file use diagnostics."""
         return tool_doctor()
 
-    @mcp.tool()
+    @published(mcp, "create")
     def diagnostics() -> dict[str, Any]:
         """Write a sanitized local support ZIP (doctor report, versions, bounded logs) to the user's Desktop or home folder. Takes no path, makes no network call, and never includes audio, MIDI, prompts or project paths. Use only when the user asks for diagnostics or support help, then tell them where the file is and to review it before sharing."""
         return tool_diagnostics()
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        category="What to list; 'all' gives a short summary of everything.",
+        query="Keep entries that contain all these words (name, genre...).",
+        limit="Most entries per category, 1-500 (5 in a summary).",
+        summary="True: counts and a few samples. Default: only for 'all' without a query.",
+        id="Exact style id, with trado_styles or casal_styles: also returns that style's content.",
+    )
     def list_catalog(
-        category: str = "all",
+        category: CatalogCategory = "all",
         query: str = "",
         limit: int = 15,
         summary: bool | None = None,
         id: str = "",
     ) -> dict[str, Any]:
-        """Discover installed Trado songs/styles, Casal styles (factory and user; with one style category, `id` returns that style's content), Casal songs (only ones that validate; rejected files are named in `skipped_invalid`), Reza kits/voices, Vital presets, Surge XT user patches & wavetables, and Arturia installed instruments / preset metadata (`arturia_instruments`, `arturia_presets`; licenses unchecked). Compact summary by default."""
+        """Find installed songs, styles, kits, voices, presets, wavetables and Arturia instruments to reuse. Casal songs that do not validate are left out and named in `skipped_invalid`; Arturia licenses are not checked. For the controls of a synth use list_*_parameters; for what is inside one preset, describe_*_preset."""
         return tool_list_catalog(category=category, query=query, limit=limit, summary=summary, id=id)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        path="Finished file in ~/Music/Pazo.",
+        folder="Genre of a style, e.g. 'techno' (required); optional sub-folder for a synth preset, e.g. 'Bass'.",
+        overwrite="True only after the user confirms replacing a different file.",
+        instance_channel="For a Trado note map whose inherited and channel-specific rows share a note.",
+    )
     def save_to_library(
         path: str, folder: str = "", overwrite: StrictBool = False, instance_channel: StrictInt | None = None,
     ) -> dict[str, Any]:
-        """Copy a finished file from ~/Music/Pazo into the folder where its plug-in's browser finds it: Trado song, style or note map; Casal song or style; Reza kit or voice; Vital or Surge XT preset (their Pazo bank). The product comes from the file. Only when the user asks or accepts your offer. `folder` is the genre of a style (e.g. "techno", required) or an optional sub-folder for a synth preset (e.g. "Bass"). Validates first. Set overwrite=true only after the user confirms replacing a different file. `instance_channel` is for a Trado note map whose inherited and channel-specific rows share a note. Tell the user what `next` says."""
+        """Copy a finished file from ~/Music/Pazo into the folder where its plug-in's browser finds it: Trado song, style or note map; Casal song or style; Reza kit or voice; Vital or Surge XT preset (their Pazo bank). The product comes from the file. Only when the user asks or accepts your offer. Validates first. Tell the user what `next` says."""
         return tool_save_to_library(path, folder, overwrite, instance_channel)
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        kind="Format to read; 'list' shows every guide.",
+    )
     def format_guide(kind: FormatGuideKind) -> dict[str, Any]:
-        """Return compact self-contained format/authoring guides. `kind` is required; 'list' shows every guide. One call per format: each format key (pazo, live, trado, casal, reza, vital, surge, arturia) already holds its schema, authoring and contract references."""
+        """Return compact self-contained format/authoring guides. One call per format: each format key already holds its schema, authoring and contract references."""
         return tool_format_guide(kind=kind)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        relative_path="Path under ~/Music/Pazo, e.g. 'my-track/drums.tradosong'.",
+        content="Whole file as UTF-8 text, up to 4 MiB.",
+    )
     def write_workspace_file(
         relative_path: str,
         content: str,
-        overwrite: bool = True,
+        overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Write a Pazo asset (.song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp, etc.) inside ~/Music/Pazo/."""
+        """Write a text asset (.tradosong, .casalsong, .style, .rezakit, .rezavoice, .json, .xml, .md...) inside ~/Music/Pazo, creating its folders. It does not check the content: run validate_asset afterwards. For synth presets use the create_*_preset tools."""
         return tool_write_workspace_file(
             relative_path=relative_path,
             content=content,
             overwrite=overwrite,
         )
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        relative_path="Path under ~/Music/Pazo, e.g. 'my-track/drums.tradosong'.",
+    )
     def read_workspace_file(relative_path: str) -> dict[str, Any]:
-        """Read an existing Pazo asset file inside ~/Music/Pazo/."""
+        """Read a text asset inside ~/Music/Pazo."""
         return tool_read_workspace_file(relative_path=relative_path)
 
     _register_trado_maps(mcp)
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        path="One file: absolute, or relative to ~/Music/Pazo.",
+        paths="Several files, instead of path.",
+        strict_author="True: refuse Casal's own factory Vital presets too; only author 'Valongo Audio' passes.",
+    )
     def validate_asset(
         path: str | None = None,
         strict_author: bool = False,
         paths: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Validate one Pazo asset (`path`) or a batch (`paths`) of .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital, .fxp files; a relative path is read under ~/Music/Pazo/. Audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song the plugin accepts; a standalone Trado style (.style, or .json with "type": "style") goes through `pazo-midi info --style` the same way. Without pazo-midi, or with one that predates it, they carry a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
+        """Validate the format of .song, .tradosong, .style, .casalsong, .rezakit, .rezavoice, .vital and .fxp files. Audio and level are checked by validate_audio. A .tradosong or .casalsong is also loaded by its plugin's own loader (pazo-midi), so a song valid here is a song the plugin accepts; so is a standalone Trado style (.style, or .json with "type": "style"). Without pazo-midi, or with an old one, they carry a warning instead. A valid .casalsong can still carry `warnings` when chord tones or `transpose` shifts leave the key it declares."""
         return tool_validate_asset(path=path, strict_author=strict_author, paths=paths)
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        items="[{path, role?, kit_key?}]; role is required for Arturia, kit_key is the tonic of a Reza kit.",
+        render="False: check only the format, without audio.",
+        quick="True: render only the base note, for fast prototyping.",
+    )
     def validate_audio(
         items: list[dict[str, Any]],
         render: bool = True,
         quick: bool = False,
     ) -> dict[str, Any]:
-        """Run unified contract + offline macOS AU audio validation on a batch of `.vital`, `.fxp`, `.rezakit`, or `.rezavoice` files (`items=[{path, role?, kit_key?}]`). Returns status 'unavailable' with reason if AU rendering is not available. It fails only on what the DAW cannot fix: a silent preset or voice, a velocity / CC 1 / CC 74 lane that changes nothing audible, a Kick A off `kit_key`; level, peaks and low-band stereo come back as data (mixing is the DAW's). quick=True renders only the base note (1 render instead of 5+) for fast prototyping. A file that already passed in this session and is unchanged is not rendered again: its result comes back with `cached: true`, so re-run only failing items."""
+        """Run unified contract + offline macOS AU audio validation on a batch of `.vital`, `.fxp`, `.rezakit`, `.rezavoice` or Arturia `.vstpreset` / `.aupreset` files. Returns status 'unavailable' with reason if AU rendering is not available. It fails only on a silent preset or voice and on a Kick A off `kit_key`. For a synth, `responses` says whether velocity and each CC change anything audible, and `warnings` names the lanes that do not and anything left unwired: whether that is a fault depends on the design and the song. Level, peaks, stereo and three-second held-note movement (deterministic and natural phases) come back as data. Arturia presets also report CC 71 and CC 77, compared with the natural variation between equal notes. A file that already passed in this session and is unchanged is not rendered again: its result comes back with `cached: true`, so re-run only failing items."""
         return tool_validate_audio(items=items, render=render, quick=quick)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        reference_wav="Absolute path of the target sound.",
+        preset_path="Preset to render and compare.",
+        synth="'vital' or 'surge'; default: from the file extension.",
+        render_wav="Existing WAV to compare instead of preset_path.",
+        note="MIDI note to render; match the reference's pitch.",
+        vel="Velocity, 1-127.",
+        dur_s="Seconds the note is held.",
+        total_s="Seconds rendered, tail included; extended to the reference's length.",
+        cc1="CC 1 value, 0-127.",
+        cc74="CC 74 value, 0-127.",
+        off_s="Second at which the note is released, for the envelopes; default dur_s.",
+        save_render_path="Absolute .wav path to keep the render.",
+    )
     def compare_preset_audio(
         reference_wav: str,
         preset_path: str | None = None,
@@ -1489,8 +1561,9 @@ def create_mcp_server() -> Any:
         cc74: int = 0,
         off_s: float | None = None,
         save_render_path: str | None = None,
+        overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Render a Vital (.vital) or Surge XT (.fxp) preset offline via macOS AU and compare it against a reference WAV (or compare two WAVs directly) using spectral/envelope/stereo distance metrics."""
+        """Measure how close a sound is to a reference WAV (pitch, envelope, harmonics, spectrum, stereo, noise). Renders a Vital (.vital) or Surge XT (.fxp) preset offline (macOS), or compares an existing WAV. To check that a preset works, use validate_audio."""
         return tool_compare_preset_audio(
             reference_wav=reference_wav,
             preset_path=preset_path,
@@ -1504,9 +1577,18 @@ def create_mcp_server() -> Any:
             cc74=cc74,
             off_s=off_s,
             save_render_path=save_render_path,
+            overwrite=overwrite,
         )
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        preset_style="Style label; default: from the role.",
+        params="{name: value}, names and ranges from list_vital_parameters; add _hz, _ms, _s, _pct or _db for real units.",
+        wavetables="{'osc_1': built-in name or {name, frames}}, from list_vital_parameters.",
+        modulations="[{source, destination, amount, power?, bipolar?, stereo?, bypass?}]",
+        remove_modulations="[{source, destination?}] to disconnect.",
+        lfo_shapes="{'lfo_1': 'square'}, or {steps: [0..1]} or {points: [[x, y]]} as the shape.",
+    )
     def create_vital_preset(
         output_path: str,
         preset_name: str,
@@ -1519,11 +1601,11 @@ def create_mcp_server() -> Any:
         remove_modulations: list[dict[str, str]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
         lfo_shapes: dict[str, Any] | None = None,
-        overwrite: bool = True,
+        overwrite: bool = False,
         aupreset_path: str | None = None,
         vstpreset_path: str | None = None,
     ) -> dict[str, Any]:
-        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role (bass, chords, arpeggio, melody, pad) only sets how it plays (voice mode, polyphony, velocity). Enable at least one oscillator with a wavetable, route mod_wheel (CC 1, intensity) and slide (CC 74, character) anywhere, and give the 4 macros names (macro_names) and targets. lfo_shapes={'lfo_1': 'square'} (or steps/points) redraws an LFO. Accepts _hz/_ms/_s/_pct/_db or raw Vital keys, and optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
+        """Design an original .vital preset from a silent, neutral base: you choose every source, wavetable (built-in or custom frames), warp/FM, filter, envelope, LFO and FX. The role only sets how it plays (voice mode, polyphony, velocity). Enable at least one oscillator with a wavetable. mod_wheel (CC 1) and slide (CC 74) are the lanes Casal sends; route them, and macros, where the sound gains from it. `warnings` names what is left out."""
         return tool_create_vital_preset(
             output_path=output_path,
             preset_name=preset_name,
@@ -1541,7 +1623,18 @@ def create_mcp_server() -> Any:
             vstpreset_path=vstpreset_path,
         )
 
-    @mcp.tool()
+    @published(
+        mcp, "edit",
+        output_path="Where to write the result; default: the same file, in place.",
+        preset_name="New name.",
+        role="bass, chords, arpeggio, melody or pad; default: detected.",
+        preset_style="New style label.",
+        params="{name: value}, names and ranges from list_vital_parameters; add _hz, _ms, _s, _pct or _db for real units.",
+        wavetables="{'osc_1': built-in name or {name, frames}}, from list_vital_parameters.",
+        modulations="[{source, destination, amount, power?, bipolar?, stereo?, bypass?}]",
+        remove_modulations="[{source, destination?}] to disconnect.",
+        lfo_shapes="{'lfo_1': 'square'}, or {steps: [0..1]} or {points: [[x, y]]} as the shape.",
+    )
     def edit_vital_preset(
         preset_path: str,
         role: str | None = None,
@@ -1555,8 +1648,9 @@ def create_mcp_server() -> Any:
         remove_modulations: list[dict[str, str]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
         lfo_shapes: dict[str, Any] | None = None,
+        overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Edit an existing Pazo/user .vital preset (params, wavetables incl. custom frames, lfo_shapes, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Vital keys; checks integration only."""
+        """Change an existing Pazo/user .vital preset; whatever you do not name stays. Checks integration only: run validate_audio afterwards. For a new sound use create_vital_preset."""
         return tool_edit_vital_preset(
             preset_path=preset_path,
             role=role,
@@ -1570,40 +1664,62 @@ def create_mcp_server() -> Any:
             remove_modulations=remove_modulations,
             macro_names=macro_names,
             lfo_shapes=lfo_shapes,
+            overwrite=overwrite,
         )
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        role="Role to check it against; default: detected.",
+    )
     def describe_vital_preset(
         preset_path: str,
         role: str | None = None,
     ) -> dict[str, Any]:
-        """Inspect a Pazo/user .vital preset (human display units, active oscs, modulations, and JSON contract validation)."""
+        """Show what is inside a Pazo/user .vital preset: values in real units, active oscillators, modulations and contract errors. Use it before editing."""
         return tool_describe_vital_preset(preset_path=preset_path, role=role)
 
-    @mcp.tool()
-    def list_vital_parameters() -> dict[str, Any]:
-        """List Vital parameters (incl. warp/FM, spectral morph, all filter models and FX), display-unit suffixes, role defaults, built-in wavetables and the custom wavetable frame spec."""
-        return tool_list_vital_parameters()
+    @published(
+        mcp, "read",
+        prefix="Only names that start so, e.g. 'filter_1'.",
+        search="Only names or descriptions with this text.",
+    )
+    def list_vital_parameters(prefix: str = "", search: str = "") -> dict[str, Any]:
+        """List Vital parameters (incl. warp/FM, spectral morph, all filter models and FX), display-unit suffixes, role defaults, built-in wavetables and the custom wavetable frame spec. Call it before create_vital_preset or edit_vital_preset."""
+        return tool_list_vital_parameters(prefix, search)
 
-    @mcp.tool()
-    def list_arturia_parameters(instrument: str) -> dict[str, Any]:
-        """List normalized Arturia controls and MIDI CC mappings for a supported Arturia synth. Does not read or edit an open synth instance."""
-        return tool_list_arturia_parameters(instrument)
+    @published(
+        mcp, "read",
+        search="Only controls with this text; 'fx1_reverb' opens the settings of that effect.",
+    )
+    def list_arturia_parameters(instrument: str, search: str = "") -> dict[str, Any]:
+        """List the normalized controls of a supported Arturia synth and what each MIDI CC moves. With the synth installed, the plug-in itself adds labels, defaults, units (Hz, s, dB...) and the name of every switch position. `effects` describes the synth's built-in effects. Does not read or edit an open synth instance."""
+        return tool_list_arturia_parameters(instrument, search)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        output_path="File to write, .vstpreset or (macOS) .aupreset: absolute, or relative to ~/Music/Pazo.",
+        params="{control: value 0-1}, from list_arturia_parameters.",
+        source_path="Earlier Pazo preset to start from; default: the Default template.",
+    )
     def create_arturia_preset(
         instrument: str, output_path: str, preset_name: str, params: dict[str, Any],
         source_path: str | None = None, overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Author an original Arturia preset (.vstpreset; on macOS also AU .aupreset) from the installed Default template or a prior Valongo Audio preset, with reload checks, plus an AU render check on macOS."""
+        """Author an original Arturia preset from the installed Default template, or edit one Pazo made (source_path). Reloads the file to check it, and renders a note on macOS. To reuse a catalog preset as it is, use export_arturia_preset."""
         return tool_create_arturia_preset(instrument, output_path, preset_name, params, source_path, overwrite)
 
-    @mcp.tool()
+    @published(mcp, "read")
     def describe_arturia_preset(instrument: str, preset_path: str) -> dict[str, Any]:
-        """Inspect an Arturia .vstpreset or .aupreset file offline. Does not read an open synth instance."""
+        """Inspect an Arturia .vstpreset or .aupreset file offline: metadata and current values. Does not read an open synth instance."""
         return tool_describe_arturia_preset(instrument, preset_path)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        output_path="File to write, .vstpreset or (macOS) .aupreset: absolute, or relative to ~/Music/Pazo.",
+        preset_id="Catalog id; the surest choice.",
+        preset_name="Exact catalog name; fails if several share it.",
+        preset_path="Path the catalog gives.",
+    )
     def export_arturia_preset(
         instrument: str,
         output_path: str,
@@ -1612,22 +1728,30 @@ def create_mcp_server() -> Any:
         preset_path: str | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Export an indexed preset from the local Arturia catalog into a verified .vstpreset (on macOS also AU .aupreset) file without altering vendor metadata."""
+        """Export a preset of the local Arturia catalog, unchanged and with its own metadata, to a file a DAW can load. Find it first with list_catalog(category="arturia_presets"). Give one of preset_id, preset_path or preset_name."""
         return tool_export_arturia_preset(instrument, output_path, preset_id, preset_name, preset_path, overwrite)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        kind="Synth the source belongs to.",
+        preset_name="Name in the host; default: the preset's.",
+        instrument="Arturia synth name; required for kind 'arturia'.",
+    )
     def export_aupreset(
-        kind: str,
+        kind: Literal["vital", "surge", "reza", "arturia"],
         source_path: str,
         output_path: str,
         preset_name: str | None = None,
         instrument: str | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Convert a Vital (.vital), Surge XT (.fxp), Reza (.rezakit/.rezavoice), or Arturia (.vstpreset) preset into a reload-verified macOS Apple .aupreset plist for Audio Unit hosts."""
+        """Convert a Vital (.vital), Surge XT (.fxp), Reza (.rezakit/.rezavoice) or Arturia (.vstpreset) preset into an .aupreset for Audio Unit hosts such as Logic Pro, and check that it reloads. macOS only. For VST3 hosts use export_vstpreset."""
         return tool_export_aupreset(kind, source_path, output_path, preset_name, instrument, overwrite)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        kind="Synth the source belongs to.",
+    )
     def export_vstpreset(
         kind: Literal["vital", "surge", "reza"],
         source_path: str,
@@ -1637,7 +1761,18 @@ def create_mcp_server() -> Any:
         """Convert an existing Vital (.vital), Surge XT (.fxp) or Reza (.rezakit/.rezavoice) preset into a .vstpreset for VST3 hosts, on any OS. The sound and its author are kept. For Arturia use export_arturia_preset."""
         return tool_export_vstpreset(kind, source_path, output_path, overwrite)
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        source_path="Song file: absolute, or relative to ~/Music/Pazo.",
+        output_path="The .mid to write: absolute, or relative to ~/Music/Pazo.",
+        track="Casal track, by name or number, in a song with several.",
+        kit_path="Trado note map to apply.",
+        bpm="Tempo, 20-999; default: the song's, or 120.",
+        time_sig="Time signature, e.g. '7/8'.",
+        bars="Bars to render, 1-9999; default: the song's own length.",
+        events_json_path="Also write the raw events to this .json.",
+        plugin="Only if the file extension does not tell.",
+    )
     def export_midi(
         source_path: str,
         output_path: str,
@@ -1650,12 +1785,22 @@ def create_mcp_server() -> Any:
         plugin: Literal["trado", "casal"] | None = None,
         overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Export a Trado (.tradosong/.song) or Casal (.casalsong) song to a .mid file with the plugins' real engine (`pazo-midi render`), on macOS, Windows and Linux. In a Casal song with several tracks, `track` (name or number) picks one. `kit_path` applies a Trado note map. To export what was edited live, first write the .tradosong/.casalsong from the open session, then call this."""
+        """Export a Trado (.tradosong/.song) or Casal (.casalsong) song to a .mid file with the plugins' real engine, on macOS, Windows and Linux. To export what was edited live, first write the .tradosong/.casalsong from the open session, then call this."""
         return tool_export_midi(
             source_path, output_path, track, kit_path, bpm, time_sig, bars, events_json_path, plugin, overwrite
         )
 
-    @mcp.tool()
+    @published(
+        mcp, "replace",
+        target_version="Surge XT version that must open it; default: the installed one.",
+        category="Browser category; default: from the role.",
+        params="{name: value}, names and ranges from list_surge_parameters; add _hz, _ms, _s, _pct or _db for real units.",
+        wavetables="{'osc1': built-in name or {name, frames}}, from list_surge_parameters.",
+        fx="{slot: {type, params}}, slot a1-a4, b1-b4 (scene inserts), s1-s4 (sends), g1-g4 (global); params from list_surge_parameters(effect=...).",
+        modulations="[{source, destination, depth, source_index?, muted?}]",
+        remove_modulations="[{source, destination, source_index?}] to disconnect.",
+        formulae="{'lfo1': Lua source that defines process(state)}.",
+    )
     def create_surge_preset(
         output_path: str,
         preset_name: str,
@@ -1668,11 +1813,13 @@ def create_mcp_server() -> Any:
         modulations: list[dict[str, Any]] | None = None,
         remove_modulations: list[dict[str, Any]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
-        overwrite: bool = True,
+        overwrite: bool = False,
         aupreset_path: str | None = None,
         vstpreset_path: str | None = None,
+        target_version: Literal["1.3.4", "1.4.2"] | None = None,
+        formulae: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """Design an original Surge XT .fxp preset from a neutral Scene A (no filter): choose every oscillator algorithm (classic, modern, wavetable, window, fm2, fm3, string, twist, alias, sh_noise, sine), optional synthesized .wt wavetables (built-in names or custom frames embedded directly in the .fxp), FM routing, ring mod, noise, filters, waveshaper, envelopes, LFOs and FX. The role (bass, chords, arpeggio, melody, pad) only sets how it plays (voice mode, polyphony, velocity). Set oscN_type (or pass wavetables) for every unmuted oscillator, route mod_wheel (CC 1, intensity) and macro3 (CC 74, character) anywhere, and name Macros 1-4 (macro_names). Accepts optional aupreset_path / vstpreset_path for direct .aupreset / .vstpreset export."""
+        """Design an original Surge XT .fxp preset from a neutral patch (no filter), with one scene or two (scene_mode): choose every oscillator algorithm (classic, modern, wavetable, window, fm2, fm3, string, twist, alias, sh_noise, sine), optional synthesized .wt wavetables (built-in names or custom frames embedded directly in the .fxp), FM routing, ring mod, noise, filters, waveshaper, envelopes, LFOs and FX. The role only sets how it plays (voice mode, polyphony, velocity). Set oscN_type (or pass wavetables) for every unmuted oscillator. mod_wheel (CC 1) and macro3 (CC 74) are the lanes Casal sends; route them, and other macros, where the sound gains from it. `warnings` names what is left out."""
         return tool_create_surge_preset(
             output_path=output_path,
             preset_name=preset_name,
@@ -1688,9 +1835,23 @@ def create_mcp_server() -> Any:
             overwrite=overwrite,
             aupreset_path=aupreset_path,
             vstpreset_path=vstpreset_path,
+            target_version=target_version,
+            formulae=formulae,
         )
 
-    @mcp.tool()
+    @published(
+        mcp, "edit",
+        output_path="Where to write the result; default: the same file, in place.",
+        preset_name="New name.",
+        role="bass, chords, arpeggio, melody or pad; default: detected.",
+        category="New browser category.",
+        params="{name: value}, names and ranges from list_surge_parameters; add _hz, _ms, _s, _pct or _db for real units.",
+        wavetables="{'osc1': built-in name or {name, frames}}, from list_surge_parameters; null clears one.",
+        fx="{slot: {type, params}}, slot a1-a4, b1-b4 (scene inserts), s1-s4 (sends), g1-g4 (global); params from list_surge_parameters(effect=...).",
+        modulations="[{source, destination, depth, source_index?, muted?}]",
+        remove_modulations="[{source, destination, source_index?}] to disconnect.",
+        formulae="{'lfo1': Lua source that defines process(state)}.",
+    )
     def edit_surge_preset(
         preset_path: str,
         role: str | None = None,
@@ -1704,8 +1865,10 @@ def create_mcp_server() -> Any:
         modulations: list[dict[str, Any]] | None = None,
         remove_modulations: list[dict[str, Any]] | None = None,
         macro_names: dict[str, str] | list[str] | None = None,
+        formulae: dict[str, str] | None = None,
+        overwrite: bool = False,
     ) -> dict[str, Any]:
-        """Edit an existing Pazo/user Surge XT .fxp preset (params, embedded .wt wavetables, FX, modulations, macro_names) using display units (_hz/_ms/_s/_pct/_db) or raw Surge XT XML tags; checks integration only."""
+        """Change an existing Pazo/user Surge XT .fxp preset; whatever you do not name stays, its Surge version included. Checks integration only: run validate_audio afterwards. For a new sound use create_surge_preset."""
         return tool_edit_surge_preset(
             preset_path=preset_path,
             role=role,
@@ -1719,32 +1882,49 @@ def create_mcp_server() -> Any:
             modulations=modulations,
             remove_modulations=remove_modulations,
             macro_names=macro_names,
+            formulae=formulae,
+            overwrite=overwrite,
         )
 
-    @mcp.tool()
+    @published(
+        mcp, "read",
+        role="Role to check it against; default: detected.",
+    )
     def describe_surge_preset(
         preset_path: str,
         role: str | None = None,
     ) -> dict[str, Any]:
-        """Inspect a Pazo/user Surge XT .fxp preset (Macro Front Panel, embedded wavetables, FX rack, active oscs, modulations, and contract validation)."""
+        """Show what is inside a Pazo/user Surge XT .fxp preset: macros, embedded wavetables, FX rack, active oscillators, modulations and contract errors. Use it before editing."""
         return tool_describe_surge_preset(preset_path=preset_path, role=role)
 
-    @mcp.tool()
-    def list_surge_parameters() -> dict[str, Any]:
-        """List curated Surge XT parameters, osc/filter/FX enums, built-in & custom .wt wavetable specs, display-unit suffixes, and UI layout conventions."""
-        return tool_list_surge_parameters()
+    @published(
+        mcp, "read",
+        target_version="Surge XT version to describe; default: the installed one, or portable 1.3.4 if uncertain.",
+        effect="One effect type: returns the names, raw ranges and units of its p0..p11.",
+        search="Only names or descriptions with this text.",
+    )
+    def list_surge_parameters(target_version: Literal["1.3.4", "1.4.2"] | None = None, effect: str | None = None, search: str = "") -> dict[str, Any]:
+        """List Surge XT parameters, types, wavetables and units. Call it before create_surge_preset or edit_surge_preset."""
+        return tool_list_surge_parameters(target_version, effect, search)
 
-    @mcp.tool(**text_result)
+    @published(mcp, "read", text=True)
     def read_live_session() -> str:
         """Pull open Casal, Trado and Reza instances over Link. Returns a compact `view` with edit paths and `hidden` content per received snapshot. If `status` is `partial`, inspect the track errors and pull again before editing."""
         return _compact_json(tool_read_live_session())
 
-    @mcp.tool(**text_result)
+    @published(
+        mcp, "read", text=True,
+        id="Instance id from read_live_session.",
+        part="Part number in the view; for Reza, 'master' or a voice 0-15.",
+    )
     def read_live_part(id: str, part: int | str) -> str:  # noqa: A002
-        """One whole part of a pulled instance, only when the view is not enough: every Casal lane or Trado row uncut; for Reza `part` is "master" or a voice index 0..15. Reads memory, never the plugin."""
+        """One whole part of a pulled instance, only when the view is not enough: every Casal lane or Trado row uncut. Reads memory, never the plugin: call read_live_session first."""
         return _compact_json(tool_read_live_part(id, part))
 
-    @mcp.tool(**text_result)
+    @published(
+        mcp, "edit", text=True,
+        edits="[{id, ops}], [{id, path}] or [{id, payload}], one entry per instance; ids from read_live_session.",
+    )
     @_described(
         'Edit live instances in one all-or-nothing push: [{"id", "ops": [...]}]. Ops: {"op":"set","path","value"}, '
         '{"op":"copy","from","path"}, {"op":"clear","path"}, {"op":"add_part","from":"2","name"?} (copy appended at the end), '
@@ -1759,7 +1939,10 @@ def create_mcp_server() -> Any:
     def apply_live_edit(edits: list[dict[str, Any]]) -> str:
         return _compact_json(tool_apply_live_edit(edits=edits))
 
-    @mcp.tool(**text_result)
+    @published(
+        mcp, "edit", text=True,
+        edit_id="The edit_id apply_live_edit returned.",
+    )
     def revert_live_edit(edit_id: str) -> str:
         """Undo one apply_live_edit(edit_id) batch on every instance it touched; never overwrites later user or Pazo edits."""
         return _compact_json(tool_revert_live_edit(edit_id=edit_id))

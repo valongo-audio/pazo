@@ -38,7 +38,7 @@ The dedicated map and song commands share the same local checks across MCP and C
 
 ## Save, stage and load
 
-- Map creation and song generation require new output paths and refuse an existing file. They publish only after validation. `write_workspace_file` has its own `overwrite` parameter, defaulting to `true`.
+- Map creation and song generation require new output paths and refuse an existing file. They publish only after validation. `write_workspace_file` also refuses an existing file unless `overwrite=true`.
 
 - MCP exposes `save_to_library(path, folder="", overwrite=False, instance_channel=None)`. Call it when the musician asks to keep a file in Trado; `folder` is the genre of a style. The rest of this section is about note maps. The CLI accepts `pazo trado map load <map.xml>`. It also accepts `--instance-channel` for inherited routes and `--overwrite` for confirmed replacement.
 - Pazo validates the source `TRADOKIT` XML and MIDI routes on each call and copies those bytes to `<valongo_app_support_dir>/Trado/Kits/<stem>.xml`. The filename stem must be compatible with Trado's menu lookup and is limited to 48 characters. Pazo fixes the `.xml` extension for Trado's listing and rejects symlinks or junctions along the destination directory path and non-regular entries at the destination.

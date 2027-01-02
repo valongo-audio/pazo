@@ -572,13 +572,12 @@ class VitalBuilderTest(unittest.TestCase):
         errs = validate_vital_preset(brand_leak, role="bass")
         self.assertTrue(any("brand" in e.lower() for e in errs))
 
-        # Reject MPE on, wrong pitch_bend_range, wrong macro
+        # Reject MPE on and no source
         broken = copy.deepcopy(good)
-        broken["macro1"] = ""
-        broken["settings"]["mpe"] = 1.0
-        broken["settings"]["pitch_bend_range"] = 12.0
+        broken["settings"]["mpe_enabled"] = 1.0
+        broken["settings"]["osc_1_on"] = broken["settings"]["osc_2_on"] = broken["settings"]["osc_3_on"] = 0.0
         errs = validate_vital_preset(broken, role="bass")
-        self.assertGreaterEqual(len(errs), 3)
+        self.assertEqual(len(errs), 2, errs)
         with self.assertRaises(VitalValidationError):
             build_vital_clap_preset(broken, role="bass")
 

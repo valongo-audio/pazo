@@ -1,4 +1,4 @@
-"""What `pazo doctor` says about Arturia: readiness for authoring, version drift and audio checks."""
+"""What `pazo doctor` says about Arturia: readiness for authoring, in any version, and audio checks."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pazo.arturia_catalog import AUTHORING_VERSIONS, ArturiaCatalog
 def _instrument(name: str, version: str) -> dict:
     return {
         "name": name, "path": f"/x/{name}.vst3", "version": version, "preset_count": 1,
-        "authoring_supported": AUTHORING_VERSIONS.get(name) == version, "license_status": "unchecked",
+        "authoring_supported": name in AUTHORING_VERSIONS, "license_status": "unchecked",
     }
 
 
@@ -34,13 +34,10 @@ def run(tmp_path, monkeypatch, capsys):
     return _run
 
 
-def test_counts_and_version_warning(run) -> None:
-    report, out = run([*VERIFIED, UPDATED, CATALOG_ONLY], au=("Mini V4", "Jun-6 V"))
-    assert "Arturia: 4 instruments (2 ready for authoring, 2 catalog-only), 0 presets" in out
-    assert report["arturia"]["version_mismatches"] == [
-        {"name": "DX7 V", "installed": "9.9.9", "verified": AUTHORING_VERSIONS["DX7 V"]}
-    ]
-    assert out.count("is catalog-only") == 1 and "[WARN] DX7 V 9.9.9" in out
+def test_counts_every_version_without_a_warning(run) -> None:
+    report, out = run([*VERIFIED, UPDATED, CATALOG_ONLY], au=("Mini V4", "Jun-6 V", "DX7 V"))
+    assert "Arturia: 4 instruments (3 ready for authoring, 1 catalog-only), 0 presets" in out
+    assert "9.9.9" not in out and "version_mismatches" not in report["arturia"]
     audio = report["audio_validation"]["by_type"]["arturia"]
     assert audio["available"] and "No Audio Unit" not in audio["reason"]
     assert "arturia  (.vstpreset / .aupreset)" in out
@@ -53,7 +50,7 @@ def test_a_missing_audio_unit_is_named(run) -> None:
 
 
 @pytest.mark.parametrize(("instruments", "au", "swiftc", "reason"), [
-    ([UPDATED], ("DX7 V",), "/usr/bin/swiftc", "verified for authoring"),
+    ([CATALOG_ONLY], (), "/usr/bin/swiftc", "can create presets for"),
     (VERIFIED, (), "/usr/bin/swiftc", "No Audio Unit installed"),
     (VERIFIED, ("Mini V4", "Jun-6 V"), None, "swiftc"),
 ])

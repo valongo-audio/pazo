@@ -33,9 +33,11 @@ from .builders.reza_state import (
     RezaBuildOptions,
     build_reza_state_xml,
 )
-from .builders.surge_state import find_unsafe_global_modulations, load_surge_fxp_parts
+from .builders.surge_state import find_unsafe_global_modulations, load_surge_fxp_payload
 from .paths import get_au_component_checks, normalize_platform
 from .state_packers import pack_surge_sub3
+from .surge_version import (LEGACY_SURGE_REVISION, SURGE_134_NATIVE_REVISION, SURGE_14_REVISION,
+                            read_surge_version, supports_surge_14)
 
 DEFAULT_SAMPLE_RATE = 48000
 
@@ -168,15 +170,16 @@ func renderWarmup(_ frames: Int) {
     }
 }
 
-func resetMidiAndDsp() {
-    let msgs: [[UInt8]] = [
+func resetMidiAndDsp(_ kind: String) {
+    var msgs: [[UInt8]] = [
         [0xB0, 120, 0],
         [0xB0, 123, 0],
         [0xB0, 121, 0],
         [0xB0, 1, 0],
-        [0xB0, 74, 0],
         [0xE0, 0, 64],
     ]
+    // Arturia maps CC 74 straight to a control such as the cutoff: a zero here would edit the sound.
+    if kind != "arturia" { msgs.append([0xB0, 74, 0]) }
     for msg in msgs {
         var bytes = msg
         midiBlock(AUEventSampleTimeImmediate, 0, bytes.count, &bytes)
@@ -196,8 +199,9 @@ var lastStatePath: String? = nil
 var cachedState: [String: Any]? = nil
 
 func loadState(kind: String, path: String) {
-    if path == lastStatePath, let cached = cachedState {
-        resetMidiAndDsp()
+    // Arturia edits its parameters on a CC, so each job needs the whole load, not the short one.
+    if kind != "arturia", path == lastStatePath, let cached = cachedState {
+        resetMidiAndDsp(kind)
         if kind != "reza" {
             au.fullState = cached
             RunLoop.main.run(until: Date().addingTimeInterval(0.015))
@@ -206,7 +210,7 @@ func loadState(kind: String, path: String) {
         return
     }
     if lastStatePath != nil {
-        resetMidiAndDsp()
+        resetMidiAndDsp(kind)
     }
     guard let raw = FileManager.default.contents(atPath: path) else {
         fail("cannot read state file \(path)")
@@ -425,6 +429,21 @@ def check_au_availability(
     return True, f"Ready ({comp})."
 
 
+def surge_au_version(*, platform_name: str | None = None) -> str | None:
+    component = find_au_component("surge", platform_name=platform_name)
+    return read_surge_version(component, platform_name=platform_name) if component else None
+
+
+def check_surge_au_revision(revision: int, *, platform_name: str | None = None) -> None:
+    if revision <= LEGACY_SURGE_REVISION or normalize_platform(platform_name) != "darwin":
+        return
+    installed = surge_au_version(platform_name=platform_name)
+    if installed == "1.3.4" and revision <= SURGE_134_NATIVE_REVISION:
+        return
+    if revision > SURGE_14_REVISION or not supports_surge_14(installed):
+        raise AuUnavailableError(f"Patch revision {revision} requires a verified compatible Surge XT AU; installed version is {installed or 'unknown or missing'}.")
+
+
 def ensure_au_host_binary(*, platform_name: str | None = None) -> Path:
     """Compile the minimal Swift AU host into the user cache on first use and return its path."""
     plat = normalize_platform(platform_name)
@@ -483,13 +502,16 @@ def prepare_vital_au_state(preset_path: str | Path, *, deterministic_render: boo
     return json.dumps(data, separators=(",", ":")).encode("utf-8") + b"\x00"
 
 
-def prepare_surge_au_state(preset_path: str | Path, *, deterministic_render: bool = True) -> bytes:
+def prepare_surge_au_state(preset_path: str | Path, *, deterministic_render: bool = True,
+                           platform_name: str | None = None) -> bytes:
     """Build Surge XT's `jucePluginState` `sub3` chunk with embedded wavetables and optional deterministic retrigger."""
-    xml_str, wavetables, _ = load_surge_fxp_parts(preset_path)
+    xml_str, wavetables, trailing = load_surge_fxp_payload(preset_path)
     try:
         root = ET.fromstring(xml_str)
     except ET.ParseError:
-        return pack_surge_sub3(xml_str, wavetables=wavetables or None)
+        return pack_surge_sub3(xml_str, wavetables=wavetables or None, trailing=trailing)
+
+    check_surge_au_revision(int(root.get("revision", str(LEGACY_SURGE_REVISION))), platform_name=platform_name)
 
     unsafe = find_unsafe_global_modulations(root)
     if unsafe:
@@ -513,7 +535,7 @@ def prepare_surge_au_state(preset_path: str | Path, *, deterministic_render: boo
             xml_str = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(
                 root, encoding="unicode"
             )
-    return pack_surge_sub3(xml_str, wavetables=wavetables or None)
+    return pack_surge_sub3(xml_str, wavetables=wavetables or None, trailing=trailing)
 
 
 def prepare_reza_kit_au_state(
@@ -1077,7 +1099,7 @@ def export_preset_to_aupreset(
     if key == "vital":
         state_bytes = prepare_vital_au_state(src, deterministic_render=False)
     elif key == "surge":
-        state_bytes = prepare_surge_au_state(src, deterministic_render=False)
+        state_bytes = prepare_surge_au_state(src, deterministic_render=False, platform_name=platform_name)
     elif key == "reza":
         text = src.read_text(encoding="utf-8", errors="ignore")
         if text.lstrip().startswith("<REZA_VOICE"):

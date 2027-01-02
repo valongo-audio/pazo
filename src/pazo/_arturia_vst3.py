@@ -76,6 +76,16 @@ class ClassInfo2(C.Structure):
                 ('sdkVersion', C.c_char * 64)]
 
 
+class ParameterInfo(C.Structure):
+    _fields_ = [('id', C.c_uint32), ('title', C.c_uint16 * 128), ('shortTitle', C.c_uint16 * 128),
+                ('units', C.c_uint16 * 128), ('stepCount', C.c_int32), ('defaultNormalizedValue', C.c_double),
+                ('unitId', C.c_int32), ('flags', C.c_int32)]
+
+
+def _text(buffer) -> str:
+    return bytes(buffer).decode('utf-16-le', errors='replace').split('\0')[0].strip()
+
+
 class MemoryStream:
     """An IBStream implementation kept alive for the duration of a native call."""
 
@@ -286,6 +296,33 @@ def open_component(bundle: Path):
     return library, _cid_to_fuid_hex(cid), component, controller
 
 
+def describe_parameters(bundle: Path, state: bytes, steps: dict[str, int | None]) -> tuple[dict, bytes]:
+    """What the plug-in itself says of the parameters in `steps`, with `state` loaded.
+
+    `text` is the value it displays at every position of a switch, or at 0, 1/4, 1/2, 3/4 and 1. The state comes back as
+    the plug-in saves it.
+    """
+    _library, _cid, component, controller = open_component(bundle)
+    set_state(component, 12, state, 'IComponent::setState')
+    set_state(controller, 5, state, 'IEditController::setComponentState')
+    read_info = method(controller, 9, Result, C.c_int32, C.POINTER(ParameterInfo))
+    to_text = method(controller, 10, Result, C.c_uint32, C.c_double, C.POINTER(C.c_uint16 * 128))
+    value_of = method(controller, 14, C.c_double, C.c_uint32)
+    found = {}
+    for index in range(method(controller, 8, C.c_int32)()):
+        info = ParameterInfo()
+        if read_info(index, C.byref(info)) != 0 or str(info.id) not in steps:
+            continue
+        count = steps[str(info.id)] or 4
+        shown = []
+        for position in range(count + 1):
+            buffer = (C.c_uint16 * 128)()
+            shown.append(_text(buffer) if to_text(info.id, position / count, C.byref(buffer)) == 0 else '')
+        found[str(info.id)] = {'label': _text(info.title), 'unit': _text(info.units), 'value': value_of(info.id),
+                               'steps': info.stepCount, 'text': shown}
+    return found, get_state(component, 13, 'IComponent::getState')
+
+
 def _hard_exit(code: int = 0):
     """End the process without global teardown: it aborts on macOS and deadlocks in DllMain on Windows."""
     sys.stdout.flush()
@@ -303,6 +340,12 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--inspect':
         payload = inspect_bundle(Path(sys.argv[2]))
         sys.stdout.write(json.dumps(payload))
+        _hard_exit()
+    if len(sys.argv) == 6 and sys.argv[1] == '--parameters':
+        bundle, state, request, output = map(Path, sys.argv[2:])
+        found, saved = describe_parameters(bundle, state.read_bytes(), json.loads(request.read_text(encoding='utf-8')))
+        output.write_text(json.dumps(found), encoding='utf-8')
+        output.with_suffix('.state').write_bytes(saved)
         _hard_exit()
     bundle, comp_input, cont_input, result_dir = map(Path, sys.argv[1:])
     library, cid, component, controller = open_component(bundle)

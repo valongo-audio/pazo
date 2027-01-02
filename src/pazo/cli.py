@@ -11,6 +11,8 @@ from pathlib import Path
 from . import __version__
 from .builders import (
     load_surge_fxp_parts,
+    surge_preset_warnings,
+    vital_preset_warnings,
     casal_scale_warnings,
     validate_casal_song,
     validate_reza_voice_xml,
@@ -184,6 +186,10 @@ def cmd_doctor() -> int:
     report = run_doctor()
     print(f"pazo {report['version']} — environment check")
     print(f"  Available synths: {', '.join(report['available_synths']) or '(none)'}")
+    surge = report.get("surge", {})
+    if surge.get("plugins"):
+        print(f"  Surge XT: {surge['version'] or 'mixed or unknown version'}; "
+              f"authoring profile {surge['authoring_profile']} (revision {surge['patch_revision']})")
     arturia = report.get("arturia", {})
     instruments = len(arturia.get("instruments", []))
     split = (
@@ -191,11 +197,6 @@ def cmd_doctor() -> int:
         if instruments else ""
     )
     print(f"  Arturia: {instruments} instruments{split}, {arturia.get('preset_count', 0)} presets")
-    for item in arturia.get("version_mismatches", []):
-        print(
-            f"  [WARN] {item['name']} {item['installed']} is catalog-only: "
-            f"Pazo creates presets only for the verified version {item['verified']}."
-        )
     if arturia.get("warning"):
         print(f"    {arturia['warning']}")
     print("\nPrerequisites:")
@@ -281,7 +282,7 @@ def detect_and_validate_asset_with_warnings(
                 preset_path=p,
                 allow_factory_casal_author=not strict_author,
             ),
-            [],
+            vital_preset_warnings(data, preset_path=p),
         )
 
     if suffix == ".fxp":
@@ -289,7 +290,11 @@ def detect_and_validate_asset_with_warnings(
             xml_text, wavetables, _ = load_surge_fxp_parts(p)
         except Exception as exc:  # noqa: BLE001
             return "surge", [f"Invalid Surge XT .fxp: {exc}"], []
-        return "surge", validate_surge_patch(xml_text, preset_path=p, wavetables=wavetables), []
+        errors = validate_surge_patch(xml_text, preset_path=p, wavetables=wavetables)
+        try:
+            return "surge", errors, surge_preset_warnings(ET.fromstring(xml_text), preset_path=p)
+        except ET.ParseError:
+            return "surge", errors, []
 
     if suffix == ".rezavoice":
         text = p.read_text(encoding="utf-8")
@@ -502,7 +507,7 @@ def _cmd_arturia(args: argparse.Namespace) -> int:
         if args.arturia_command == "catalog":
             result = tool_list_catalog("arturia_instruments" if args.instruments else "arturia_presets", args.query, args.limit)
         elif args.arturia_command == "params":
-            result = list_arturia_parameters(args.instrument)
+            result = list_arturia_parameters(args.instrument, search=args.search)
         elif args.arturia_command == "describe":
             result = describe_arturia_preset(args.instrument, args.preset)
         elif args.arturia_command == "export":
@@ -532,6 +537,7 @@ def _add_arturia_commands(sub: argparse._SubParsersAction) -> None:
     catalog.add_argument("--limit", type=int, default=15)
     parameters = commands.add_parser("params", help="List supported normalized controls")
     parameters.add_argument("instrument")
+    parameters.add_argument("--search", default="", help="Only controls whose name contains this text")
     describe = commands.add_parser("describe", help="Inspect an Arturia .vstpreset")
     describe.add_argument("instrument")
     describe.add_argument("preset")
@@ -649,7 +655,7 @@ def _main(argv: list[str] | None = None) -> int:
     p_midi.add_argument("--out", required=True, help="Output .mid path")
     p_midi.add_argument("--track", help="Casal track, by name or number")
     p_midi.add_argument("--kit", help="Trado note map to apply")
-    p_midi.add_argument("--bpm", type=float, help="Tempo (20 to 999)")
+    p_midi.add_argument("--bpm", type=float, help="Tempo (20 to 999; default: the song's, or 120)")
     p_midi.add_argument("--time-sig", help="Time signature, for example 4/4 or 7/8")
     p_midi.add_argument("--bars", type=int, help="Number of bars to render")
     p_midi.add_argument("--events-json", help="Also write the raw events as .json")

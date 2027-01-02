@@ -1,6 +1,16 @@
 # Surge XT Empirical Authoring Reference
 
-Empirically verified parameter scales, modulation traps, gain-staging facts and the full synthesis palette for **Surge XT 1.3.x** (`<patch revision="22">`, compatible with `create_surge_preset` and `edit_surge_preset` in `pazo-mcp`).
+Verified parameter scales, traps and the full synthesis palette of **Surge XT 1.3.4 and 1.4.2**. The tables say what exists and how it behaves; none is a recommendation. The common scales below apply to the portable authoring revision 22 and the 1.4.2 revision 32. `list_surge_parameters()` is authoritative for the detected target.
+
+## Surge XT version-specific synthesis
+
+- **Version selection:** `doctor().surge` lists each installed CLAP, VST3 and AU version and the common `authoring_profile`. Creation defaults to this profile. `list_surge_parameters(target_version="1.3.4")` and `create_surge_preset(target_version="1.3.4", ...)` explicitly select the portable format. Use `"1.4.2"` for a confirmed recipient. Existing presets keep their own revision on edit, including presets saved natively by Surge. A newer preset requires a compatible AU for real audio validation.
+- **Filters (1.4.2):** `xpander` (subtypes 0–14), `fast_svf` (0–8) and the Cascade SVF models. `vintage_ladder` gains Type 3 and Type 3 Compensated (subtypes 4 and 5). `list_surge_parameters().filter_subtypes` gives names in numerical order. Select the model and applicable subtype together.
+- **Wavetable engine (1.4.2):** new patches default to corrected Morph playback. For an explicitly legacy sound use `osc1_param0: {"value": 0.4, "legacy_mode": true}`. On 1.3.4 use scalar controls and embedded mathematical `.wt` frames. A custom 1.4.2 wavetable can include `lua_script` alongside the authored `frames`; the source is embedded for regeneration with Surge's native Wavetable Script Editor. Pazo renders the supplied frames and does not execute Lua wavetable code.
+- **Modern oscillator (1.4.2):** `osc1_param0: {"value": 0.7, "enabled": true}`, `osc1_param1: {"value": 0.0, "enabled": false}`, `osc1_param2: {"value": 0.2, "third_wave": "sine", "sub_octaves": 2, "enabled": true}`. The third wave can be `triangle`, `square` or `sine`; `sub_octaves` is 0, 1 or 2. Use scalar values for the portable profile. The corrected Sine shape list includes 28–31 for the legacy TX waveforms.
+- **Effects (1.4.2):** `fx={"a1": {"type": "floaty_delay", "params": {"p10": 0.2}}}` gives a floating delay with the version's native defaults. `fx={"g1": {"type": "convolution", "params": {"p8": 0.2}, "ir": {"name": "Small Hall", "decay_s": 0.8, "duration_s": 0.8, "seed": 13, "stereo": true}}}` embeds an original mathematical IR. Alternatively provide normalized `left` and optional `right` sample arrays and `sample_rate`. No factory IR is needed. Call `list_surge_parameters(effect="floaty_delay")` or `list_surge_parameters(effect="convolution")` for names, raw ranges and units. Preserve existing native IRs and snapshots when editing/exporting. A new IR can be inserted or replaced in a Pazo-authored binary block; native compressed blocks can be edited in place for FX parameter changes and need Surge's editor for IR replacement.
+- **Formula (both profiles):** `formulae={"lfo3": "function process(state) state.output = math.sin(state.phase * 6.28318530718) return state end"}` assigns an original plain-text Lua Formula. Use `lfo1..6` for voice slots and `slfo1..6` for scene slots. Set the selected LFO's magnitude intentionally when it controls Formula amplitude. Modulation routes accept zero-based `source_index`; the portable profile has 8 outputs and the 1.4.2 profile has 16. Use an array in `state.output` for multiple outputs. Keep scripts mathematical, sandbox-compatible and self-contained. Only use 1.4-specific state fields when targeting 1.4.2.
+- Re-render affected presets on the installed version. 1.4.2 repairs modulation in the Waveshaper effect and regressions in Neuron and Phaser, so older rendered audio may differ.
 
 ## 1. Verified Display-Unit & Raw XML Parameter Scales
 
@@ -19,40 +29,49 @@ A parameter or modulation target that Surge XT does not have is rejected with th
 ## 2. Empirical Surge XT Rules & Traps (Verified in Real CLAP Audio)
 
 ### 2.1 `a_vca_velsense` Sign
-- **Negative dB (`-24 .. -3 dB`)** makes soft velocities (`v = 60`) quieter than loud notes (`v = 100..127`), the usual velocity response.
+- **Negative dB** makes soft notes quieter than loud ones. `0` ignores velocity.
 - **Positive dB** inverts it: `v = 60` sounds louder than `v = 100`.
 
-### 2.2 `CC 74` With `mpeEnabled = 0`
-- Surge XT's `Timbre` modsource (`29`) only responds to `CC 74` when MPE is enabled.
-- Because the zero-config MIDI contract keeps `mpeEnabled = 0` (Channel 1), `create_surge_preset` embeds `<customcontrol_map><c p="2" v="74" /></customcontrol_map>` + `<customcontrol_chan_map><ch p="2" v="-1" /></customcontrol_chan_map>` in `<dawExtraState>` so **Channel 1 `CC 74` drives `Macro 3` (source `9`) directly with zero MIDI Learn**.
-- Wire `macro3` to whatever changes the sound's character or space (FM depth, shape, fold, sends, resonance, width…) — anything wired to `Macro 3` responds automatically to `CC 74`.
+### 2.2 `CC 74`, Macros & MPE
+- The `timbre` source (`29`) answers `CC 74` only with MPE on, and Pazo's presets keep `mpeEnabled = 0` because Casal plays one channel. So `create_surge_preset` writes a `customcontrol_map` that puts **`CC 74` on `macro3`** with no MIDI Learn.
+- Surge XT's own map puts the other macros on `CC 41` (1), `42` (2), `44` (4), `45` (5), `46` (6), `47` (7) and `48` (8).
 
-### 2.3 Modulation Headroom Budgeting
-- In Surge XT, modulation depths on `filter1_cutoff` are in **semitones** (`+12` = 1 octave, `+36` = 3 octaves). The same budgeting idea applies to any target (FM depth, shape, drive): leave room above the resting value so velocity and `CC 1` both stay audible.
-- **Avoid saturating cutoff at `v = 100`:** at `v = 100` (`vel = 0.79`), a `velocity -> filter1_cutoff` depth of `+48 st` already adds `+38 st` (~3.2 octaves), leaving little high-frequency headroom for `CC 1` (`0 → 127`).
-- **Opening a low-pass needs something to let through:** if the source has few partials above the resting cutoff, `CC 1 → cutoff` changes nothing and `validate_audio` fails that lane.
-- **If you use a low-pass for this:** a resting cutoff a few octaves below the top, velocity at `+24 .. +30 st` and `mod_wheel` at `+44 .. +52 st` keeps both responses audible.
+### 2.3 Modulation Depth
+- Depths use the target's own scale: on `filter1_cutoff` they are **semitones** (`+12` = 1 octave).
+- Everything routed to one target adds up. Once the sum passes the end of its range, the next lane changes nothing: `velocity → filter1_cutoff` at `+48 st` already adds `+38 st` at `v = 100`.
+- A filter that opens is heard only if the source has partials above the resting cutoff.
 
 ### 2.4 Gain Staging & Conditioner
-- Surge XT's raw scene output sits naturally quieter than Vital (~10 dB lower at init); `a_vca_level`, `a_level_pfg` and `volume_db` set its level.
+- A new patch comes out about 10 dB below a new Vital one; `a_vca_level`, `a_level_pfg` and `volume_db` set its level.
 - **Conditioner auto-makeup trap:** setting Conditioner threshold (`p4`) deeply negative (e.g. `-10 dB`) triggers auto-makeup gain that can spike note-on transients above `1.0` before its envelope catches up; `p4 = 0.0` avoids it.
-- **Avoid excessive `a_level_pfg` (`> 10 dB`)** before `waveshaper`, which generates static bright harmonics even when Filter 1 is closed and flattens velocity/CC 1 spectral travel.
+- `a_level_pfg` above about `10 dB` into the waveshaper adds constant bright harmonics, even with Filter 1 closed, so cutoff movement is heard less.
 
 ### 2.5 Verified Modsource IDs
-`1` = Velocity, `2` = Keytrack, `5` = Pitch Bend, `6` = Mod Wheel (`CC 1`), `7..14` = Macro 1..8 (`9` = Macro 3, which receives `CC 74`), `15` = Amp EG, `16` = Filter EG, `17..22` = Voice LFO 1..6, `23` = Scene LFO 1, `29` = Timbre (MPE only), `30` = Release Velocity. `lfo1..3` and `slfo1` have names; pass voice LFO 4–6 as numbers (`20..22`).
-- **Scene vs. global destinations:** voice-only sources (`velocity`, `keytrack`, `amp_eg`, `filter_eg`, `lfo1..6`, `timbre`, `release_velocity`) must target Scene A/B parameters (`a_*`/`b_*`, e.g. `scene_volume` / `a_volume`, never global `volume` or `fx*_p*`); global/FX parameters only accept global/scene sources (`mod_wheel`, `macro1..8`, `slfo1`, `pitch_bend`).
+`1` = Velocity, `2` = Keytrack, `5` = Pitch Bend, `6` = Mod Wheel (`CC 1`), `7..14` = Macro 1..8 (`9` = Macro 3, which receives `CC 74`), `15` = Amp EG, `16` = Filter EG, `17..22` = Voice LFO 1..6 (`lfo1..6`), `23..28` = Scene LFO 1..6 (`slfo1..6`), `29` = Timbre (MPE only), `30` = Release Velocity.
+- **Scene vs. global destinations:** voice-only sources (`velocity`, `keytrack`, `amp_eg`, `filter_eg`, `lfo1..6`, `timbre`, `release_velocity`) must target Scene A/B parameters (`a_*`/`b_*`, e.g. `scene_volume` / `a_volume`, never global `volume` or `fx*_p*`); global/FX parameters only accept global/scene sources (`mod_wheel`, `macro1..8`, `slfo1..6`, `pitch_bend`).
 
-## 3. Surge XT Sonic Palette (Choosing Algorithms)
+### 2.6 Two Scenes
+- `scene_mode`: `0` Single (Scene A), `1` Key Split (Scene B from `split_key` up), `2` Dual (both on every note), `3` Channel Split (by MIDI channel; Casal uses only one).
+- Scene B takes every scene control, unit suffix and option name with `b_` in front, in `params` and as a modulation destination: `b_osc1_type`, `b_filter1_cutoff_hz`, `b_amp_attack_ms`, `b_send1`. In `wavetables` its oscillators are `"b_osc1"`..`"b_osc3"`.
+- It starts like Scene A: Osc 1 unmuted, no filter, the role's play mode. In Dual each note uses a voice in each scene, so the cost doubles.
+
+### 2.7 FX Slots
+- `fx={"a1": {"type": "...", "params": {...}}}`. Sixteen slots: `a1`..`a4` are inserts of Scene A, `b1`..`b4` of Scene B, `s1`..`s4` are fed by `send1`..`send4` of each scene, and `g1`..`g4` work on the whole sound.
+- Any slot takes any effect or none. A new patch has Reverb 2 in `s1` and a delay in `s2`, both fully wet and silent until a send rises.
+
+## 3. Synthesis Palette
+
+What each scene offers. Any part can be left out.
 
 - **Oscillators (`oscN_type`):** each type gives `oscN_param0..6` its own meaning, range and options; read `oscillator_params` in `list_surge_parameters` (FM ratios, `twist` engines, `string` exciters…). `fm2`, `fm3`, `string` and `twist` have no unison (`oscN_unison` is rejected). `Low Cut` and `High Cut` are off until you set them.
-  - `classic` — versatile analog saw/pulse with PWM and unison
-  - `modern` — crisp band-limited saw/pulse/triangle blend
-  - `fm2` / `fm3` — clean, tactile 2- and 3-operator FM (electric keys, bells, glassy arps, metallic plucks)
-  - `string` — Karplus-Strong physical plucked/bowed string modeling
-  - `twist` — macro oscillator (chord, harmonic, modal, West Coast wavefold textures)
-  - `sine` — clean sub layer, FM carrier, or shaped sine (`param0`, 28 shapes)
-  - `wavetable` / `window` — full custom wavetable synthesis using original mathematical `.wt` tables embedded directly inside the `.fxp` (see §3.1)
-  - `alias` / `sh_noise` — digital/lo-fi bit-crunch and pitched sample-and-hold noise bursts
+  - `classic`: pulse, saw and dual saw in one shape control, with width, sub, sync and unison
+  - `modern`: alias-free saw, pulse and a third wave, mixed freely
+  - `fm2` / `fm3`: FM with 2 or 3 operators
+  - `string`: plucked or bowed physical model with a choice of exciters
+  - `twist`: macro oscillator with many engines (FM, chords, wavefolding, modal, speech, drums…)
+  - `sine`: sine with many shapes (`param0`) and feedback
+  - `wavetable` / `window`: built-in or your own mathematical tables, embedded in the `.fxp` (§3.1)
+  - `alias`: deliberately aliased digital waves; `sh_noise`: pitched sample-and-hold noise
 
 ### 3.1 Synthesized Embedded `.wt` Wavetables (`wavetable` & `window` Oscillators)
 
@@ -79,14 +98,11 @@ A parameter or modulation target that Surge XT does not have is rejected with th
   ```
 - **Clean defaults:** Passing `wavetables={1: ...}` defaults `osc1_type` to `"wavetable"` (or keeps explicit `"window"`), sets `<extraoscdata>` `wavetable_display_name` (avoiding `"(Patch Wavetable)"`), enables smooth frame interpolation (`extend_range="1"` on `a_oscN_param0`), and clears Classic's `0.5` skew/saturate defaults. The controls of both types are in `oscillator_params`.
 - **Optional Additional Content:** Users can optionally install Surge XT's community Additional Content packs across macOS, Linux, and Windows via `pazo install-surge-content` or `pazo setup --surge-extra-content` (`list_catalog(category="surge_wavetables")` discovers them when present). Pazo never depends on them.
+- **Filter topology:** Serial/Dual/Ring can sum stereo to mono in the filter block. Stereo (5) and Wide (7) preserve stereo through the block. `filter_config` sets it (role defaults in `CONTRACT.md` §4). FX can add stereo after the filter block.
+- **Modulation amplitude:** newly authored LFOs start at magnitude 1; a routed ordinary LFO in an old patch may have zero magnitude. `validate_audio` flags this base value without treating it as a failure (magnitude can itself be modulated). Formula modulators have independent behavior.
+- **FX parameters:** use `list_surge_parameters(effect="delay", target_version="1.3.4")` or the detected profile. Bounds are raw XML values for active slots, before extend-range, tempo sync and deactivation options. `p7` in Delay is detune in units of 100 cents (0.06 = 6 cents), not raw cents.
 - **Scene FM & mixer:** `fm_routing` (`1` = 2>1, `2` = 3>2>1, `3` = 2>1<3) with `fm_depth`; ring modulators `ring12`/`ring23` (`*_mute = 0`); noise generator (`noise_mute = 0`, `noise_color`); `filter_config` (serial/dual/stereo/ring/wide) and `feedback`.
-- **Filters (`filter1_type`):**
-  - `vintage_ladder` — warm, weighty 24 dB analog bass & lead saturation
-  - `obxd12` / `obxd24` — silky, musical poly synth brass, chords, and pads
-  - `k35_lp` — gritty, punchy MS-style resonant bite
-  - `diode` — liquid acid squelch and aggressive resonance
-  - `lp24` / `lp12` — clean modern low-pass
-  - `comb_pos` / `comb_neg` — physical resonant body & metallic shimmer
-  - `hp12`/`hp24`, `bp12`/`bp24`, `notch12`, `lp_warp`/`hp_warp`, `k35_hp`, `legacy_ladder`, `tripole`, `sample_hold` — or no filter at all
-- **Waveshapers (`waveshaper_type`):** `soft` (warm tanh glue), `ojd` (tube/pedal warmth), `asym` (even-harmonic grit), `medium`, `hard`, `sine`, `digital`, `fuzz`, `fold` / `double_fold` / `west_coast` (harmonic folding).
-
+- **Filters (`filter1_type`, `filter2_type`), or none:**
+  - Low-pass: `lp12`, `lp24`, `legacy_ladder`, `vintage_ladder`, `obxd12`, `obxd24`, `k35_lp`, `diode`, `cascade_svf_lp`. The ladders, `k35_lp`, `diode` and `obxd*` model analog circuits, and each resonates and saturates in its own way; `lp*` and the SVF are clean.
+  - Other shapes: `hp12`, `hp24`, `k35_hp`, `bp12`, `bp24`, `notch12`, `tripole`, `lp_warp`/`hp_warp` (nonlinear), `comb_pos`/`comb_neg` (tuned resonators), `sample_hold` (rate reduction), and the rest of `filter_types`.
+- **Waveshapers (`waveshaper_type`), or none:** `soft`, `medium`, `hard` (symmetric saturation, rising), `asym` (even harmonics), `ojd` (guitar-pedal model), `fuzz`, `sine`, `digital`, and `fold`, `double_fold`, `west_coast` (wavefolders).

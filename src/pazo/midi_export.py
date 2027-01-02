@@ -37,6 +37,16 @@ def _option_errors(bpm: float | None, time_sig: str | None, bars: int | None) ->
     return None
 
 
+def _song_bpm(source: Path) -> float | None:
+    """The tempo the song declares, if `pazo-midi` can use it. Whether the song is valid is for the plug-in to say."""
+    try:
+        song = json.loads(source.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    bpm = song.get("bpm") if isinstance(song, dict) else None
+    return bpm if isinstance(bpm, int | float) and _option_errors(bpm, None, None) is None else None
+
+
 def export_song_midi(
     source_path: str | Path,
     output_path: str | Path,
@@ -53,7 +63,8 @@ def export_song_midi(
 ) -> dict[str, Any]:
     """Render a `.tradosong` / `.song` / `.casalsong` to `.mid`, optionally with the raw events as JSON.
 
-    `track` picks a Casal track by name or number; `kit_path` applies a Trado note map.
+    `track` picks a Casal track by name or number; `kit_path` applies a Trado note map. Without `bpm`, the
+    song's own tempo is used, or 120 if it has none.
     """
     source = Path(source_path).expanduser().resolve()
     if not source.is_file():
@@ -96,6 +107,8 @@ def export_song_midi(
         command += ["--track", str(track)]
     if kit_path is not None:
         command += ["--kit", str(inputs[1])]
+    if bpm is None:
+        bpm = _song_bpm(source)
     if bpm is not None:
         command += ["--bpm", f"{bpm:.6f}".rstrip("0").rstrip(".")]
     if time_sig is not None:

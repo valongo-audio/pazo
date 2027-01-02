@@ -1,16 +1,16 @@
 """Original pure-Python Surge XT (.fxp / <patch> XML) preset authoring, editing, and inspection.
 
-Synthesizes 100 % original Surge XT 1.3.x (<patch revision="22">) presets from scratch
+Synthesizes 100 % original Surge XT presets from scratch (revision 22 or 32)
 with zero third-party preset dependencies. The sound is entirely the author's choice:
-the base patch is a neutral Scene A with no filter, roles only set how the instrument
-plays (voice mode, polyphony, velocity), and the validator only checks integration
-(CC 1, CC 74, pitch bend ±2 st, named macros; builders/surge_state.py).
+the base patch plays a neutral Scene A with no filter, roles set voice mode, polyphony, velocity and initial filter routing, and the validator
+rejects only what cannot work (builders/surge_state.py).
 FX rack conventions: S1 = Reverb 2 send, S2 = Delay send (both at 0 until the author
 raises a send); every other slot is free.
 """
 
 from __future__ import annotations
 
+import base64
 import difflib
 import functools
 import math
@@ -40,18 +40,21 @@ from .builders.surge_state import (
     MOD_SOURCE_VOICE_LFO_1,
     MOD_SOURCE_VOICE_LFO_2,
     MOD_SOURCE_VOICE_LFO_3,
-    SURGE_MACRO_SLOTS,
-    SURGE_ROLE_CONTRACT,
+    SURGE_ROLES,
     VOICE_ONLY_MOD_SOURCES,
     SurgeValidationError,
     extract_surge_modulations,
     infer_surge_role,
     is_surge_scene_param,
     load_surge_fxp_parts,
+    load_surge_fxp_payload,
     normalize_surge_role,
+    playing_scenes,
+    surge_preset_warnings,
     validate_surge_patch,
 )
-from .builders.vital_state import BRAND_RE
+from .builders.vital_state import BRAND_RE, is_named_macro
+from .paths import refuse_to_replace
 from .state_packers import (
     SURGE_WT_MAX_SIZE,
     SURGE_WT_MAX_TABLES,
@@ -59,8 +62,11 @@ from .state_packers import (
     pack_surge_fxp,
     pack_surge_wt,
 )
+from .surge_fx_catalog import effect_parameters
+from .surge_fx_data import build_convolution_blocks
+from .surge_version import LEGACY_SURGE_REVISION, SURGE_14_REVISION, surge_target
 
-SURGE_PATCH_REVISION = "22"
+SURGE_PATCH_REVISION = str(LEGACY_SURGE_REVISION)
 SURGE_DEFAULT_WT_FRAME_SIZE = 2048
 SURGE_WAVETABLE_OSC_TYPES = frozenset({2, 7})  # wavetable (2), window (7)
 
@@ -233,6 +239,13 @@ OSC_TYPE_PARAMS: dict[int, tuple[OscControl, ...]] = {
     ),
 }
 
+
+def _osc_controls(type_id: int, revision: int) -> tuple[OscControl, ...]:
+    controls = OSC_TYPE_PARAMS.get(type_id, ())
+    if revision >= SURGE_14_REVISION and type_id == OSC_TYPES["sine"]:
+        return (OscControl("Shape", 0, 31, "int", "0 is a pure sine; 28..31 are the legacy TX waveforms"), *controls[1:])
+    return controls
+
 FILTER_TYPES: dict[str, int] = {
     "off": 0,
     "lp12": 1,
@@ -257,6 +270,25 @@ FILTER_TYPES: dict[str, int] = {
     "tripole": 33,
 }
 FILTER_TYPE_NAMES: dict[int, str] = {v: k for k, v in FILTER_TYPES.items()}
+FILTER_TYPES_14 = {
+    "fast_svf": 34,
+    "xpander": 35,
+    "cascade_svf_lp": 36,
+    "cascade_svf_hp": 37,
+    "cascade_svf_bp": 38,
+    "cascade_svf_notch": 39,
+    "cascade_svf_peak": 40,
+    "cascade_svf_allpass": 41,
+}
+FILTER_TYPE_NAMES.update({v: k for k, v in FILTER_TYPES_14.items()})
+
+FILTER_SUBTYPES_14 = {
+    "fast_svf": ["LP", "HP", "BP", "Notch", "Peak", "Allpass", "Bell", "Low Shelf", "High Shelf"],
+    "xpander": ["LP1", "LP2", "LP3", "LP4", "HP1", "HP2", "HP3", "BP2", "BP4", "N2",
+                "PH3", "HP2+LP1", "HP3+LP1", "N2+LP1", "PH3+LP1"],
+    "vintage_ladder": ["Type 1", "Type 1 Compensated", "Type 2", "Type 2 Compensated", "Type 3", "Type 3 Compensated"],
+    "obxd24": ["6 dB", "12 dB", "18 dB", "24 dB", "24 dB (Legacy)"],
+}
 
 WAVESHAPER_TYPES: dict[str, int] = {
     "off": 0,
@@ -314,6 +346,22 @@ FX_TYPES: dict[str, int] = {
     "bonsai": 28,
 }
 FX_TYPE_NAMES: dict[int, str] = {v: k for k, v in FX_TYPES.items()}
+FX_TYPES_14 = {"floaty_delay": 30, "convolution": 31}
+FX_TYPE_NAMES.update({v: k for k, v in FX_TYPES_14.items()})
+FX_DEFAULTS_14 = {
+    30: {f"p{i}": value for i, value in enumerate((-1.73697, 1.0, 0.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, -60.0, 0.3))},
+    31: {"p0": 0.0, "p1": 1.0, "p2": 0.0, "p3": {"value": 0.0, "deactivated": 1},
+         "p4": {"value": 0.0, "deactivated": 1}, "p5": 0.0, "p6": {"value": -60.0, "deactivated": 1},
+         "p7": {"value": 70.0, "deactivated": 1}, "p8": 0.3},
+}
+
+
+def _filter_types(revision: int) -> dict[str, int]:
+    return FILTER_TYPES | FILTER_TYPES_14 if revision >= SURGE_14_REVISION else FILTER_TYPES
+
+
+def _fx_types(revision: int) -> dict[str, int]:
+    return FX_TYPES | FX_TYPES_14 if revision >= SURGE_14_REVISION else FX_TYPES
 
 # Standardized FX rack slot conventions (1-indexed Surge XT XML slot tags)
 FX_SLOT_ALIASES: dict[str, int] = {
@@ -337,17 +385,37 @@ FX_SLOT_ALIASES: dict[str, int] = {
     "global2": 8,
     "limiter": 8,
     "conditioner": 8,
+    "a3": 9,
+    "a4": 10,
+    "b3": 11,
+    "b4": 12,
+    "s3": 13,
+    "send3": 13,
+    "s4": 14,
+    "send4": 14,
+    "g3": 15,
+    "global3": 15,
+    "g4": 16,
+    "global4": 16,
 }
 
 FX_SLOT_LABELS: dict[int, str] = {
-    1: "A1 (Drive/Tone)",
-    2: "A2 (Chorus/Mod)",
-    3: "B1",
-    4: "B2",
-    5: "Send 1 (Reverb)",
-    6: "Send 2 (Delay)",
+    1: "A1 (Scene A insert)",
+    2: "A2 (Scene A insert)",
+    3: "B1 (Scene B insert)",
+    4: "B2 (Scene B insert)",
+    5: "Send 1",
+    6: "Send 2",
     7: "Global 1",
     8: "Global 2",
+    9: "A3 (Scene A insert)",
+    10: "A4 (Scene A insert)",
+    11: "B3 (Scene B insert)",
+    12: "B4 (Scene B insert)",
+    13: "Send 3",
+    14: "Send 4",
+    15: "Global 3",
+    16: "Global 4",
 }
 
 MOD_SOURCE_ALIASES: dict[str, int] = {
@@ -425,6 +493,11 @@ MOD_SOURCE_NAMES: dict[int, str] = {
     MOD_SOURCE_SCENE_LFO_1: "slfo1",
     MOD_SOURCE_TIMBRE: "timbre",
 }
+for _index in range(6):
+    MOD_SOURCE_ALIASES[f"lfo{_index + 1}"] = MOD_SOURCE_VOICE_LFO_1 + _index
+    MOD_SOURCE_ALIASES[f"slfo{_index + 1}"] = MOD_SOURCE_SCENE_LFO_1 + _index
+    MOD_SOURCE_NAMES[MOD_SOURCE_VOICE_LFO_1 + _index] = f"lfo{_index + 1}"
+    MOD_SOURCE_NAMES[MOD_SOURCE_SCENE_LFO_1 + _index] = f"slfo{_index + 1}"
 
 
 # ---------------------------------------------------------------------------
@@ -502,6 +575,8 @@ class SurgeParamSpec:
 KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("volume", "volume", 2, "db", -48.0, 6.0, "Global master volume (dB; global params accept only global/macro mod sources, use scene_volume for velocity/EG/LFO)"),
     SurgeParamSpec("polylimit", "polylimit", 0, "int", 1.0, 64.0, "Voice polyphony limit"),
+    SurgeParamSpec("scene_mode", "scenemode", 0, "int", 0.0, 3.0, "Which scenes play: 0=Single (Scene A), 1=Key Split at split_key, 2=Dual (A and B layered), 3=Channel Split. Scene B takes every scene control with b_ in front: b_osc1_type, b_filter1_cutoff_hz"),
+    SurgeParamSpec("split_key", "splitkey", 0, "int", 0.0, 127.0, "First MIDI note of Scene B in Key Split"),
     SurgeParamSpec("playmode", "a_polymode", 0, "playmode", 0.0, 5.0, "Scene A play mode (poly/mono/mono_st/mono_fp/mono_st_fp)"),
     SurgeParamSpec("portamento", "a_portamento", 2, "log2_s", -8.0, 2.0, "Scene A portamento time (-8=off)"),
     SurgeParamSpec("scene_volume", "a_volume", 2, "amp", 0.0, 1.0, "Scene A volume (cubic amp)"),
@@ -509,8 +584,10 @@ KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("vca_velsense", "a_vca_velsense", 2, "db", -48.0, 48.0, "Velocity -> VCA sensitivity (dB)"),
     SurgeParamSpec("drift", "a_drift", 2, "pct", 0.0, 1.0, "Analog oscillator pitch drift"),
     SurgeParamSpec("lowcut", "a_lowcut", 2, "hz", -72.0, 70.0, "Scene A pre-FX highpass cutoff"),
-    SurgeParamSpec("send1", "a_send_fx_1", 2, "amp", 0.0, 1.0, "Send 1 (Reverb) level"),
-    SurgeParamSpec("send2", "a_send_fx_2", 2, "amp", 0.0, 1.0, "Send 2 (Delay) level"),
+    SurgeParamSpec("send1", "a_send_fx_1", 2, "amp", 0.0, 1.0, "Send 1 level (slot s1: Reverb 2 until you load another effect)"),
+    SurgeParamSpec("send2", "a_send_fx_2", 2, "amp", 0.0, 1.0, "Send 2 level (slot s2: Delay until you load another effect)"),
+    SurgeParamSpec("send3", "a_send_fx_3", 2, "amp", 0.0, 1.0, "Send 3 level (slot s3, empty until you load an effect)"),
+    SurgeParamSpec("send4", "a_send_fx_4", 2, "amp", 0.0, 1.0, "Send 4 level (slot s4, empty until you load an effect)"),
     # Oscillators 1-3
     SurgeParamSpec("osc1_type", "a_osc1_type", 0, "osc_type", 0.0, 11.0, "Osc 1 algorithm (classic/sine/fm2/fm3/modern/string/twist/...)"),
     SurgeParamSpec("osc1_octave", "a_osc1_octave", 0, "int", -3.0, 3.0, "Osc 1 octave offset"),
@@ -585,7 +662,7 @@ KEY_SURGE_PARAMS: tuple[SurgeParamSpec, ...] = (
     SurgeParamSpec("ring23_mute", "a_mute_ring23", 0, "bool", 0.0, 1.0, "Ring mod 2x3 mute (0=on)"),
     SurgeParamSpec("fm_routing", "a_fm_switch", 0, "int", 0.0, 3.0, "Scene FM routing (0=off, 1=2>1, 2=3>2>1, 3=2>1<3)"),
     SurgeParamSpec("fm_depth", "a_fm_depth", 2, "raw", -48.0, 16.0, "Scene FM depth"),
-    SurgeParamSpec("filter_config", "a_fb_config", 0, "int", 0.0, 7.0, "Filter routing (0=Serial 1, 1=Serial 2, 2=Serial 3, 3=Dual 1, 4=Dual 2, 5=Stereo, 6=Ring, 7=Wide)"),
+    SurgeParamSpec("filter_config", "a_fb_config", 0, "int", 0.0, 7.0, "Filter routing (0=Serial 1, 1=Serial 2, 2=Serial 3, 3=Dual 1, 4=Dual 2, 5=Stereo, 6=Ring, 7=Wide). Only Stereo and Wide preserve stereo through the filter block."),
     SurgeParamSpec("feedback", "a_feedback", 2, "raw", -1.0, 1.0, "Filter block feedback"),
     SurgeParamSpec("filter2_subtype", "a_filter2_subtype", 0, "int", 0.0, 11.0, "Filter 2 subtype"),
     SurgeParamSpec("filter2_envmod", "a_filter2_envmod", 2, "raw", -96.0, 96.0, "Filter EG -> Filter 2 cutoff depth (semitones)"),
@@ -619,6 +696,10 @@ def _fmt_float(val: float) -> str:
     return f"{float(val):.14f}"
 
 
+def _serialize_patch(root: ET.Element) -> str:
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(root, encoding="unicode")
+
+
 def _resolve_enum(raw_val: Any, table: dict[str, int], kind: str) -> int:
     if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool):
         return int(round(float(raw_val)))
@@ -639,8 +720,22 @@ def _resolve_mod_source(src: str | int) -> int:
     raise ValueError(f"Unknown Surge XT modulation source {src!r}")
 
 
+def _scene_b_twin(key: str) -> str | None:
+    """Scene A name of a Scene B control: `b_osc1_type` and `b_filter1_cutoff_hz` read as their Scene A twins."""
+    if not key.startswith("b_"):
+        return None
+    for twin in (f"a_{key[2:]}", key[2:]):
+        for name in (twin, re.sub(r"_(?:hz|ms|s|pct|db)$", "", twin)):
+            spec = _SPEC_BY_ALIAS.get(name) or _SPEC_BY_XML.get(name)
+            if spec is not None and spec.xml_tag.startswith("a_"):
+                return twin
+    return None
+
+
 def _resolve_param_destination(dest: str) -> str:
     key = dest.strip()
+    if twin := _scene_b_twin(key):
+        return f"b_{_resolve_param_destination(twin)[2:]}"
     m = re.fullmatch(r"osc([123])_param6", key)
     if m:
         return f"a_osc{m.group(1)}_param6"
@@ -657,7 +752,7 @@ def _osc_param_key(key: str) -> re.Match[str] | None:
     return _OSC_PARAM_KEY.fullmatch(key.strip())
 
 
-def _apply_osc_params(params_el: ET.Element, osc_params: dict[str, Any]) -> None:
+def _apply_osc_params(params_el: ET.Element, osc_params: dict[str, Any], *, revision: int = LEGACY_SURGE_REVISION) -> None:
     """Write oscillator controls with the name, kind and range of each oscillator's final type."""
     for key, val in osc_params.items():
         m = _osc_param_key(key)
@@ -666,13 +761,43 @@ def _apply_osc_params(params_el: ET.Element, osc_params: dict[str, Any]) -> None
         type_el = params_el.find(f"{osc}_type")
         type_id = int(round(float(type_el.get("value", "0")))) if type_el is not None else 0
         type_name = OSC_TYPE_NAMES.get(type_id, str(type_id))
-        controls = OSC_TYPE_PARAMS.get(type_id, ())
+        controls = _osc_controls(type_id, revision)
         idx = 6 if m.group("unison") else int(m.group("idx"))
         if m.group("unison") and (len(controls) < 7 or controls[6].name != "Unison Voices"):
             raise ValueError(f"{key}: Surge XT's {type_name!r} oscillator has no unison")
         if idx >= len(controls):
             raise ValueError(f"{key}: Surge XT's {type_name!r} oscillator has no control {idx}")
         control = controls[idx]
+        attributes = {}
+        if isinstance(val, dict):
+            if revision < SURGE_14_REVISION:
+                raise ValueError(f"{key}: oscillator options require a Surge XT 1.4.2 preset")
+            allowed = set()
+            if type_name == "wavetable" and idx == 0:
+                allowed = {"legacy_mode"}
+            elif type_name == "modern" and idx in (0, 1, 2):
+                allowed = {"enabled"} | ({"sub_octaves", "third_wave"} if idx == 2 else set())
+            if "value" not in val or set(val) - {"value"} - allowed:
+                raise ValueError(f"{key}: expected value and supported options {sorted(allowed)}")
+            if "legacy_mode" in val:
+                attributes["deform_type"] = "0" if val["legacy_mode"] else "1"
+            if "enabled" in val:
+                attributes["deactivated"] = "0" if val["enabled"] else "1"
+            if "sub_octaves" in val or "third_wave" in val:
+                current = params_el.find(f"{osc}_param{idx}")
+                flags = int(current.get("deform_type", "0")) if current is not None else 0
+                if "sub_octaves" in val:
+                    octaves = val["sub_octaves"]
+                    if octaves not in (0, 1, 2):
+                        raise ValueError(f"{key}: sub_octaves must be 0, 1 or 2")
+                    flags = (flags & ~(1024 | 4096)) | (1024 if octaves else 0) | (4096 if octaves == 2 else 0)
+                if "third_wave" in val:
+                    wave = val["third_wave"]
+                    if wave not in ("triangle", "square", "sine"):
+                        raise ValueError(f"{key}: third_wave must be triangle, square or sine")
+                    flags = (flags & ~15) | ("triangle", "square", "sine").index(wave)
+                attributes["deform_type"] = str(flags)
+            val = val["value"]
         num = float(val)
         if m.group("suffix") == "_hz":
             if control.unit != "hz":
@@ -683,8 +808,9 @@ def _apply_osc_params(params_el: ET.Element, osc_params: dict[str, Any]) -> None
         num = max(control.lo, min(control.hi, num))
         is_int = control.unit == "int"
         el = _set_param(params_el, f"{osc}_param{idx}", 0 if is_int else 2, str(int(round(num))) if is_int else _fmt_float(num))
-        if "deactivated" in el.attrib:
+        if "deactivated" in el.attrib and not (revision >= SURGE_14_REVISION and type_name == "modern" and idx < 3):
             el.set("deactivated", "0")
+        el.attrib.update(attributes)
 
 
 @functools.lru_cache(maxsize=1)
@@ -704,12 +830,15 @@ def _require_surge_tag(tag: str) -> None:
     raise ValueError(f"Surge XT has no parameter {tag!r}" + (f"; did you mean {', '.join(close)}?" if close else ""))
 
 
-def _resolve_param_input(key: str, val: Any) -> tuple[str, int, str]:
+def _resolve_param_input(key: str, val: Any, *, revision: int = LEGACY_SURGE_REVISION) -> tuple[str, int, str]:
     """Resolve friendly alias / display-unit suffix or raw Surge XT XML parameter.
 
     Returns (xml_tag, val_type, formatted_value_str).
     """
     k = key.strip()
+    if twin := _scene_b_twin(k):
+        tag, val_type, text = _resolve_param_input(twin, val, revision=revision)
+        return f"b_{tag[2:]}", val_type, text
     suffix_unit: str | None = None
     base = k
     for suf, u in (
@@ -729,6 +858,12 @@ def _resolve_param_input(key: str, val: Any) -> tuple[str, int, str]:
     spec = _SPEC_BY_ALIAS.get(base) or _SPEC_BY_XML.get(base)
     if spec is None:
         _require_surge_tag(k)
+        if re.fullmatch(r"[ab]_filter[12]_type", k):
+            return k, 0, str(_versioned_enum(val, _filter_types(revision), "filter type", 41 if revision >= SURGE_14_REVISION else 33))
+        if re.fullmatch(r"fx\d+_type", k):
+            return k, 0, str(_versioned_enum(val, _fx_types(revision), "FX type", 31 if revision >= SURGE_14_REVISION else 29))
+        if re.fullmatch(r"[ab]_filter[12]_subtype", k) and revision < SURGE_14_REVISION and int(val) > 11:
+            raise ValueError(f"{k}: subtype above 11 requires a Surge XT 1.4.2 preset")
         # Raw Surge XT XML tag pass-through
         if isinstance(val, bool):
             return k, 0, "1" if val else "0"
@@ -740,7 +875,7 @@ def _resolve_param_input(key: str, val: Any) -> tuple[str, int, str]:
         iv = _resolve_enum(val, OSC_TYPES, "oscillator type")
         return spec.xml_tag, 0, str(iv)
     if spec.unit == "filter_type":
-        iv = _resolve_enum(val, FILTER_TYPES, "filter type")
+        iv = _versioned_enum(val, _filter_types(revision), "filter type", 41 if revision >= SURGE_14_REVISION else 33)
         return spec.xml_tag, 0, str(iv)
     if spec.unit == "ws_type":
         iv = _resolve_enum(val, WAVESHAPER_TYPES, "waveshaper type")
@@ -752,7 +887,11 @@ def _resolve_param_input(key: str, val: Any) -> tuple[str, int, str]:
         iv = 1 if (val is True or float(val) >= 0.5) else 0
         return spec.xml_tag, 0, str(iv)
     if spec.unit == "int":
-        iv = int(round(max(spec.min_raw, min(spec.max_raw, float(val)))))
+        is_subtype = spec.alias in {"filter1_subtype", "filter2_subtype"}
+        if is_subtype and revision < SURGE_14_REVISION and float(val) > 11:
+            raise ValueError(f"{key}: subtype above 11 requires a Surge XT 1.4.2 preset")
+        max_raw = 14 if revision >= SURGE_14_REVISION and is_subtype else spec.max_raw
+        iv = int(round(max(spec.min_raw, min(max_raw, float(val)))))
         return spec.xml_tag, 0, str(iv)
 
     num = float(val)
@@ -776,6 +915,24 @@ def _resolve_param_input(key: str, val: Any) -> tuple[str, int, str]:
         raw = max(spec.min_raw, min(spec.max_raw, num))
 
     return spec.xml_tag, spec.val_type, _fmt_float(raw)
+
+
+def _expand_bend_range(params: dict[str, Any] | None) -> dict[str, Any]:
+    """`pitch_bend_range` sets both directions of both scenes; the raw tags still set one."""
+    expanded = dict(params or {})
+    if "pitch_bend_range" in expanded:
+        value = expanded.pop("pitch_bend_range")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value) or not 0 <= value <= 24:
+            raise ValueError(f"pitch_bend_range takes whole semitones from 0 to 24, got {value!r}")
+        expanded = {f"{scene}_pbrange_{way}": int(value) for scene in "ab" for way in ("up", "dn")} | expanded
+    return expanded
+
+
+def _versioned_enum(value: Any, choices: dict[str, int], kind: str, maximum: int) -> int:
+    resolved = _resolve_enum(value, choices, kind)
+    if not 0 <= resolved <= maximum:
+        raise ValueError(f"Surge XT {kind} {value!r} is unavailable for this preset revision; choose from {sorted(choices)}")
+    return resolved
 
 
 # ---------------------------------------------------------------------------
@@ -900,7 +1057,7 @@ def _populate_scene_defaults(params: ET.Element, prefix: str) -> None:
         _add_param(params, f"{prefix}_lfo{lfo}_shape", 0, 0)
         _add_param(params, f"{prefix}_lfo{lfo}_rate", 2, 0.0, deactivated="0")
         _add_param(params, f"{prefix}_lfo{lfo}_phase", 2, 0.0, extend_range="0")
-        _add_param(params, f"{prefix}_lfo{lfo}_magnitude", 2, 0.2 if lfo == 1 else (0.0 if lfo == 0 else 1.0), extend_range="0")
+        _add_param(params, f"{prefix}_lfo{lfo}_magnitude", 2, 1.0, extend_range="0")
         _add_param(params, f"{prefix}_lfo{lfo}_deform", 2, 0.0, deform_type="0")
         _add_param(params, f"{prefix}_lfo{lfo}_trigmode", 0, 1)
         _add_param(params, f"{prefix}_lfo{lfo}_unipolar", 0, 0)
@@ -918,8 +1075,11 @@ def _base_surge_patch_root(
     category: str,
     comment: str,
     macro_labels: list[str],
+    revision: int = LEGACY_SURGE_REVISION,
 ) -> ET.Element:
-    root = ET.Element("patch", {"revision": SURGE_PATCH_REVISION})
+    root = ET.Element("patch", {"revision": str(revision)})
+    if revision >= SURGE_14_REVISION:
+        ET.SubElement(root, "serialization", {"absSize": "0"})
     ET.SubElement(
         root,
         "meta",
@@ -1027,22 +1187,29 @@ def _set_fx_slot(
     slot_num: int,
     fx_type: str | int,
     fx_params: dict[str, Any] | None = None,
+    *,
+    revision: int = LEGACY_SURGE_REVISION,
 ) -> None:
     """Configure one of Surge XT's 16 FX rack slots cleanly (1-indexed)."""
     if not (1 <= slot_num <= 16):
         raise ValueError(f"FX slot index must be 1..16, got {slot_num}")
-    type_id = _resolve_enum(fx_type, FX_TYPES, "FX type")
+    type_id = _versioned_enum(fx_type, _fx_types(revision), "FX type", 31 if revision >= SURGE_14_REVISION else 29)
+    type_el = params.find(f"fx{slot_num}_type")
+    previous_type = int(type_el.get("value", "0")) if type_el is not None else 0
     _set_param(params, f"fx{slot_num}_type", 0, str(type_id))
-    if type_id == 0:
+    if type_id == 0 or previous_type != type_id:
         for p_idx in range(12):
             old = params.find(f"fx{slot_num}_p{p_idx}")
             if old is not None:
                 params.remove(old)
+    if type_id == 0:
         return
+    if previous_type != type_id and type_id in FX_DEFAULTS_14:
+        fx_params = FX_DEFAULTS_14[type_id] | (fx_params or {})
     if fx_params:
         for p_key, p_val in fx_params.items():
             pk = p_key.strip().lower()
-            if not pk.startswith("p"):
+            if not re.fullmatch(r"p(?:[0-9]|1[01])", pk):
                 raise ValueError(f"FX parameter key must be p0..p11, got {p_key!r}")
             extra: dict[str, str] = {}
             val_obj = p_val
@@ -1066,6 +1233,8 @@ def _apply_modulations(
     params: ET.Element,
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, Any]] | None = None,
+    *,
+    revision: int = LEGACY_SURGE_REVISION,
 ) -> None:
     if remove_modulations:
         for rem in remove_modulations:
@@ -1076,7 +1245,7 @@ def _apply_modulations(
             if p_el is None:
                 continue
             for mod in list(p_el.findall("modrouting")):
-                if mod.get("source") == str(src):
+                if mod.get("source") == str(src) and ("source_index" not in rem or mod.get("source_index", "0") == str(rem["source_index"])):
                     p_el.remove(mod)
 
     if modulations:
@@ -1103,7 +1272,11 @@ def _apply_modulations(
                 )
             depth = float(raw_depth)
             muted = "1" if entry.get("muted") else "0"
-            src_idx = str(int(entry.get("source_index", 0)))
+            source_index = int(entry.get("source_index", 0))
+            max_outputs = 16 if revision >= SURGE_14_REVISION else 8
+            if not 0 <= source_index < max_outputs:
+                raise ValueError(f"Modulator output index must be 0..{max_outputs - 1} for this Surge XT preset")
+            src_idx = str(source_index)
             p_el = params.find(dst)
             if p_el is None:
                 p_el = _set_param(params, dst, 2, _fmt_float(0.0))
@@ -1152,7 +1325,7 @@ def _standard_send_delay(left_log2: float = -1.5, right_log2: float = -2.0, feed
         "p4": hz_to_surge_pitch(220.0),
         "p5": hz_to_surge_pitch(3800.0),
         "p6": -1.0,
-        "p7": 6.0,
+        "p7": 0.06,
         "p8": 0.0,
         "p10": 1.0,  # 100% wet on Send 2
         "p11": 0.0,
@@ -1167,20 +1340,20 @@ def _send_fx() -> dict[int, tuple[str, dict[str, Any]]]:
     }
 
 
-# Role defaults: how the instrument plays (voice mode, polyphony, velocity), never the mix.
+# Role defaults: voice behavior and filter topology. Every value is overridable.
 ROLE_DEFAULTS: dict[str, dict[str, Any]] = {
     "bass": {"params": {"polylimit": 4, "playmode": "mono_st_fp", "vca_velsense_db": -10.0}, "fx": _send_fx()},
     "melody": {"params": {"polylimit": 4, "playmode": "mono_fp", "vca_velsense_db": -10.0}, "fx": _send_fx()},
     "arpeggio": {
-        "params": {"polylimit": 8, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0},
+        "params": {"filter_config": 7, "polylimit": 8, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0},
         "fx": _send_fx(),
     },
     "chords": {
-        "params": {"polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0},
+        "params": {"filter_config": 7, "polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -10.0},
         "fx": _send_fx(),
     },
     "pad": {
-        "params": {"polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -8.0},
+        "params": {"filter_config": 7, "polylimit": 16, "playmode": "poly", "portamento": -8.0, "vca_velsense_db": -8.0},
         "fx": _send_fx(),
     },
 }
@@ -1528,8 +1701,9 @@ def _set_extra_osc_wt_name(root: ET.Element, slot: int, name: str | None) -> Non
     tag = f"osc_extra_sc{sc}_osc{osc}"
     el = extra.find(tag)
     if name is None:
-        if el is not None and "wavetable_display_name" in el.attrib:
-            del el.attrib["wavetable_display_name"]
+        if el is not None:
+            for key in ("wavetable_display_name", "wavetable_script", "wavetable_script_nframes", "wavetable_script_res_base"):
+                el.attrib.pop(key, None)
         return
     if el is None:
         el = ET.SubElement(extra, tag, {"scene": str(sc), "osc": str(osc), "extra_n": "0"})
@@ -1538,6 +1712,73 @@ def _set_extra_osc_wt_name(root: ET.Element, slot: int, name: str | None) -> Non
     el.set("wavetable_display_name", name)
     if "extra_n" not in el.attrib:
         el.set("extra_n", "0")
+
+
+def _lua_source(script: Any) -> str:
+    if not isinstance(script, str) or not script.strip() or "\0" in script or script.startswith("\x1b"):
+        raise ValueError("Surge Lua scripts must be non-empty plain text source")
+    return base64.b64encode(script.encode("utf-8")).decode("ascii")
+
+
+def _set_wavetable_script(root: ET.Element, slot: int, spec: WavetableSpec, blob: bytes, revision: int) -> None:
+    """Keep optional source alongside already synthesized frames for the native WT editor."""
+    extra = root.find(f"extraoscdata/osc_extra_sc{slot // 3}_osc{slot % 3}")
+    if extra is None:
+        return
+    for key in ("wavetable_script", "wavetable_script_nframes", "wavetable_script_res_base"):
+        extra.attrib.pop(key, None)
+    if not isinstance(spec, dict) or "lua_script" not in spec:
+        return
+    if revision < SURGE_14_REVISION:
+        raise ValueError("Wavetable Lua source requires a Surge XT 1.4.2 preset")
+    info = inspect_surge_wt(blob)
+    extra.set("wavetable_script", _lua_source(spec["lua_script"]))
+    extra.set("wavetable_script_nframes", str(info["wave_count"]))
+    extra.set("wavetable_script_res_base", str(int(info["wave_size"]).bit_length() - 1))
+
+
+def _apply_formulae(root: ET.Element, formulae: dict[str, str] | None) -> None:
+    if not formulae:
+        return
+    params = root.find("parameters")
+    assert params is not None
+    node = root.find("formulae")
+    if node is None:
+        node = ET.SubElement(root, "formulae")
+    for key, script in formulae.items():
+        match = re.fullmatch(r"(?:([ab])_)?(s?lfo)([1-6])", key)
+        if match is None:
+            raise ValueError(f"Invalid Formula slot {key!r}; use lfo1..6 or slfo1..6, optionally a_/b_ prefixed")
+        prefix = match[1] or "a"
+        index = int(match[3]) - 1 + (6 if match[2] == "slfo" else 0)
+        if not isinstance(script, str) or not re.search(r"\bfunction\s+process\s*\(", script):
+            raise ValueError(f"Formula {key}: provide Lua source defining function process(state)")
+        scene = "0" if prefix == "a" else "1"
+        existing = node.find(f"formula[@scene='{scene}'][@i='{index}']")
+        if existing is None:
+            existing = ET.SubElement(node, "formula", {"scene": scene, "i": str(index)})
+        existing.set("formula", _lua_source(script))
+        existing.set("interpreter", "1001")
+        _set_param(params, f"{prefix}_lfo{index}_shape", 0, "9")
+
+
+def _validate_filter_subtypes(params: ET.Element, revision: int, changed: set[str]) -> None:
+    for prefix in ("a", "b"):
+        for number in (1, 2):
+            type_tag = f"{prefix}_filter{number}_type"
+            subtype_tag = f"{prefix}_filter{number}_subtype"
+            if not changed.intersection({type_tag, subtype_tag}):
+                continue
+            model = int(params.find(type_tag).get("value", "0"))
+            subtype = int(params.find(subtype_tag).get("value", "0"))
+            if model == 10:
+                count = 6 if revision >= SURGE_14_REVISION else 4
+            elif revision >= SURGE_14_REVISION and model in FILTER_TYPES_14.values():
+                count = {34: 9, 35: 15, 36: 4, 37: 2, 38: 2, 39: 2, 40: 2, 41: 2}[model]
+            else:
+                continue
+            if not 0 <= subtype < count:
+                raise ValueError(f"{subtype_tag}: {FILTER_TYPE_NAMES[model]} supports subtype 0..{count - 1} in this preset revision")
 
 
 def _extract_extra_osc_wt_names(root: ET.Element) -> dict[int, str]:
@@ -1654,7 +1895,8 @@ _OSC_TYPE_DEFAULTS: dict[int, tuple[tuple[int, float | int, dict[str, str]], ...
 }
 
 
-def _apply_osc_type_defaults(params_el: ET.Element, prefix: str, osc_num: int, osc_type_id: int) -> None:
+def _apply_osc_type_defaults(params_el: ET.Element, prefix: str, osc_num: int, osc_type_id: int,
+                             *, revision: int = LEGACY_SURGE_REVISION) -> None:
     """Reset inherited Classic osc defaults to clean per-algorithm Surge XT defaults."""
     specs = _OSC_TYPE_DEFAULTS.get(osc_type_id)
     if specs is None:
@@ -1667,10 +1909,10 @@ def _apply_osc_type_defaults(params_el: ET.Element, prefix: str, osc_num: int, o
             el.attrib.pop(attr, None)
         for ek, ev in extra.items():
             el.set(ek, ev)
-
-
-def _apply_wavetable_osc_defaults(params_el: ET.Element, prefix: str, osc_num: int, osc_type_id: int) -> None:
-    _apply_osc_type_defaults(params_el, prefix, osc_num, osc_type_id)
+        if revision >= SURGE_14_REVISION and osc_type_id == OSC_TYPES["wavetable"] and idx == 0:
+            el.set("deform_type", "1")  # corrected 1.4 Morph playback engine
+        if revision >= SURGE_14_REVISION and osc_type_id == OSC_TYPES["modern"] and idx < 3:
+            el.set("deactivated", "0")
 
 
 def _macro_index(key: int | str) -> int:
@@ -1690,8 +1932,6 @@ def _apply_macro_names(labels: list[str], macro_names: MacroNames | None) -> Non
         label = " ".join(str(name).split()) or "-"
         if BRAND_RE.search(label):
             raise ValueError("Third-party synth/brand names are prohibited in macro names")
-        if idx < 4 and label == "-":
-            raise ValueError(f"Macro {idx + 1} must keep a name (Macros 1-4 are required)")
         labels[idx] = label
 
 
@@ -1703,7 +1943,35 @@ def _resolve_fx_slot_key(slot_key: str | int) -> int:
         return int(sk)
     if sk in FX_SLOT_ALIASES:
         return FX_SLOT_ALIASES[sk]
-    raise ValueError(f"Unknown Surge XT FX slot {slot_key!r}; use a1/a2/s1/s2/g1/g2 or 1..16")
+    raise ValueError(f"Unknown Surge XT FX slot {slot_key!r}; use a1..a4, b1..b4, s1..s4, g1..g4 or 1..16")
+
+
+def _convolution_slots(root: ET.Element) -> set[int]:
+    return {slot for slot in range(1, 17) if root.find(f"parameters/fx{slot}_type[@value='31']") is not None}
+
+
+def _prepare_fx_payload(root: ET.Element, fx: dict[str | int, dict[str, Any]] | None, *,
+                        previous_slots: set[int] | None = None, trailing: bytes = b"") -> bytes:
+    """Require an original IR for newly inserted convolution and preserve native data on edit."""
+    slots = _convolution_slots(root)
+    impulses = {}
+    for key, cfg in (fx or {}).items():
+        if "ir" in cfg:
+            slot = _resolve_fx_slot_key(key)
+            if slot not in slots or not isinstance(cfg["ir"], dict):
+                raise ValueError("An 'ir' object is only valid for a Convolution FX slot")
+            if BRAND_RE.search(str(cfg["ir"].get("name", ""))):
+                raise ValueError("Third-party synth/brand names are prohibited in IR names")
+            impulses[slot] = cfg["ir"]
+    if missing := slots - (previous_slots or set()) - impulses.keys():
+        raise ValueError(f"Convolution needs an original 'ir' specification for FX slots {sorted(missing)}")
+    if impulses:
+        trailing = build_convolution_blocks(impulses, existing=trailing)
+        serialization = root.find("serialization")
+        if serialization is None:
+            serialization = ET.SubElement(root, "serialization")
+        serialization.set("absSize", str(len(trailing)))
+    return trailing
 
 
 def build_surge_patch_with_wavetables(
@@ -1718,13 +1986,16 @@ def build_surge_patch_with_wavetables(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: MacroNames | None = None,
+    revision: int = LEGACY_SURGE_REVISION,
+    formulae: dict[str, str] | None = None,
 ) -> tuple[str, dict[int, bytes]]:
-    """Synthesize Surge XT <patch revision='22'> XML + embedded .wt chunks from scratch.
+    """Synthesize Surge XT XML + embedded .wt chunks from scratch in the selected format.
 
-    Roles only set how the instrument plays. The author must choose the type of every unmuted oscillator
-    (or supply wavetables for it, which defaults its type to 'wavetable'), route CC 1
-    (Mod Wheel) and Macro 3 (CC 74), and give Macros 1-4 names and targets.
+    Roles set voice behavior and initial filter topology. The author must choose the type of every unmuted oscillator
+    (or supply wavetables for it, which defaults its type to 'wavetable').
     """
+    if revision not in (LEGACY_SURGE_REVISION, SURGE_14_REVISION):
+        raise ValueError(f"Unsupported Surge XT authoring revision {revision}")
     resolved_role = normalize_surge_role(role)
     if resolved_role is None or resolved_role not in ROLE_DEFAULTS:
         raise ValueError(f"Unknown Surge XT role {role!r}; choose from {sorted(ROLE_DEFAULTS)}")
@@ -1735,40 +2006,44 @@ def build_surge_patch_with_wavetables(
         raise ValueError("Third-party synth/brand names are prohibited in preset metadata")
 
     defaults = ROLE_DEFAULTS[resolved_role]
-    macro_labels = [lbl for _, lbl, _ in SURGE_MACRO_SLOTS] + ["-"] * 4
+    macro_labels = ["-"] * 8
     _apply_macro_names(macro_labels, macro_names)
 
     active_macro_doc = ", ".join(
-        f"M{i + 1}={lbl}" for i, lbl in enumerate(macro_labels) if lbl and lbl != "-"
+        f"M{i + 1}={lbl}" for i, lbl in enumerate(macro_labels) if is_named_macro(lbl)
     )
-    default_comment = f"Original Pazo {resolved_role} patch. Macros: {active_macro_doc}."
+    default_comment = f"Original Pazo {resolved_role} patch." + (f" Macros: {active_macro_doc}." if active_macro_doc else "")
 
     root = _base_surge_patch_root(
         preset_name=preset_name.strip(),
         category=(category or ROLE_CATEGORY_LABELS[resolved_role]).strip(),
         comment=comments.strip() if comments else default_comment,
         macro_labels=macro_labels,
+        revision=revision,
     )
     params_el = root.find("parameters")
     assert params_el is not None
 
     for k, v in defaults["params"].items():
-        tag, vtype, vstr = _resolve_param_input(k, v)
+        tag, vtype, vstr = _resolve_param_input(k, v, revision=revision)
         _set_param(params_el, tag, vtype, vstr)
+        if tag.startswith("a_"):  # Scene B, when it plays, plays like the role too
+            _set_param(params_el, f"b_{tag[2:]}", vtype, vstr)
     for slot_num, (fx_type, fx_p) in defaults["fx"].items():
-        _set_fx_slot(params_el, slot_num, fx_type, fx_p)
+        _set_fx_slot(params_el, slot_num, fx_type, fx_p, revision=revision)
 
     # Pre-resolve user params to detect oscillator types before applying oscillator-specific defaults
     resolved_user_params: list[tuple[str, int, str]] = []
     explicit_osc_types: dict[tuple[str, int], int] = {}
     osc_params: dict[str, Any] = {}
     chosen_tags: set[str] = set()
+    params = _expand_bend_range(params)
     if params:
         for k, v in params.items():
             if _osc_param_key(k):
                 osc_params[k] = v
                 continue
-            tag, vtype, vstr = _resolve_param_input(k, v)
+            tag, vtype, vstr = _resolve_param_input(k, v, revision=revision)
             resolved_user_params.append((tag, vtype, vstr))
             chosen_tags.add(tag)
             for pref in ("a", "b"):
@@ -1800,48 +2075,45 @@ def build_surge_patch_with_wavetables(
         label, wt_blob = synthesize_surge_wavetable(spec)
         embedded_wavetables[slot] = wt_blob
         _set_extra_osc_wt_name(root, slot, label)
+        _set_wavetable_script(root, slot, spec, wt_blob, revision)
 
     # Reset inherited Classic osc defaults to clean per-algorithm defaults before applying user params
     for (pref, osc_n), osc_type_id in wt_enabled_oscs.items():
-        _apply_osc_type_defaults(params_el, pref, osc_n, osc_type_id)
+        _apply_osc_type_defaults(params_el, pref, osc_n, osc_type_id, revision=revision)
 
     for tag, vtype, vstr in resolved_user_params:
         _set_param(params_el, tag, vtype, vstr)
-    _apply_osc_params(params_el, osc_params)
+    _apply_osc_params(params_el, osc_params, revision=revision)
+    _validate_filter_subtypes(params_el, revision, chosen_tags)
+    _apply_formulae(root, formulae)
 
     if fx:
         for slot_key, fx_cfg in fx.items():
             if not isinstance(fx_cfg, dict) or "type" not in fx_cfg:
                 raise ValueError(f"FX slot {slot_key!r} must be a dict containing 'type' (and optional 'params')")
-            _set_fx_slot(params_el, _resolve_fx_slot_key(slot_key), fx_cfg["type"], fx_cfg.get("params"))
+            _set_fx_slot(params_el, _resolve_fx_slot_key(slot_key), fx_cfg["type"], fx_cfg.get("params"), revision=revision)
 
     if modulations or remove_modulations:
-        _apply_modulations(params_el, modulations=modulations, remove_modulations=remove_modulations)
+        _apply_modulations(params_el, modulations=modulations, remove_modulations=remove_modulations, revision=revision)
 
     unchosen = [
-        n
+        f"{'b_' if scene == 'b' else ''}osc{n}"
+        for scene in playing_scenes(params_el)
         for n in (1, 2, 3)
-        if params_el.find(f"a_mute_o{n}") is not None
-        and params_el.find(f"a_mute_o{n}").get("value") == "0"
-        and f"a_osc{n}_type" not in chosen_tags
+        if params_el.find(f"{scene}_mute_o{n}").get("value") == "0" and f"{scene}_osc{n}_type" not in chosen_tags
     ]
     if unchosen:
         raise ValueError(
             "Choose the oscillator type for every unmuted oscillator ("
-            + ", ".join(f"osc{n}" for n in unchosen)
+            + ", ".join(unchosen)
             + f"): pass params={{'oscN_type': one of {sorted(OSC_TYPES)}}} or supply wavetables={{N: ...}} or mute it (oscN_mute=1)"
         )
-
-    # Integration invariants
-    _set_param(params_el, "scene_active", 0, "0")
-    _set_param(params_el, "a_pbrange_up", 0, "2")
-    _set_param(params_el, "a_pbrange_dn", 0, "2")
 
     errors = validate_surge_patch(root, role=resolved_role, wavetables=embedded_wavetables or None)
     if errors:
         raise SurgeValidationError(errors)
 
-    xml_text = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(root, encoding="unicode")
+    xml_text = _serialize_patch(root)
     return xml_text, embedded_wavetables
 
 
@@ -1857,8 +2129,10 @@ def build_surge_patch_xml(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: MacroNames | None = None,
+    revision: int = LEGACY_SURGE_REVISION,
+    formulae: dict[str, str] | None = None,
 ) -> str:
-    """Synthesize a Surge XT <patch revision='22'> XML from a neutral base plus the author's design."""
+    """Synthesize Surge XT XML from a neutral base in the selected format."""
     xml_text, _ = build_surge_patch_with_wavetables(
         preset_name=preset_name,
         role=role,
@@ -1870,6 +2144,8 @@ def build_surge_patch_xml(
         modulations=modulations,
         remove_modulations=remove_modulations,
         macro_names=macro_names,
+        revision=revision,
+        formulae=formulae,
     )
     return xml_text
 
@@ -1924,13 +2200,15 @@ def describe_surge_patch_xml(
     key_display: dict[str, str] = {}
 
     if params is not None:
-        for osc in (1, 2, 3):
-            mute_el = params.find(f"a_mute_o{osc}")
+        for scene, osc in ((s, n) for s in playing_scenes(params) for n in (1, 2, 3)):
+            slot = osc - 1 + (3 if scene == "b" else 0)
+            slot_key = f"b_osc{osc}" if scene == "b" else f"osc{osc}"
+            mute_el = params.find(f"{scene}_mute_o{osc}")
             if mute_el is not None and int(round(float(mute_el.get("value", "1")))) == 0:
-                t_el = params.find(f"a_osc{osc}_type")
-                o_el = params.find(f"a_osc{osc}_octave")
-                l_el = params.find(f"a_level_o{osc}")
-                u_el = params.find(f"a_osc{osc}_param6")
+                t_el = params.find(f"{scene}_osc{osc}_type")
+                o_el = params.find(f"{scene}_osc{osc}_octave")
+                l_el = params.find(f"{scene}_level_o{osc}")
+                u_el = params.find(f"{scene}_osc{osc}_param6")
                 tid = int(round(float(t_el.get("value", "0")))) if t_el is not None else 0
                 osc_entry: dict[str, Any] = {
                     "osc": osc,
@@ -1941,8 +2219,10 @@ def describe_surge_patch_xml(
                 controls = OSC_TYPE_PARAMS.get(tid, ())
                 if controls and controls[6].name == "Unison Voices":
                     osc_entry["unison"] = int(round(float(u_el.get("value", "1")))) if u_el is not None else 1
-                if (osc - 1) in wt_names or f"osc{osc}" in wt_summary:
-                    osc_entry["wavetable"] = wt_summary.get(f"osc{osc}", {}).get("name") or wt_names.get(osc - 1, "")
+                if scene == "b":
+                    osc_entry["scene"] = "b"
+                if slot in wt_names or slot_key in wt_summary:
+                    osc_entry["wavetable"] = wt_summary.get(slot_key, {}).get("name") or wt_names.get(slot, "")
                 active_oscs.append(osc_entry)
 
         for slot in range(1, 17):
@@ -1988,6 +2268,7 @@ def describe_surge_patch_xml(
         {
             "source": MOD_SOURCE_NAMES.get(m["source"], str(m["source"])),
             "source_id": m["source"],
+            "source_index": m["source_index"],
             "destination": m["destination"],
             "depth": round(float(m["depth"]), 4),
         }
@@ -1995,6 +2276,7 @@ def describe_surge_patch_xml(
     ]
 
     return {
+        "patch_revision": int(root.get("revision", str(LEGACY_SURGE_REVISION))),
         "preset_name": (meta.get("name") or "") if meta is not None else "",
         "author": (meta.get("author") or "") if meta is not None else "",
         "category": (meta.get("category") or "") if meta is not None else "",
@@ -2006,6 +2288,9 @@ def describe_surge_patch_xml(
         "fx_rack": fx_rack,
         "key_parameters": key_display,
         "modulations": mods,
+        "warnings": surge_preset_warnings(root, role=resolved_role, preset_path=preset_path),
+        "formula_slots": [{"scene": entry.get("scene"), "lfo_index": int(entry.get("i", "0"))}
+                          for entry in root.findall("formulae/formula")],
         "contract_valid": not errors,
         "contract_errors": errors,
     }
@@ -2024,7 +2309,9 @@ def create_surge_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: MacroNames | None = None,
-    overwrite: bool = True,
+    overwrite: bool = False,
+    target_version: str | None = None,
+    formulae: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Create a brand-new contract-validated Surge XT .fxp preset file on disk."""
     out = Path(output_path).expanduser()
@@ -2033,9 +2320,9 @@ def create_surge_preset(
         raise ValueError(f"Output path must end with '.fxp', got {out}")
     if BRAND_RE.search(out.name):
         raise ValueError(f"Third-party brand name prohibited in filename {out.name!r}")
-    if out.exists() and not overwrite:
-        raise FileExistsError(f"Preset file already exists and overwrite=False: {out}")
+    refuse_to_replace(out, overwrite)
 
+    target = surge_target(target_version)
     xml_text, embedded_wts = build_surge_patch_with_wavetables(
         preset_name=preset_name,
         role=role,
@@ -2047,9 +2334,16 @@ def create_surge_preset(
         modulations=modulations,
         remove_modulations=remove_modulations,
         macro_names=macro_names,
+        revision=target["patch_revision"],
+        formulae=formulae,
     )
+    root = ET.fromstring(xml_text)
+    trailing = _prepare_fx_payload(root, fx)
+    if trailing:
+        xml_text = _serialize_patch(root)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(pack_surge_fxp(xml_text, patch_name=preset_name.strip(), wavetables=embedded_wts or None))
+    out.write_bytes(pack_surge_fxp(xml_text, patch_name=preset_name.strip(), wavetables=embedded_wts or None, trailing=trailing))
+    summary = describe_surge_patch_xml(xml_text, role=role, preset_path=out, wavetables=embedded_wts or None)
     return {
         "ok": True,
         "path": str(out),
@@ -2057,12 +2351,10 @@ def create_surge_preset(
         "role": normalize_surge_role(role),
         "author": "Valongo Audio",
         "contract_errors": [],
-        "summary": describe_surge_patch_xml(
-            xml_text,
-            role=role,
-            preset_path=out,
-            wavetables=embedded_wts or None,
-        ),
+        "target_version": target["authoring_profile"],
+        "patch_revision": target["patch_revision"],
+        "warnings": summary.pop("warnings"),
+        "summary": summary,
     }
 
 
@@ -2080,6 +2372,8 @@ def edit_surge_preset(
     modulations: list[dict[str, Any]] | None = None,
     remove_modulations: list[dict[str, Any]] | None = None,
     macro_names: MacroNames | None = None,
+    formulae: dict[str, str] | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Edit an existing Pazo/user Surge XT .fxp preset, checking integration."""
     src = Path(preset_path).expanduser()
@@ -2093,10 +2387,14 @@ def edit_surge_preset(
         raise ValueError(f"Output path must end with '.fxp', got {dst}")
     if BRAND_RE.search(dst.name):
         raise ValueError(f"Third-party brand name prohibited in filename {dst.name!r}")
+    if dst.resolve() != src.resolve():
+        refuse_to_replace(dst, overwrite)
 
-    xml_text, embedded_wts, _ = load_surge_fxp_parts(src)
+    xml_text, embedded_wts, trailing = load_surge_fxp_payload(src)
     embedded_wts = dict(embedded_wts)
     root = ET.fromstring(xml_text)
+    revision = int(root.get("revision", str(LEGACY_SURGE_REVISION)))
+    previous_convolution = _convolution_slots(root)
     params_el = root.find("parameters")
     if params_el is None:
         raise ValueError(f"Invalid Surge XT XML structure in {src} (missing <parameters>)")
@@ -2104,12 +2402,13 @@ def edit_surge_preset(
     resolved_user_params: list[tuple[str, int, str]] = []
     explicit_osc_types: dict[tuple[str, int], int] = {}
     osc_params: dict[str, Any] = {}
+    params = _expand_bend_range(params)
     if params:
         for k, v in params.items():
             if _osc_param_key(k):
                 osc_params[k] = v
                 continue
-            tag, vtype, vstr = _resolve_param_input(k, v)
+            tag, vtype, vstr = _resolve_param_input(k, v, revision=revision)
             resolved_user_params.append((tag, vtype, vstr))
             for pref in ("a", "b"):
                 for osc_n in (1, 2, 3):
@@ -2137,11 +2436,12 @@ def edit_surge_preset(
                 cur_type if cur_type in SURGE_WAVETABLE_OSC_TYPES else OSC_TYPES["wavetable"]
             )
             if cur_type not in SURGE_WAVETABLE_OSC_TYPES:
-                _apply_wavetable_osc_defaults(params_el, pref, osc_n, target_type)
+                _apply_osc_type_defaults(params_el, pref, osc_n, target_type, revision=revision)
             _set_param(params_el, f"{pref}_osc{osc_n}_type", 0, str(target_type))
             label, wt_blob = synthesize_surge_wavetable(spec)
             embedded_wts[slot] = wt_blob
             _set_extra_osc_wt_name(root, slot, label)
+            _set_wavetable_script(root, slot, spec, wt_blob, revision)
 
     for (pref, osc_n), new_type in explicit_osc_types.items():
         slot = (0 if pref == "a" else 3) + (osc_n - 1)
@@ -2151,18 +2451,20 @@ def edit_surge_preset(
         cur_el = params_el.find(f"{pref}_osc{osc_n}_type")
         cur_type = int(round(float(cur_el.get("value", "0")))) if cur_el is not None else 0
         if cur_type != new_type:
-            _apply_osc_type_defaults(params_el, pref, osc_n, new_type)
+            _apply_osc_type_defaults(params_el, pref, osc_n, new_type, revision=revision)
 
     for tag, vtype, vstr in resolved_user_params:
         _set_param(params_el, tag, vtype, vstr)
-    _apply_osc_params(params_el, osc_params)
+    _apply_osc_params(params_el, osc_params, revision=revision)
+    _validate_filter_subtypes(params_el, revision, {tag for tag, _, _ in resolved_user_params})
+    _apply_formulae(root, formulae)
 
     if fx:
         for slot_key, fx_cfg in fx.items():
-            _set_fx_slot(params_el, _resolve_fx_slot_key(slot_key), fx_cfg["type"], fx_cfg.get("params"))
+            _set_fx_slot(params_el, _resolve_fx_slot_key(slot_key), fx_cfg["type"], fx_cfg.get("params"), revision=revision)
 
     if modulations or remove_modulations:
-        _apply_modulations(params_el, modulations=modulations, remove_modulations=remove_modulations)
+        _apply_modulations(params_el, modulations=modulations, remove_modulations=remove_modulations, revision=revision)
 
     meta = root.find("meta")
     if meta is None:
@@ -2175,7 +2477,7 @@ def edit_surge_preset(
         meta.set("category", category.strip())
     meta.set("author", "Valongo Audio")
 
-    # Macro names stay the author's; resting values are always 0.0
+    # Macro names and resting values stay the author's
     cc = root.find("customcontroller")
     if cc is not None:
         by_idx = {int(e.get("i", "-1")): e for e in cc.findall("entry")}
@@ -2184,21 +2486,18 @@ def edit_surge_preset(
         for idx, entry in by_idx.items():
             if 0 <= idx <= 7:
                 entry.set("label", labels[idx])
-                entry.set("v", _fmt_float(0.0))
-
-    _set_param(params_el, "scene_active", 0, "0")
-    _set_param(params_el, "a_pbrange_up", 0, "2")
-    _set_param(params_el, "a_pbrange_dn", 0, "2")
 
     resolved_role = normalize_surge_role(role) if role else infer_surge_role(root, dst)
     errors = validate_surge_patch(root, role=resolved_role, preset_path=dst, wavetables=embedded_wts or None)
     if errors:
         raise SurgeValidationError(errors)
 
-    final_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + ET.tostring(root, encoding="unicode")
+    trailing = _prepare_fx_payload(root, fx, previous_slots=previous_convolution, trailing=trailing)
+    final_xml = _serialize_patch(root)
     final_name = (meta.get("name") or dst.stem).strip()
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_bytes(pack_surge_fxp(final_xml, patch_name=final_name, wavetables=embedded_wts or None))
+    dst.write_bytes(pack_surge_fxp(final_xml, patch_name=final_name, wavetables=embedded_wts or None, trailing=trailing))
+    summary = describe_surge_patch_xml(final_xml, role=resolved_role, preset_path=dst, wavetables=embedded_wts or None)
     return {
         "ok": True,
         "path": str(dst),
@@ -2206,12 +2505,9 @@ def edit_surge_preset(
         "role": resolved_role,
         "author": "Valongo Audio",
         "contract_errors": [],
-        "summary": describe_surge_patch_xml(
-            final_xml,
-            role=resolved_role,
-            preset_path=dst,
-            wavetables=embedded_wts or None,
-        ),
+        "patch_revision": revision,
+        "warnings": summary.pop("warnings"),
+        "summary": summary,
     }
 
 
@@ -2231,11 +2527,41 @@ def describe_surge_preset(preset_path: str | Path, *, role: str | None = None) -
     return {"ok": True, "path": str(path), **summary}
 
 
-def list_surge_parameters() -> dict[str, Any]:
+def list_surge_parameters(target_version: str | None = None, *, effect: str | None = None, search: str = "") -> dict[str, Any]:
     """Return curated Surge XT parameters, enums, wavetable specs, UI conventions, and display-unit helpers."""
+    target = surge_target(target_version)
+    revision = target["patch_revision"]
+    modern = revision >= SURGE_14_REVISION
+    if effect is not None:
+        name = effect.strip().lower()
+        if name not in _fx_types(revision):
+            return {"ok": False, "error": f"Unknown effect {effect!r} for {target['authoring_profile']}",
+                    "fx_types": sorted(_fx_types(revision))}
+        return {"ok": True, "surge": target, "effect": name, "parameters": effect_parameters(name, revision)}
+    parameter_rows = []
+    for spec in KEY_SURGE_PARAMS:
+        if search.casefold() not in f"{spec.alias} {spec.xml_tag} {spec.desc}".casefold():
+            continue
+        low, high = spec.min_raw, spec.max_raw
+        if spec.unit == "filter_type":
+            high = max(_filter_types(revision).values())
+        elif spec.alias in {"filter1_subtype", "filter2_subtype"} and modern:
+            high = 14
+        elif _osc_param_key(spec.alias):
+            # Algorithm-specific values are in oscillator_params, not the generic alias.
+            low = high = None
+        parameter_rows.append({"alias": spec.alias, "xml_tag": spec.xml_tag, "unit": spec.unit,
+                               "min_raw": low, "max_raw": high, "desc": spec.desc})
+    bend = {"alias": "pitch_bend_range", "xml_tag": "a_/b_pbrange_up, _dn", "unit": "int", "min_raw": 0, "max_raw": 24,
+            "desc": "Pitch bend range in semitones, both ways and scenes (2 by default); the Casal track needs the same one"}
+    if search.casefold() in f"{bend['alias']} {bend['desc']}".casefold():
+        parameter_rows.append(bend)
+    if search:
+        return {"ok": True, "surge": target, "parameters": parameter_rows}
     return {
         "ok": True,
-        "roles": sorted(SURGE_ROLE_CONTRACT.keys()),
+        "surge": target,
+        "roles": list(SURGE_ROLES),
         "role_defaults": {r: h["params"] for r, h in ROLE_DEFAULTS.items()},
         "oscillator_types": sorted(OSC_TYPES.keys()),
         "built_in_wavetables": list(SURGE_WAVETABLE_NAMES),
@@ -2257,22 +2583,42 @@ def list_surge_parameters() -> dict[str, Any]:
                 )
                 for i, c in enumerate(controls)
             }
-            for type_id, controls in OSC_TYPE_PARAMS.items()
+            for type_id in OSC_TYPE_PARAMS
+            for controls in [_osc_controls(type_id, revision)]
         },
-        "filter_types": sorted(FILTER_TYPES.keys()),
+        "filter_types": sorted(_filter_types(revision)),
+        "filter_subtypes": FILTER_SUBTYPES_14 if modern else {},
         "waveshaper_types": sorted(WAVESHAPER_TYPES.keys()),
         "play_modes": sorted(PLAY_MODES.keys()),
-        "fx_types": sorted(FX_TYPES.keys()),
+        "fx_types": sorted(_fx_types(revision)),
+        "fx_parameters": {name: {key: value["name"] for key, value in effect_parameters(name, revision).items()}
+                          for name in _fx_types(revision) if name != "off"},
+        "fx_parameter_lookup": "Call list_surge_parameters(effect='delay') for raw names, bounds and units; use search to narrow other controls.",
+        "convolution_ir_spec": ({"name": "Original name", "sample_rate": 48000, "decay_s": 0.6,
+                                 "duration_s": 0.6, "seed": 0, "stereo": True,
+                                 "alternatively": "left and optional right normalized sample arrays"} if modern else None),
+        "oscillator_options": {
+            "wavetable": {"oscN_param0": {"value": "0..1", "legacy_mode": "bool (default false)"}},
+            "modern": {
+                "oscN_param0/1": {"value": "-1..1", "enabled": "bool"},
+                "oscN_param2": {"value": "-1..1", "enabled": "bool", "sub_octaves": "0, 1 or 2", "third_wave": "triangle, square or sine"},
+            },
+        } if modern else {},
+        "formula_modulators": {"slots": "lfo1..6 (voice), slfo1..6 (scene); optionally a_/b_ prefixed",
+                               "outputs": 16 if modern else 8,
+                               "source_index": "zero-based modulation output index",
+                               "formulae": "slot -> plain text Lua defining function process(state)"},
+        "wavetable_lua_source": ("Optional lua_script in a custom wavetable spec with precomputed frames; "
+                                 "Surge's native editor can regenerate it. Pazo does not execute Lua wavetable scripts." if modern else None),
         "ui_layout_standard": {
             "principle": (
                 "Every parameter is open: oscillator algorithms, synthesized embedded .wt wavetables, "
                 "FM routing, ring mod, noise, filters (optional), waveshaper, envelopes, LFOs and the "
                 "FX rack are the author's choice."
             ),
-            "macros": "macro1..macro4 required: free names (macro_names), each wired, resting 0.0; "
-            "macro3 receives CC 74. macro5..macro8 optional (named only when wired, else '-')",
-            "midi": "Mod Wheel (CC 1) = Casal's intensity lane, Macro 3 (CC 74) = character lane; "
-            "route both to whatever fits the sound. Velocity is free.",
+            "macros": "None to eight, for what a user would want to turn: route macroN and name it in macro_names. They rest at 0",
+            "midi": "mod_wheel answers CC 1 and macro3 CC 74, the two lanes of Casal's surge-xt profile: any destination. "
+            "Macros 1, 2 and 4-8 answer CC 41, 42 and 44-48, for any other Casal lane. Velocity is free.",
             "fx_slots": FX_SLOT_LABELS,
         },
         "display_unit_suffixes": {
@@ -2282,8 +2628,5 @@ def list_surge_parameters() -> dict[str, Any]:
             "_pct": "Percentage 0..100 -> normalized 0..1 (resonance, sustain, drift)",
             "_db": "Gain in dB -> direct dB (volume, vca_velsense, waveshaper_drive) or cubic amp (osc/send levels)",
         },
-        "parameters": [
-            {"alias": s.alias, "xml_tag": s.xml_tag, "unit": s.unit, "desc": s.desc}
-            for s in KEY_SURGE_PARAMS
-        ],
+        "parameters": parameter_rows,
     }

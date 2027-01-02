@@ -405,6 +405,8 @@ def _normalize_surge_wavetable_slots(
 def pack_surge_sub3(
     xml_text: str | bytes,
     wavetables: dict[int, bytes] | Sequence[bytes | None] | None = None,
+    *,
+    trailing: bytes = b"",
 ) -> bytes:
     """Pack a Surge XT <patch> XML document + optional embedded .wt chunks into a 'sub3' chunk.
 
@@ -412,16 +414,23 @@ def pack_surge_sub3(
     32-byte header: b'sub3' + uint32_le(xml_size) + 6 * uint32_le(wtsize[sc][osc])
     (slots 0..2 = Scene A Osc 1..3, slots 3..5 = Scene B Osc 1..3), followed by UTF-8 XML
     bytes and then concatenated non-empty wavetable chunks in slot order 0..5.
+    Surge XT 1.4 may append arbitrary native FX/snapshot data; preserve that payload after the tables.
     """
     xml_bytes = xml_text.encode("utf-8") if isinstance(xml_text, str) else bytes(xml_text)
     slots = _normalize_surge_wavetable_slots(wavetables)
     sizes = [len(b) for b in slots]
     header = struct.pack("<4sIIIIIII", b"sub3", len(xml_bytes), *sizes)
-    return header + xml_bytes + b"".join(slots)
+    return header + xml_bytes + b"".join(slots) + trailing
 
 
 def unpack_surge_sub3_full(blob: bytes) -> tuple[str, dict[int, bytes]]:
     """Extract (xml_text, {slot_index: wt_bytes}) from a Surge XT 'sub3' state chunk."""
+    xml_text, wavetables, _ = unpack_surge_sub3_parts(blob)
+    return xml_text, wavetables
+
+
+def unpack_surge_sub3_parts(blob: bytes) -> tuple[str, dict[int, bytes], bytes]:
+    """Also preserve the binary data following the embedded wavetables (Surge 1.4 FX data)."""
     if len(blob) < _SURGE_SUB3_HEADER_SIZE or blob[:4] != b"sub3":
         raise ValueError("Not a valid Surge XT 'sub3' chunk (missing 'sub3' magic)")
     (xml_len,) = struct.unpack_from("<I", blob, 4)
@@ -444,9 +453,9 @@ def unpack_surge_sub3_full(blob: bytes) -> tuple[str, dict[int, bytes]]:
         wavetables[slot] = blob[offset:end]
         offset = end
     try:
-        return xml_bytes.decode("utf-8"), wavetables
+        return xml_bytes.decode("utf-8"), wavetables, blob[offset:]
     except UnicodeDecodeError:  # patches saved by the original Surge can hold Latin-1 names
-        return xml_bytes.decode("latin-1"), wavetables
+        return xml_bytes.decode("latin-1"), wavetables, blob[offset:]
 
 
 def unpack_surge_sub3(blob: bytes) -> str:
@@ -459,9 +468,11 @@ def pack_surge_fxp(
     xml_text: str | bytes,
     patch_name: str = "Init",
     wavetables: dict[int, bytes] | Sequence[bytes | None] | None = None,
+    *,
+    trailing: bytes = b"",
 ) -> bytes:
     """Wrap a Surge XT <patch> XML document + optional .wt chunks into a standard .fxp file."""
-    sub3 = pack_surge_sub3(xml_text, wavetables=wavetables)
+    sub3 = pack_surge_sub3(xml_text, wavetables=wavetables, trailing=trailing)
     raw_name = patch_name.encode("ascii", errors="ignore")[:27]
     prg_name = raw_name.ljust(28, b"\x00")
     header = (
@@ -475,6 +486,12 @@ def pack_surge_fxp(
 
 def unpack_surge_fxp_full(blob: bytes) -> tuple[str, dict[int, bytes]]:
     """Extract (xml_text, {slot_index: wt_bytes}) from a Surge XT .fxp file."""
+    xml_text, wavetables, _ = unpack_surge_fxp_parts(blob)
+    return xml_text, wavetables
+
+
+def unpack_surge_fxp_parts(blob: bytes) -> tuple[str, dict[int, bytes], bytes]:
+    """Extract XML, wavetables and remaining native binary payload."""
     if len(blob) < _FXP_HEADER_SIZE or blob[:4] != b"CcnK" or blob[8:12] != b"FPCh":
         raise ValueError("Not a valid Surge XT .fxp file (missing 'CcnK'/'FPCh' header)")
     fx_id = blob[16:20]
@@ -484,7 +501,7 @@ def unpack_surge_fxp_full(blob: bytes) -> tuple[str, dict[int, bytes]]:
     chunk = blob[60 : 60 + chunk_size]
     if len(chunk) < chunk_size:
         raise ValueError(f"Truncated Surge XT .fxp chunk (expected {chunk_size} bytes, got {len(chunk)})")
-    return unpack_surge_sub3_full(chunk)
+    return unpack_surge_sub3_parts(chunk)
 
 
 def unpack_surge_fxp(blob: bytes) -> str:
@@ -512,11 +529,12 @@ def _surge_sub3_from(
 ) -> bytes:
     if isinstance(surge_patch, bytes):
         if surge_patch.startswith(b"CcnK"):
-            xml_text, embedded_wts = unpack_surge_fxp_full(surge_patch)
-            sub3 = pack_surge_sub3(xml_text, wavetables=embedded_wts if wavetables is None else wavetables)
+            xml_text, embedded_wts, trailing = unpack_surge_fxp_parts(surge_patch)
+            sub3 = pack_surge_sub3(xml_text, wavetables=embedded_wts if wavetables is None else wavetables,
+                                   trailing=trailing)
         elif surge_patch.startswith(b"sub3"):
-            xml_text, embedded_wts = unpack_surge_sub3_full(surge_patch)
-            sub3 = surge_patch if wavetables is None else pack_surge_sub3(xml_text, wavetables=wavetables)
+            xml_text, _, trailing = unpack_surge_sub3_parts(surge_patch)
+            sub3 = surge_patch if wavetables is None else pack_surge_sub3(xml_text, wavetables=wavetables, trailing=trailing)
         else:
             sub3 = pack_surge_sub3(surge_patch, wavetables=wavetables)
     else:

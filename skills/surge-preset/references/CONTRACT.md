@@ -1,38 +1,55 @@
 # Casal ↔ Surge XT Contract Reference
 
-The contract only covers what must hold for a preset to plug into Casal. It never prescribes a timbre: oscillator algorithms, FM, filters, waveshaper, envelopes, LFOs, FX and modulation targets are the sound designer's choice. Every custom `.fxp` preset must pass `validate_audio(items=[{"path": ..., "role": ...}])`.
+How Casal reaches a Surge XT preset, what the tools reject, what they only point out, and what the audio check measures. None of it prescribes a timbre.
 
-## 1. Zero-Config MIDI Map (`mpeEnabled = 0`, Channel 1)
+## 1. MIDI Map (`mpeEnabled = 0`, Channel 1)
 
-| MIDI Signal | Surge XT Routing | Source / Map | Requirement | Notes |
-|---|---|---|---|---|
-| `CC 1` (Mod Wheel) | `mod_wheel` | Source `6` | Active routing (`muted=0`, `|depth| > 1e-4`), any destination | Casal's **intensity** lane: route it to whatever makes this sound more intense. |
-| `CC 74` | `Macro 3` via `customcontrol_map` | `<c p="2" v="74"/>` (Source `9`) | `Macro 3` actively wired, any destination | Casal's **character** lane. Pazo embeds the map; why it is not `Timbre`: `AUTHORING.md` §2.2. |
-| `Pitch Bend` | `pitch_bend` | Source `5` | `a_pbrange_up = 2`, `a_pbrange_dn = 2` | `±2 st` slide. |
-| `Velocity` | `velocity` + `a_vca_velsense` | Source `1` | Free | Must change the sound audibly somehow (level counts). |
-
-## 2. Enforced Conventions
-
-- **Neutral start:** `create_surge_preset` opens on Scene A (`scene_active = 0`) with Osc 1 unmuted, no filter and no waveshaper.
-- **Explicit sources:** every unmuted oscillator needs `oscN_type` set in the same call (or supply `wavetables={N: ...}`, which embeds a pure-math `vawt` `.wt` chunk and defaults `oscN_type` to `wavetable` or keeps explicit `window`); at least one oscillator, the noise generator or a ring modulator must be unmuted.
-- **Embedded `.wt` wavetables:** valid `vawt` header (power-of-2 `wave_size` `2..4096`, `wave_count` `1..512`, `float32`/`int16`/`int15`), preserved end-to-end across `.fxp` and `.clap-preset`, with `<extraoscdata>` `wavetable_display_name` free of third-party brand names.
-- **Macros:** Macros 1–4 carry free names (`macro_names`; defaults `Energy`, `Motion`, `Character`, `Texture`), each actively wired, all resting at `0.0`. Macros 5–8 are optional and must be wired whenever named.
-- **FX rack conventions:** `Send 1` (`fx5`) = Reverb 2 (100% wet, fed by `send1`), `Send 2` (`fx6`) = Delay (100% wet, fed by `send2`), both silent until a send is raised. The other slots are free.
-- **Metadata:** `author = "Valongo Audio"`, no third-party brand names, one-line `<meta comment>`.
-
-## 3. Role Defaults
-
-| Role | Functional rule (validated) | Defaults the role adds (overridable) |
+| MIDI signal | Surge XT source | Notes |
 |---|---|---|
-| `bass` | — | `mono_st_fp`, `polylimit 4`, `vca_velsense -10 dB` |
-| `melody` | — | `mono_fp`, `polylimit 4`, `vca_velsense -10 dB` |
-| `arpeggio` | — | `poly`, `polylimit 8`, portamento off, `vca_velsense -10 dB` |
-| `chords` | `a_polymode = 0` (Poly), `polylimit >= 4` | `poly`, `polylimit 16`, portamento off, `vca_velsense -10 dB` |
-| `pad` | `a_polymode = 0` (Poly), `polylimit >= 4` | `poly`, `polylimit 16`, portamento off, `vca_velsense -8 dB` |
+| Velocity | `velocity`, and `vca_velsense_db` for level | Every Casal note carries one. |
+| `CC 1` | `mod_wheel` | First lane of Casal's `surge-xt` profile. Any destination. |
+| `CC 74` | `macro3` | Second lane. Any destination. Pazo writes the map into the preset (`customcontrol_map`). |
+| `CC 41`, `42`, `44`, `45`, `46`, `47`, `48` | `macro1`, `2`, `4`, `5`, `6`, `7`, `8` | Surge XT's own map: a Casal lane set to one of these controllers moves that macro. |
+| Pitch bend | `pitch_bend_range` (`0..24`, default `2`, both ways and both scenes); also the `pitch_bend` source | Casal's `slide` and `bend` lanes. |
 
-## 4. Real Audio Validation Pass Criteria (`validate_audio`)
+- `timbre` answers `CC 74` only with MPE on, so it does nothing here.
+- Casal's bend range is a whole number, `1..24`, and has to equal the preset's. A song file carries it in `tracks[].settings.slide.bendRange`. A Link edit does not change it, and setting `synth_profile` puts it back to `2`: for another value, the user sets **Settings → Pitch bend range** in Casal.
 
-Identical thresholds to Vital:
-1. **Sounds:** non-silent (`> -40 dBFS`). Active RMS, peaks and the bass `< 120 Hz` stereo ratio come back as data, never as a failure: level is set in the DAW.
-2. **Velocity (`v = 60` vs `v = 115`), `CC 1` (`0` vs `127`) and `CC 74` (`0` vs `127`):** each must change the sound audibly — any of centroid `>= 5%`, `|Δ > 1 kHz| >= 1.0 dB`, level `>= 1.5 dB`, stereo `>= 0.03`, tail `>= 1.5 dB`, or pitch drift `>= 8 cents`.
-3. **Role check:** 4-note chord at `v = 120` non-silent (`chords`/`pad`).
+## 2. Rejected
+
+- No source in a scene that plays: an oscillator, the noise generator or a ring modulator has to be unmuted.
+- An unmuted oscillator, in a scene that plays, with neither `oscN_type` nor `wavetables={N: ...}` in the same `create_surge_preset` call.
+- A per-voice source on a global or FX parameter (`AUTHORING.md` §2.5): Surge XT crashes.
+- A malformed `.wt`: `wave_size` is a power of 2 in `2..4096`, `wave_count` `1..512`, samples `float32`, `int16` or `int15`.
+- `mpeEnabled` other than `0`: Casal plays one channel.
+- `author` other than `"Valongo Audio"`, or a third-party brand in the metadata, a wavetable name or the filename.
+
+## 3. Warnings
+
+`create_surge_preset`, `edit_surge_preset`, `validate_asset` and `validate_audio` return them in `warnings`. Each may be the design's choice:
+
+- `CC 1` or `CC 74` moves nothing: a Casal lane on it would do nothing.
+- A macro is routed without a name, or named without a route.
+- The pitch bend range is not `2`: the Casal track needs the same one.
+- A `chords` or `pad` role is mono or has `polylimit` under `4`.
+- A routed LFO has magnitude `0` (something may modulate the magnitude).
+
+## 4. Role Defaults
+
+They only set how the instrument plays, in both scenes, and `params` overrides any of them.
+
+| Role | `playmode` | `polylimit` | `vca_velsense_db` | `filter_config` | Portamento |
+|---|---|---:|---:|---|---|
+| `bass` | `mono_st_fp` | `4` | `-10` | Serial 1 | untouched |
+| `melody` | `mono_fp` | `4` | `-10` | Serial 1 | untouched |
+| `arpeggio` | `poly` | `8` | `-10` | Wide | off |
+| `chords` | `poly` | `16` | `-10` | Wide | off |
+| `pad` | `poly` | `16` | `-8` | Wide | off |
+
+The role also decides the test note and chord of `validate_audio`.
+
+## 5. What `validate_audio` Measures
+
+1. **Fails on silence only** (`<= -40 dBFS`): at `v = 100`, at `v = 60`, and a 4-note chord at `v = 120` for `chords` and `pad`.
+2. **`responses`:** velocity (`60` vs `115`), `CC 1` and `CC 74` (`0` vs `127`) are `audible` when any of these changes: centroid `>= 5%`, level above 1 kHz `>= 1.0 dB`, level `>= 1.5 dB`, stereo `>= 0.03`, tail `>= 1.5 dB`, pitch `>= 8 cents`. One that is not becomes a warning.
+3. **Data:** active RMS, peaks, centroid, stereo width, the bass `< 120 Hz` stereo ratio and `held_note`. Level and stereo image are set by the design and the DAW, never by this check.

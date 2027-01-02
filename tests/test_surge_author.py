@@ -11,12 +11,16 @@ from synth_sketch import surge_sketch
 from pazo.builders.surge_state import (
     SurgeValidationError,
     build_surge_clap_preset,
+    load_surge_fxp_payload,
+    load_surge_xml,
+    surge_preset_warnings,
     validate_surge_patch,
 )
 from pazo.state_packers import (
     SURGE_WT_MAGIC,
     SURGE_XT_CLAP_ID,
     inspect_surge_wt,
+    pack_surge_fxp,
     unpack_surge_clap_preset,
     unpack_surge_clap_preset_full,
     unpack_surge_fxp_full,
@@ -76,7 +80,7 @@ class SurgeAuthorTest(unittest.TestCase):
                 self.assertTrue(summary["contract_valid"], f"{role}: {summary['contract_errors']}")
                 for idx, expected_lbl in enumerate(["Index", "Wobble", "Bloom", "Fold"]):
                     self.assertEqual(summary["macros"][f"macro{idx + 1}"], expected_lbl)
-                self.assertIn("Send 1 (Reverb)", summary["fx_rack"])
+                self.assertEqual(summary["fx_rack"]["Send 1"], "reverb2")
                 self.assertFalse(any(k.startswith("Global") for k in summary["fx_rack"]))  # no safety chain
 
                 # Pack to .clap-preset and round-trip
@@ -106,7 +110,7 @@ class SurgeAuthorTest(unittest.TestCase):
             self.assertEqual(summary["key_parameters"]["filter1_type"], "vintage_ladder")
             self.assertEqual(summary["key_parameters"]["filter1_cutoff"], "1400.0 Hz")
             self.assertEqual(summary["macros"]["macro5"], "Release")
-            self.assertEqual(summary["fx_rack"]["A1 (Drive/Tone)"], "tape")
+            self.assertEqual(summary["fx_rack"]["A1 (Scene A insert)"], "tape")
 
     def test_contract_validation_rejects_violations(self) -> None:
         # Third-party brand name blocked
@@ -117,11 +121,6 @@ class SurgeAuthorTest(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             build_surge_patch_xml("Unchosen", "pad", **surge_sketch("pad", params={"osc2_mute": 0}))
         self.assertIn("osc2", str(ctx.exception))
-
-        # Chords must stay polyphonic
-        with self.assertRaises(SurgeValidationError) as ctx2:
-            build_surge_patch_xml("Mono Chords", "chords", **surge_sketch("chords", params={"playmode": "mono"}))
-        self.assertTrue(any("Poly" in e for e in ctx2.exception.errors))
 
         # Unusual designs pass: noise + ring mod, comb filter, FM routing, mono pad
         xml_ok = build_surge_patch_xml(
@@ -145,22 +144,104 @@ class SurgeAuthorTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             describe_surge_preset("/Library/Application Support/Surge XT/patches_factory/Templates/Init Saw.fxp")
 
-        # Invalid author / pitch bend / unwired named macro caught; a wide bass is a mix choice
+        # Invalid author and no source caught; a wide bass is a mix choice
         xml = build_surge_patch_xml("Tight Sub", "bass", **surge_sketch("bass"))
         root = ET.fromstring(xml)
         root.find("meta").set("author", "someone-else")
-        root.find("parameters").find("a_pbrange_up").set("value", "12")
+        root.find("parameters").find("a_mute_o1").set("value", "1")
         root.find("parameters").find("a_pan2").set("value", "0.95")
-        cc = root.find("customcontroller")
-        cc.findall("entry")[0].set("label", "")
-        cc.findall("entry")[6].set("label", "GhostMacro")  # named macro 7 without routing
         errors = validate_surge_patch(root, role="bass")
         joined = "\n".join(errors)
         self.assertIn("Valongo Audio", joined)
-        self.assertIn("Pitch bend", joined)
+        self.assertIn("No active sound source in Scene A", joined)
         self.assertNotIn("width", joined)
-        self.assertIn("Macro 1 needs a name", joined)
-        self.assertIn("GhostMacro", joined)
+
+    def test_design_choices_warn_and_never_block(self) -> None:
+        def warnings(role="bass", **kwargs):
+            root = ET.fromstring(build_surge_patch_xml("Free Design", role, **kwargs))
+            self.assertEqual(validate_surge_patch(root, role=role), [])
+            return root, surge_preset_warnings(root, role=role)
+
+        self.assertEqual(warnings(**surge_sketch("bass"))[1], [])
+        root, found = warnings(**surge_sketch("bass", modulations=[], macro_names=None))
+        self.assertEqual(len(found), 2)
+        self.assertTrue(found[0].startswith("CC 1 (mod_wheel)") and found[1].startswith("CC 74 (macro3)"), found)
+        self.assertEqual(root.find("meta").get("comment"), "Original Pazo bass patch.")
+        self.assertEqual({e.get("label") for e in root.findall("customcontroller/entry")}, {"-"})
+
+        wheel = [{"source": "mod_wheel", "destination": "osc1_param0", "depth": 0.5}]
+        found = warnings(**surge_sketch("bass", modulations=[*wheel, {"source": "macro3", "destination": "send1", "depth": 0.5}],
+                                        macro_names={"macro7": "Ghost"}))[1]
+        self.assertEqual(found, ["Macro 3 is routed but has no name", "Macro 7 is named 'Ghost' but moves nothing"])
+        self.assertIn("one at a time", warnings("chords", **surge_sketch("chords", params={"playmode": "mono"}))[1][0])
+        self.assertIn("polylimit 2", warnings("pad", **surge_sketch("pad", params={"polylimit": 2}))[1][0])
+
+    def test_pitch_bend_range_is_free_and_covers_both_scenes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "octave.fxp"
+            created = create_surge_preset(path, "Octave Slide", "bass", **surge_sketch("bass", params={"pitch_bend_range": 12}))
+            self.assertEqual(len(created["warnings"]), 1)
+            self.assertIn("±12 st", created["warnings"][0])
+            self.assertNotIn("warnings", created["summary"])
+            edited = edit_surge_preset(path, params={"amp_release_ms": 90})
+            self.assertIn("±12 st", edited["warnings"][0])  # an edit keeps it
+            params = ET.fromstring(load_surge_xml(path)[0]).find("parameters")
+            self.assertEqual({params.find(f"{s}_pbrange_{w}").get("value") for s in "ab" for w in ("up", "dn")}, {"12"})
+            uneven = edit_surge_preset(path, params={"a_pbrange_dn": 5})
+            self.assertIn("equal up and down", uneven["warnings"][0])
+            with self.assertRaisesRegex(ValueError, "0 to 24"):
+                edit_surge_preset(path, params={"pitch_bend_range": 36})
+
+    def test_scene_b_takes_the_names_of_scene_a(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "layers.fxp"
+            sketch = surge_sketch("pad", params={
+                "scene_mode": 2, "b_osc1_type": "string", "b_osc1_octave": 1, "b_osc1_level_db": -6.0,
+                "b_filter1_type": "lp24", "b_filter1_cutoff_hz": 440.0, "b_amp_attack_ms": 1000.0})
+            sketch["modulations"] = [*sketch["modulations"], {"source": "macro1", "destination": "b_filter1_cutoff", "depth": 12}]
+            created = create_surge_preset(path, "Two Layers", "pad", **sketch)
+            self.assertEqual(created["warnings"], [])
+            second = [osc for osc in created["summary"]["active_oscillators"] if osc.get("scene") == "b"]
+            self.assertEqual([(osc["type"], osc["octave"], osc["level_db"]) for osc in second], [("string", 1, -6.0)])
+            params = ET.fromstring(load_surge_xml(path)[0]).find("parameters")
+            self.assertEqual(float(params.find("b_filter1_cutoff").get("value")), 0.0)
+            self.assertIsNotNone(params.find("b_filter1_cutoff/modrouting"))
+            self.assertEqual(float(params.find("b_env1_attack").get("value")), 0.0)
+            self.assertEqual(params.find("b_fb_config").get("value"), params.find("a_fb_config").get("value"))
+        with self.assertRaisesRegex(ValueError, "b_osc1"):
+            build_surge_patch_xml("Unchosen", "pad", **surge_sketch("pad", params={"scene_mode": 2}))
+        # Scene B alone is a source too
+        build_surge_patch_xml("B Only", "pad", **surge_sketch("pad", params={"scene_mode": 2, "osc1_mute": 1, "b_osc1_type": "sine"}))
+
+    def test_all_sixteen_fx_slots_have_a_name(self) -> None:
+        for version in ("1.3.4", "1.4.2"):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "slots.fxp"
+                fx = {slot: {"type": "distortion"} for slot in ("a4", "b3", "s3", "g4")}
+                created = create_surge_preset(path, "Slots", "pad", target_version=version,
+                                              **surge_sketch("pad", params={"send3": 0.5, "b_send4": 0.5}), fx=fx)
+                rack = created["summary"]["fx_rack"]
+                for label in ("A4 (Scene A insert)", "B3 (Scene B insert)", "Send 3", "Global 4"):
+                    self.assertEqual(rack[label], "distortion")
+                params = ET.fromstring(load_surge_xml(path)[0]).find("parameters")
+                self.assertEqual([params.find(f"fx{n}_type").get("value") for n in (10, 11, 13, 16)], ["5"] * 4)
+                self.assertEqual(float(params.find("a_send_fx_3").get("value")), 0.5)
+                self.assertEqual(float(params.find("b_send_fx_4").get("value")), 0.5)
+
+    def test_an_edit_keeps_what_the_user_left_open(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "user.fxp"
+            create_surge_preset(path, "User Patch", "pad", **surge_sketch("pad", params={"b_osc1_type": "sine"}))
+            xml, wavetables, trailing = load_surge_fxp_payload(path)
+            root = ET.fromstring(xml)
+            root.find("parameters/scene_active").set("value", "1")
+            root.find("customcontroller/entry").set("v", "0.5")
+            path.write_bytes(pack_surge_fxp(ET.tostring(root, encoding="unicode"), patch_name="User Patch",
+                                            wavetables=wavetables, trailing=trailing))
+            edit_surge_preset(path, params={"amp_release_ms": 90})
+            root = ET.fromstring(load_surge_xml(path)[0])
+            self.assertEqual(root.find("parameters/scene_active").get("value"), "1")
+            self.assertEqual(float(root.find("customcontroller/entry").get("v")), 0.5)
 
     def test_voice_only_modsource_on_global_param_rejected_and_blocked_from_au(self) -> None:
         """Routing voice-only modsources (velocity, timbre, EGs, voice LFOs) to global/FX params crashes Surge XT AU."""

@@ -23,10 +23,11 @@ def _pack(kind: str, src: Path) -> bytes:
             raise ValueError(f"Not a Vital preset: {src.name}")
         return pack_vital_vstpreset(data)
     if kind == "surge":
-        xml_text, wavetables, _ = load_surge_fxp_parts(src)
+        payload = src.read_bytes()
+        xml_text, _, _ = load_surge_fxp_parts(payload)
         if ET.fromstring(xml_text).tag != "patch":
             raise ValueError(f"Not a Surge XT patch: {src.name}")
-        return pack_surge_vstpreset(xml_text, wavetables=wavetables or None)
+        return pack_surge_vstpreset(payload)
     prepare = prepare_reza_voice_au_state if src.suffix.lower() == ".rezavoice" else prepare_reza_kit_au_state
     state, _ = prepare(src, deterministic_render=False)
     return pack_reza_vstpreset(state.decode("utf-8"))

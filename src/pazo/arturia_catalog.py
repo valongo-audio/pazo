@@ -244,7 +244,7 @@ def read_arturia_catalog(
                     continue
                 bundle = bundles[product]
                 instrument = instruments.setdefault(product, {
-                    **bundle, "authoring_supported": AUTHORING_VERSIONS.get(product) == bundle["version"],
+                    **bundle, "authoring_supported": product in AUTHORING_VERSIONS,
                     "preset_count": 0, "license_status": "unchecked",
                 })
                 if hidden or not path.is_file():

@@ -5,7 +5,7 @@ description: "Open-ended sound design, reference matching and audio validation o
 
 # Vital Preset Authoring
 
-Design original `.vital` presets from scratch with `pazo-mcp` (`create_vital_preset`, `edit_vital_preset`, `describe_vital_preset`, `list_vital_parameters`, `validate_asset`, `validate_audio`, `compare_preset_audio`), standalone or for Pazo, with no external repository. The sound is yours to invent; validation checks only integration and mix health.
+Design original `.vital` presets from scratch with `pazo-mcp` (`create_vital_preset`, `edit_vital_preset`, `describe_vital_preset`, `list_vital_parameters`, `validate_asset`, `validate_audio`, `compare_preset_audio`), standalone or for Pazo, with no external repository. The whole synth is yours: the tools reject only what cannot work and warn about the rest.
 
 ## Prerequisites
 
@@ -16,29 +16,17 @@ Call `doctor` first unless the environment was already checked in this conversat
 
 ## Brief & Questions
 
-Before any parameter or file, get from the request:
-
-- Role: `bass`, `chords`, `arpeggio`, `melody` or `pad`.
-- Genre and tempo (envelope timing, delay feel, filter bite).
-- Character: 3–4 concrete adjectives (*warm, woody, resonant, intimate*, not *nice*).
-- Movement over a note and a phrase, from the brief, not habit.
-- Dynamics: what soft notes and accents do (level, timbre, attack, or nothing).
-- Space: dry or with built-in FX, as the brief asks.
-- Reference: none, a WAV path, a local AU synth (only on macOS, through `pazo au-render`), or a described hardware family.
-- Destination and count (one patch, a pack, or one per `.casalsong` track).
-
-If role, character, or description-vs-reference is unclear, clarify before writing files. Called by another agent (such as `pazo`), ask that agent: it holds the session context, and inside `/pazo` Pazo's intake rule governs user questions. Called by a person, ask one round of 1–3 closed questions, each with a recommended option. Minor defaults (destination folder, filename, preset name) need no question; state them in the summary.
+A short musical description is enough. Infer the character from the request and its context, and decide the rest yourself. Use genre, tempo, note range or references only when supplied or useful to the brief. Ask one focused question only if an ambiguity would materially change the result. State assumptions in the summary.
 
 ## Three Modes
 
-In every mode, pick the output path and each patch's identity first, then author all patches in parallel with `create_vital_preset` and validate them together.
+In every mode, decide the output path and what each sound is first, then author all patches in parallel with `create_vital_preset` and validate them together.
 
 ### Mode 1 — From a Musical Description
 
-1. Check `list_catalog(category="vital_presets")` only when reusing an installed preset makes sense; for custom sound design, start from scratch.
-2. Decide each sound's identity: its source (wavetable motion, FM/RM between oscillators, sync, formant/spectral warps, noise, stacked harmonics, custom frames…), whether it needs a filter and which model (Analog, Dirty, Ladder, Digital, Diode, Formant, Comb, Phaser), and its envelope. If another installed synth clearly suits the sound better, say so first.
-3. `list_vital_parameters()` lists unit suffixes (`_hz`, `_ms`, `_s`, `_pct`, `_db`), the built-in wavetables, the custom frame spec, and every warp, spectral-morph, filter and FX option.
-4. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., lfo_shapes=..., modulations=..., macro_names=...)`. Enable the oscillators you want and shape the patch.
+1. To reuse an installed preset, check `list_catalog(category="vital_presets")`; for sound design, start from scratch. If another installed synth clearly suits the sound better, say so first.
+2. `list_vital_parameters()` gives the unit suffixes (`_hz`, `_ms`, `_s`, `_pct`, `_db`), the built-in wavetables, the custom frame spec, and the warp, spectral-morph, filter and FX options. `prefix` or `search` narrows the parameter list.
+3. Author with `create_vital_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., lfo_shapes=..., modulations=..., macro_names=...)`.
 
 ### Mode 2 — From a Reference (WAV, Local AU, or Hardware Family)
 
@@ -47,29 +35,31 @@ Capture the recognizable timbral DNA of a reference without cloning or sampling 
 ### Mode 3 — For a `.casalsong`
 
 1. Read its `name`, `bpm`, `key`, `description`/`tags`/`energy`, and each track's `name`, `voice` and actual MIDI note range.
-2. Make one preset per track, not per part. Take the role from name and voice (`Bass` → `bass`, `Chords` → `chords`, `Arp` → `arpeggio`, `Melody`/`Lead` → `melody`, `Pad` → `pad`) and state any ambiguous call.
-3. Fit pitch range to the track's note range, and make `CC 1`, `CC 74`, velocity and `±2 st` pitch bend do something musical where the song uses them.
+2. Make one preset per track: a track has one synth for the whole song. Take `role` from how the track plays (`Bass` → `bass`, `Arp` → `arpeggio`, `Lead` → `melody`…), and the sound from the music.
+3. Design for the notes and lanes the song really has: its note range, its velocities, each `cc1..cc3` lane that is on (its `controller` must move something in the preset) and its `bendRange`.
 
-## Quality Bar
+## Designing the Sound
 
-Valid is not enough. An excellent preset:
+Every parameter is open. Before the first call, decide what this sound is: what makes it, how it starts, what it does while held, how it ends, what happens between notes, and how it answers the player. Then choose the synth's means for that idea, not the ones you used last: a patch with the skeleton of your previous one needs a reason in the brief.
 
-- Sounds finished at rest (`CC 1 = 0`, `CC 74 = 0`, Macros at `0.0`), not like a raw sketch; which shaping and effects get it there is the brief's call.
-- Follows from the brief: source, filter (or none), envelope and space fit the genre, character and role.
-- Responds audibly to `CC 1` and `CC 74` (`validate_audio` checks it); what they change is yours, and whether a song drives them is the music's call.
-- Responds to velocity as the part needs: timbre, level, attack, or deliberately nothing.
-- Names each Macro for what it audibly does.
+- `role` only sets how the instrument plays (voices, legato, velocity to level), and you can override it. It never implies a waveform, filter, envelope or effect. A drone, a percussion or an effect takes the role that plays like it.
+- Lists and tables here, in the references and in `list_vital_parameters` say what exists, never what is recommended.
+- Use as much or as little as the idea needs. One dry, static, mono oscillator can be a finished sound; so can a patch with every slot in use.
+- Measure, compare with the brief and refine: the first version is rarely the best one.
 
-## Synth Strengths & UI Organization
+## MIDI & Macros
 
-Every parameter is open. `create_vital_preset` / `edit_vital_preset` enforce only these conventions (details in `references/CONTRACT.md`):
+- Casal plays Vital on one channel with notes, velocity, pitch bend and CC lanes. Its `vital` profile sends `CC 1` and `CC 74`, which Vital reads as `mod_wheel` and `slide` with no MIDI Learn. Casal labels them Brightness and Space; the preset decides what they do.
+- Route both by default when someone will play or sequence the preset: they are its two hands-on controls. Leave out one that would add nothing to this sound, and say so.
+- Macros: none to four (`macro_control_N`), for what a user would want to turn. Name each in `macro_names`. They rest at `0.0` unless you set a value.
+- `pitch_bend_range` is `2` by default, which every Casal profile expects. Another range suits wide slides or dives, and then the Casal track needs the same one: `settings.slide.bendRange` in a song file, or, over Link, the user sets **Settings → Pitch bend range** in Casal.
+- Vital ignores `CC 65`/`CC 5`. For glide use `portamento_time` with overlapping notes, or pitch bend.
 
-- Silent start: oscillators, filters and FX all off. The role sets only how it plays (polyphony, legato, `velocity_track`).
-- Every enabled oscillator needs a wavetable chosen in the call: a built-in name or custom `{"name", "frames"}`.
-- Macros 1–4: four macros, each named in `macro_names` and with an active modulation to something audible (the tool rejects either missing), resting at `0.0`.
-- Any routing destination (filters, Effects, Direct Out, single FX), except an enabled oscillator into a disabled filter: that is silent, so it is rejected.
-- Env 1 is hard-wired to amplitude; every other envelope, LFO and random source is free.
-- `comments`: one line on the sound and what each Macro does.
+## What the Tools Check
+
+- **Rejected, because it cannot work:** no sound source; an oscillator sent to a filter that is off; an enabled oscillator without a wavetable chosen in the call (a built-in name or `{"name", "frames"}`); a parameter, source or destination Vital does not have; MPE on; another author or a third-party brand.
+- **`warnings`, because it may be what you want:** `CC 1` or `CC 74` that moves nothing, a macro routed without a name or named without a route, a pitch bend range other than `2`, a chord or pad role with fewer than four voices. Fix it or mention it; never add a route only to silence a warning.
+- **Start of a new patch:** oscillators, filters and effects are off. Env 1 is hard-wired to amplitude; everything else is free.
 
 ## Output Destination
 
@@ -79,29 +69,29 @@ Every parameter is open. `create_vital_preset` / `edit_vital_preset` enforce onl
 
 ## Validation
 
-- Use `validate_asset` for static schema and author checks after hand edits. Always validate all authored presets in one `validate_audio(items=[{"path": "...", "role": "<role>"}, ...])` call, so Vital AU is reused across the batch.
-- Fix only failing presets (a silent output, or a velocity, `CC 1` or `CC 74` lane that changes nothing audible) with `edit_vital_preset`, and re-run `validate_audio` on those until `status == "passed"`. Level, peaks and stereo come back as data: the DAW's fader and tools set them.
-- If `validate_audio` returns `status == "unavailable"`, tell the user that static checks passed but audio was not checked, with the returned `reason`.
-- You do not hear audio: never claim how a preset sounds. Report output paths and only measured metrics from `validate_audio` and `compare_preset_audio` (RMS, peak, centroid/band/stereo/tail deltas, distance terms) and leave the listening verdict to the user.
+- Validate all authored presets in one `validate_audio(items=[{"path": "...", "role": "<role>"}, ...])` call, so Vital AU is reused across the batch. `validate_asset` is the static check, for hand edits.
+- Only silence fails: fix it with `edit_vital_preset` and validate again until `status == "passed"`. `responses` says whether velocity, `CC 1` and `CC 74` change anything audible; if the song or the brief counts on one that does not, fix that too.
+- Level, peaks, stereo width and `held_note` (spectral movement in a three-second note, with natural phases) are data for judging the patch against the brief, not targets.
+- If it returns `status == "unavailable"`, tell the user that static checks passed but audio was not checked, with the returned `reason`.
+- You do not hear audio: never claim how a preset sounds. Report output paths, remaining warnings and only measured metrics from `validate_audio` and `compare_preset_audio`, and leave the listening verdict to the user.
 
 ## Non-Negotiable Rules
 
 1. Synthesize from scratch: never read, edit or copy third-party presets under `~/Music/Vital/Presets/`, and never copy third-party `wave_data`.
-2. Set `"author": "Valongo Audio"`. No third-party synth, brand, artist or album names in filenames, `preset_name`, `preset_style` or `comments`.
-3. Zero-config MIDI (`mpe_enabled = 0`): Channel 1 only; `pitch_bend_range = 2.0` (`±2 st`); active `mod_wheel` (`CC 1`, Casal's intensity lane) and `slide` (`CC 74`, Casal's character lane) modulations, routed wherever suits the sound.
-4. Vital ignores `CC 65`/`CC 5` portamento. State any conflict with the request up front; never work around it silently.
+2. Set `"author": "Valongo Audio"`. No third-party synth, brand, artist or album names in filenames, `preset_name`, `preset_style` or `comments`. `comments` is one line on the sound and its controls.
+3. Say up front what in the request Vital or Casal cannot do; never work around it silently.
 
 ## Deep References
 
 Read before authoring or troubleshooting (also `format_guide("vital")`):
 
-- `references/CONTRACT.md`: Casal ↔ Vital MIDI contract, enforced conventions, role defaults, CPU budget, audio checks.
-- `references/AUTHORING.md`: empirical Vital formulas (`t^0.25` envelopes, `(dB + 80)^2` volume, `log2(s)` portamento, `modulation_N_power < 0` polarity), the synthesis palette (warp/FM/RM, spectral morph, stacks, filter models, custom wavetable frames), mix frequency rules.
-- `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family (it holds the hardware-family DNA tables).
+- `references/AUTHORING.md`: Vital's scales and formulas, routing, modulation slots, tempo sync, wavetable frames, and everything the synth offers.
+- `references/CONTRACT.md`: MIDI map, what is rejected or warned about, role defaults, audio measurements.
+- `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family.
 
 ## Live Editing
 
-With an optional DAW MCP connected, when the user asks to change the sound of an already-open Vital, prefer **live VST3 parameter sculpting** (read params first) over writing disk files; otherwise propose the change in one line and wait for the OK. Live tweaks edit plugin memory only; `create_vital_preset`/`edit_vital_preset` writes `.vital` to disk without hot-reloading. Prefer `pazo-mcp` over standalone third-party synth MCPs so Casal's MIDI contract and `validate_audio` stay enforced.
+For a requested edit of an open Vital, discover a connected MCP's actual parameter access, capture the current values, apply and read back the requested change. Keep disk preset authoring in Pazo and use its validation. If live access is unavailable, edit the original preset with Pazo and tell the user to reload it. See Pazo's `references/LIVE-EDITING.md` for live state, undo and saving.
 
 ## Quick Mode
 

@@ -1,39 +1,52 @@
 # Casal ↔ Vital Contract Reference
 
-The contract only covers what must hold for a preset to plug into Casal. It never prescribes a timbre: sources, filters, envelopes, LFOs, FX and modulation targets are the sound designer's choice. Every custom `.vital` preset must pass `validate_audio(items=[{"path": ..., "role": ...}])`.
+How Casal reaches a Vital preset, what the tools reject, what they only point out, and what the audio check measures. None of it prescribes a timbre.
 
-## 1. Zero-Config MIDI Map (`mpe_enabled = 0`, Channel 1)
+## 1. MIDI Map (`mpe_enabled = 0`, Channel 1)
 
-| MIDI Signal | Vital Mod Source | Requirement | Notes |
-|---|---|---|---|
-| `CC 1` (Mod Wheel) | `mod_wheel` | Active modulation (`amount != 0`), any destination | Casal's **intensity** lane: route it to whatever makes this sound more intense (FM index, fold, frame, cutoff, drive, vibrato, unison, level…). |
-| `CC 74` (Slide) | `slide` | Active modulation (`amount != 0`), any destination | Casal's **character** lane: route it to whatever changes the sound's character or space (warp, formant, resonance, width, tails…). Works with `mpe_enabled = 0`. |
-| `Pitch Bend` | `pitch_bend_range = 2.0` | Exactly `2.0` | `±2 st` slide. |
-| `Velocity` | `velocity` + `velocity_track` | Free | Must change the sound audibly somehow (level counts); see §4. |
-| `CC 65` / `CC 5` | *(ignored by Vital)* | Unsupported | Never rely on MIDI portamento CCs; use legato overlap or pitch bend. |
+| MIDI signal | Vital source | Notes |
+|---|---|---|
+| Velocity | `velocity`, and `velocity_track` for level | Every Casal note carries one. |
+| `CC 1` | `mod_wheel` | First lane of Casal's `vital` profile. Any destination. |
+| `CC 74` | `slide` | Second lane. Any destination. Works with `mpe_enabled = 0`. |
+| Pitch bend | `pitch_bend_range` (`0..48`, default `2`); also the `pitch_wheel` source | Casal's `slide` and `bend` lanes. |
+| `CC 65` / `CC 5` | none | Vital ignores them: glide with `portamento_time` and overlapping notes, or with pitch bend. |
 
-## 2. Enforced Conventions
+- Any other CC needs Vital's own MIDI Learn.
+- Casal's bend range is a whole number, `1..24`, and has to equal the preset's. A song file carries it in `tracks[].settings.slide.bendRange`. A Link edit does not change it, and setting `synth_profile` puts it back to `2`: for another value, the user sets **Settings → Pitch bend range** in Casal.
 
-- **Silent, neutral start:** `create_vital_preset` turns every oscillator, filter and FX off. Enable what the sound needs.
-- **Explicit sources:** every enabled oscillator gets a wavetable in the same call (built-in name or custom `{"name", "frames"}` spec). At least one oscillator or `sample_on` must be active.
-- **Macros:** `macro1`..`macro4` carry free, non-empty names (`macro_names`; defaults `Energy`, `Motion`, `Character`, `Texture`), each with an active `macro_control_N` modulation, all resting at `0.0`.
-- **No silent routing:** an enabled oscillator routed to `0`/`1`/`2` needs that filter on. Destinations `3` (Effects), `4` (Direct Out) and `5..13` (single FX) are all valid.
-- **Metadata:** `author = "Valongo Audio"`, no third-party brand names, one-line `comments`.
+## 2. Rejected
 
-## 3. Role Defaults & CPU Budget
+- No source: at least one oscillator or `sample_on`.
+- An enabled oscillator sent to a filter that is off (`osc_N_destination` `0`, `1`, `2`): it would be silent. Destinations `3` (Effects), `4` (Direct Out) and `5..13` (one effect) need no filter.
+- An enabled oscillator with no wavetable chosen in the same `create_vital_preset` call.
+- `mpe_enabled` other than `0`: Casal plays one channel.
+- `author` other than `"Valongo Audio"`, or a third-party brand in the metadata or the filename.
 
-| Role | Functional rule (validated) | Defaults the role adds (overridable) | Unison budget (sum of enabled oscs) |
-|---|---|---|---:|
-| `bass` | — | `polyphony 1`, `legato 1`, `velocity_track 0.3` | `16` |
-| `melody` | — | `polyphony 1`, `legato 1`, `velocity_track 0.3` | `16` |
-| `arpeggio` | — | `polyphony 8`, portamento off, `velocity_track 0.3` | `12` |
-| `chords` | `polyphony >= 4` | `polyphony 16`, portamento off, `velocity_track 0.35` | `8` |
-| `pad` | `polyphony >= 4` | `polyphony 16`, portamento off, `velocity_track 0.25` | `10` |
+## 3. Warnings
 
-All roles: `oversampling <= 1`. Neutral `volume = 6400` (0 dB); level is the sound designer's and the DAW's.
+`create_vital_preset`, `edit_vital_preset`, `validate_asset` and `validate_audio` return them in `warnings`. Each may be the design's choice:
 
-## 4. Real Audio Validation Pass Criteria (`validate_audio`)
+- `CC 1` or `CC 74` moves nothing: a Casal lane on it would do nothing.
+- A macro is routed without a name, or named without a route.
+- The pitch bend range is not `2`: the Casal track needs the same one.
+- A `chords` or `pad` role has `polyphony` under `4`.
 
-1. **Sounds:** non-silent (`> -40 dBFS`). Active RMS, peaks and the bass `< 120 Hz` stereo ratio come back as data, never as a failure: level is set in the DAW.
-2. **Velocity (`v = 60` vs `v = 115`), `CC 1` (`0` vs `127`) and `CC 74` (`0` vs `127`):** each must change the sound audibly — any of centroid `>= 5%`, `|Δ > 1 kHz| >= 1.0 dB`, level `>= 1.5 dB`, stereo `>= 0.03`, tail `>= 1.5 dB`, or pitch drift `>= 8 cents`.
-3. **Role check:** 4-note chord at `v = 120` non-silent (`chords`/`pad`).
+## 4. Role Defaults
+
+They only set how the instrument plays, and `params` overrides any of them.
+
+| Role | `polyphony` | `legato` | `velocity_track` | Portamento |
+|---|---:|---:|---:|---|
+| `bass`, `melody` | `1` | `1` | `0.3` | untouched |
+| `arpeggio` | `8` | `0` | `0.3` | off |
+| `chords` | `16` | `0` | `0.35` | off |
+| `pad` | `16` | `0` | `0.25` | off |
+
+All roles start at `volume = 6400` (0 dB). The role also decides the test note and chord of `validate_audio`.
+
+## 5. What `validate_audio` Measures
+
+1. **Fails on silence only** (`<= -40 dBFS`): at `v = 100`, at `v = 60`, and a 4-note chord at `v = 120` for `chords` and `pad`.
+2. **`responses`:** velocity (`60` vs `115`), `CC 1` and `CC 74` (`0` vs `127`) are `audible` when any of these changes: centroid `>= 5%`, level above 1 kHz `>= 1.0 dB`, level `>= 1.5 dB`, stereo `>= 0.03`, tail `>= 1.5 dB`, pitch `>= 8 cents`. One that is not becomes a warning.
+3. **Data:** active RMS, peaks, centroid, stereo width, the bass `< 120 Hz` stereo ratio and `held_note`. Level and stereo image are set by the design and the DAW, never by this check.

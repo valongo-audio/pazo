@@ -20,17 +20,19 @@ from pathlib import Path
 from typing import Any
 
 from .builders.vital_params import VITAL_PARAM_NAMES
+from .paths import refuse_to_replace
+from .vital_parameter_catalog import PUBLIC_PARAMETER_FACTS
 from .builders.vital_state import (
     BRAND_RE,
-    DEFAULT_MACRO_NAMES,
     MACRO_SLOTS,
     OSC_DESTINATIONS,
-    ROLE_CONTRACT,
     VitalValidationError,
     extract_active_modulations,
     infer_vital_role,
+    is_named_macro,
     normalize_vital_role,
     validate_vital_preset,
+    vital_preset_warnings,
 )
 
 WAVETABLE_SAMPLES = 2048
@@ -52,13 +54,13 @@ VITAL_UI_STANDARD: dict[str, Any] = {
         "that fit the brief; nothing below prescribes a timbre."
     ),
     "macros": {
-        "macro1..macro4": "Free names chosen per sound (macro_names); each must modulate something, resting at 0.0",
+        "macro1..macro4": "None to four, for what a user would want to turn: route macro_control_N and name it in macro_names. They rest at 0 unless you set macro_control_N",
     },
     "midi": {
-        "mod_wheel": "CC 1 = Casal's intensity lane: route it to whatever makes this sound more intense",
-        "slide": "CC 74 = Casal's character lane: route it to whatever changes this sound's character or space",
-        "velocity": "Free: route velocity wherever it is musical (or nowhere beyond velocity_track)",
-        "pitch_bend_range": "Fixed at 2 semitones",
+        "mod_wheel": "CC 1, the first lane of Casal's vital profile: any destination",
+        "slide": "CC 74, the second lane of Casal's vital profile: any destination",
+        "velocity": "Any destination, besides velocity_track (level)",
+        "pitch_bend_range": "2 by default; with another value, give the Casal track the same range",
     },
     "oscillators": {
         "sources": "osc_1..osc_3 (any wavetable: built-in names or custom frames) plus sample_on (looped white noise)",
@@ -168,11 +170,12 @@ class ParamSpec:
 KEY_PARAMS: tuple[ParamSpec, ...] = (
     ParamSpec("volume", "volume_db", 0.0, VITAL_VOLUME_MAX, "Master output level"),
     ParamSpec("polyphony", "int", 1.0, 32.0, "Max voice polyphony"),
+    ParamSpec("pitch_bend_range", "int", 0.0, 48.0, "Pitch bend range in semitones; the Casal track needs the same one"),
     ParamSpec("legato", "bool", 0.0, 1.0, "Mono legato mode"),
     ParamSpec("portamento_force", "int", 0.0, 1.0, "0=Legato only, 1=Always glide"),
     ParamSpec("portamento_time", "log2_s", -10.0, 2.0, "Glide time (-10=off)"),
     ParamSpec("velocity_track", "pct", 0.0, 1.0, "VCA velocity sensitivity"),
-    ParamSpec("oversampling", "int", 0.0, 1.0, "0=1x, 1=2x CPU oversampling"),
+    ParamSpec("oversampling", "int", 0.0, 3.0, "0=1x, 1=2x, 2=4x, 3=8x; multiplies the CPU cost"),
     ParamSpec("sample_on", "bool", 0.0, 1.0, "Sample/noise oscillator enable"),
     # Oscillators 1-3
     ParamSpec("osc_1_on", "bool", 0.0, 1.0, "Osc 1 enable"),
@@ -1062,6 +1065,13 @@ def _apply_wavetables(settings: dict[str, Any], wavetables: WavetableArg) -> set
     return chosen
 
 
+_UNNAMED_MACROS = {key: f"MACRO {i}" for i, (key, _) in enumerate(MACRO_SLOTS, 1)}  # as Vital writes them
+
+
+def _macro_comment(macros: list[tuple[int, Any]]) -> str:
+    return ", ".join(f"M{i}={label}" for i, label in macros if is_named_macro(label))
+
+
 def _apply_macro_names(data: dict[str, Any], macro_names: dict[str, str] | list[str] | None) -> None:
     if not macro_names:
         return
@@ -1077,11 +1087,9 @@ def _apply_macro_names(data: dict[str, Any], macro_names: dict[str, str] | list[
             pairs.append((key, name))
     for key, name in pairs:
         label = " ".join(str(name).split())
-        if not label:
-            raise ValueError(f"{key} name must be non-empty")
         if BRAND_RE.search(label):
             raise ValueError("Third-party synth/brand names are prohibited in macro names")
-        data[key] = label
+        data[key] = label or _UNNAMED_MACROS[key]
 
 
 # ---------------------------------------------------------------------------
@@ -1104,8 +1112,8 @@ def build_vital_preset_dict(
 ) -> dict[str, Any]:
     """Synthesize a .vital JSON dict from a neutral, silent base plus the author's sound design.
 
-    Roles only set how the instrument plays. The author must enable at least one source, choose a
-    wavetable for every enabled oscillator, and route CC 1, CC 74 and the 4 macros.
+    Roles only set how the instrument plays. The author must enable at least one source and choose a
+    wavetable for every enabled oscillator.
     """
     resolved_role = normalize_vital_role(role)
     if resolved_role is None or resolved_role not in ROLE_DEFAULTS:
@@ -1150,9 +1158,6 @@ def build_vital_preset_dict(
 
     # Integration invariants
     settings["mpe_enabled"] = 0.0
-    settings["pitch_bend_range"] = 2.0
-    for m_idx in range(1, 5):
-        settings[f"macro_control_{m_idx}"] = 0.0
 
     data: dict[str, Any] = {
         "author": "Valongo Audio",
@@ -1163,15 +1168,14 @@ def build_vital_preset_dict(
         "synth_version": "1.0.7",
         "tuning": _default_tuning(),
     }
-    for (macro_key, _), default_name in zip(MACRO_SLOTS, DEFAULT_MACRO_NAMES):
-        data[macro_key] = default_name
+    data.update(_UNNAMED_MACROS)
     _apply_macro_names(data, macro_names)
 
-    macro_doc = ", ".join(f"M{i + 1}={data[k]}" for i, (k, _) in enumerate(MACRO_SLOTS))
+    macro_doc = _macro_comment([(i, data[key]) for i, (key, _) in enumerate(MACRO_SLOTS, 1)])
     data["comments"] = (
         " ".join(comments.split())
         if comments and comments.strip()
-        else f"Original Pazo {resolved_role} patch. Macros: {macro_doc}."
+        else f"Original Pazo {resolved_role} patch." + (f" Macros: {macro_doc}." if macro_doc else "")
     )
 
     errors = validate_vital_preset(data, role=resolved_role, allow_factory_casal_author=False)
@@ -1193,7 +1197,7 @@ def create_vital_preset(
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
     lfo_shapes: dict[str, LfoShape] | None = None,
-    overwrite: bool = True,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Create a brand-new contract-validated .vital preset file on disk."""
     out = Path(output_path).expanduser()
@@ -1202,8 +1206,7 @@ def create_vital_preset(
         raise ValueError(f"Output path must end with '.vital', got {out}")
     if BRAND_RE.search(out.name):
         raise ValueError(f"Third-party brand name prohibited in filename {out.name!r}")
-    if out.exists() and not overwrite:
-        raise FileExistsError(f"Preset file already exists and overwrite=False: {out}")
+    refuse_to_replace(out, overwrite)
 
     data = build_vital_preset_dict(
         preset_name=preset_name,
@@ -1219,6 +1222,7 @@ def create_vital_preset(
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    summary = describe_vital_preset_dict(data, role=role)
     return {
         "ok": True,
         "path": str(out),
@@ -1226,7 +1230,8 @@ def create_vital_preset(
         "role": normalize_vital_role(role),
         "author": data["author"],
         "contract_errors": [],
-        "summary": describe_vital_preset_dict(data, role=role),
+        "warnings": summary.pop("warnings"),
+        "summary": summary,
     }
 
 
@@ -1244,6 +1249,7 @@ def edit_vital_preset(
     remove_modulations: list[dict[str, str]] | None = None,
     macro_names: dict[str, str] | list[str] | None = None,
     lfo_shapes: dict[str, LfoShape] | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     """Edit an existing Pazo/user .vital preset, enforcing author='Valongo Audio' and the contract."""
     src = Path(preset_path).expanduser()
@@ -1257,6 +1263,8 @@ def edit_vital_preset(
         raise ValueError(f"Output path must end with '.vital', got {dst}")
     if BRAND_RE.search(dst.name):
         raise ValueError(f"Third-party brand name prohibited in filename {dst.name!r}")
+    if dst.resolve() != src.resolve():
+        refuse_to_replace(dst, overwrite)
 
     data = json.loads(src.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("settings"), dict):
@@ -1285,7 +1293,6 @@ def edit_vital_preset(
     data["author"] = "Valongo Audio"
     _apply_macro_names(data, macro_names)
     settings["mpe_enabled"] = 0.0
-    settings["pitch_bend_range"] = 2.0
 
     resolved_role = normalize_vital_role(role) if role else infer_vital_role(data, dst)
     errors = validate_vital_preset(data, role=resolved_role, preset_path=dst, allow_factory_casal_author=False)
@@ -1294,6 +1301,7 @@ def edit_vital_preset(
 
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    summary = describe_vital_preset_dict(data, role=resolved_role)
     return {
         "ok": True,
         "path": str(dst),
@@ -1301,7 +1309,8 @@ def edit_vital_preset(
         "role": resolved_role,
         "author": data["author"],
         "contract_errors": [],
-        "summary": describe_vital_preset_dict(data, role=resolved_role),
+        "warnings": summary.pop("warnings"),
+        "summary": summary,
     }
 
 
@@ -1340,10 +1349,11 @@ def describe_vital_preset_dict(data: dict[str, Any], *, role: str | None = None,
         "preset_style": data.get("preset_style", ""),
         "role": resolved_role,
         "comments": data.get("comments", ""),
-        "macros": {k: data.get(k, "") for k, _ in MACRO_SLOTS},
+        "macros": {k: data[k] for k, _ in MACRO_SLOTS if is_named_macro(data.get(k))},
         "active_oscillators": oscs,
         "key_parameters": key_display,
         "modulations": extract_active_modulations(settings),
+        "warnings": vital_preset_warnings(data, role=resolved_role, preset_path=preset_path),
         "contract_valid": not errors,
         "contract_errors": errors,
     }
@@ -1360,11 +1370,43 @@ def describe_vital_preset(preset_path: str | Path, *, role: str | None = None) -
     return {"ok": True, "path": str(path), **summary}
 
 
-def list_vital_parameters() -> dict[str, Any]:
+def _discover_vital_parameter(key: str) -> dict[str, Any]:
+    family, _, rest = key.partition("_")
+    instance, _, control = rest.partition("_")
+    template = f"{family}.{control}" if instance.isdigit() or instance == "fx" else key
+    facts = PUBLIC_PARAMETER_FACTS.get(key) or PUBLIC_PARAMETER_FACTS.get(template)
+    spec = KEY_PARAM_MAP.get(key)
+    if facts is None:
+        return {"key": key, "unit": spec.unit if spec else None,
+                "min_raw": spec.min_raw if spec else None, "max_raw": spec.max_raw if spec else None,
+                "desc": spec.desc if spec else key.replace("_", " "),
+                "source": "pazo" if spec else "installed_name_only"}
+    label, lo, hi, default, display_unit, curve, scale, reciprocal = facts
+    return {
+        "key": key, "label": label, "min_raw": lo, "max_raw": hi, "default_raw": default,
+        "unit": spec.unit if spec else "raw", "display_unit": display_unit,
+        "display_curve": curve, "display_scale": scale, "display_reciprocal": reciprocal,
+        "desc": spec.desc if spec else label,
+        "source": "public_vital_source",
+    }
+
+
+def list_vital_parameters(*, prefix: str = "", search: str = "") -> dict[str, Any]:
     """Return curated key parameters, display-unit suffixes, available wavetables, role specs, and UI standard."""
+    parameter_rows = [
+        {"key": spec.key, "unit": spec.unit, "min_raw": spec.min_raw, "max_raw": spec.max_raw, "desc": spec.desc}
+        for spec in KEY_PARAMS
+        if spec.key.startswith(prefix) and search.casefold() in f"{spec.key} {spec.desc}".casefold()
+    ]
+    if prefix or search:
+        candidates = [_discover_vital_parameter(key) for key in sorted(VITAL_PARAM_NAMES) if key.startswith(prefix)]
+        rows = [row for row in candidates if search.casefold() in f"{row['key']} {row['desc']} {row.get('label', '')}".casefold()]
+        return {"ok": True, "parameters": rows,
+                "note": "Names match Vital 1.6.4; public-source bounds/defaults may vary by version. Null values are unverified."}
     return {
         "ok": True,
         "wavetables": list(WAVETABLE_NAMES),
+        "parameter_lookup": "Use prefix or search to query all installed-profile names, including public-source ranges where known.",
         "custom_wavetable_spec": {
             "shape": "{'name': str, 'frames': [frame, ...]} with 1..64 frames; positions 0..256 (default evenly spread)",
             "frame_kinds": {
@@ -1383,11 +1425,8 @@ def list_vital_parameters() -> dict[str, Any]:
             "_pct": "Percentage 0..100 -> normalized 0..1 (levels, mixes, resonance, sustain, spread)",
             "_db": "Master volume in dB (volume_db -> 0..7760) or drive/gain in dB",
         },
-        "roles": sorted(ROLE_CONTRACT.keys()),
+        "roles": sorted(ROLE_DEFAULTS),
         "role_defaults": ROLE_DEFAULTS,
         "ui_standard": VITAL_UI_STANDARD,
-        "parameters": [
-            {"key": s.key, "unit": s.unit, "min_raw": s.min_raw, "max_raw": s.max_raw, "desc": s.desc}
-            for s in KEY_PARAMS
-        ],
+        "parameters": parameter_rows,
     }

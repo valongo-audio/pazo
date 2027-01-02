@@ -44,7 +44,7 @@ Get key/scale, tempo, `parts` + `bars`, progressions, tracks/roles, target synth
      - `"surge-xt"`: cc1 `1` Intensity, cc2 `74` Character.
      - `"arturia"`: cc1 `74` Brightness, cc2 `71` Timbre, cc3 `77` Movement.
    - A `cc1..cc3` lane (`"controller"` + `"on": true`) sends that controller; on a preset you did not author it turns a panel knob. The synths ignore `CC 65` and `CC 5`.
-   - `slide` (mono only) glides by pitch bend, so it reaches `bendRange` semitones (`1..24`, default `2`) and jumps the rest. `bendRange` must equal the synth's own range; Pazo's presets use `2`. `bend` and `slide` share the pitch wheel: use one per note.
+   - `slide` (mono only) glides by pitch bend, so it reaches `bendRange` semitones (`1..24`, default `2`) and jumps the rest. `bendRange` (`settings.slide` of the track) must equal the synth's own range: `2` in most Pazo presets, and their `warnings` say when it is not. A song file sets it; over Link only the user can, in **Settings → Pitch bend range**. `bend` and `slide` share the pitch wheel: use one per note.
 
 ## Musical Craft
 

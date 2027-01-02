@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from synth_sketch import vital_sketch
-from pazo.builders.vital_state import VitalValidationError, validate_vital_preset
+from pazo.builders.vital_state import VitalValidationError, validate_vital_preset, vital_preset_warnings
 from pazo.vital_author import (
     WAVETABLE_NAMES,
     WAVETABLE_SAMPLES,
@@ -141,24 +141,44 @@ class VitalAuthoringTest(unittest.TestCase):
             build_vital_preset_dict("Silent Routing", "bass", **vital_sketch(params={"osc_1_destination": 0.0}))
         self.assertTrue(any("silent" in e for e in ctx.exception.errors))
 
-        with self.assertRaises(VitalValidationError) as ctx2:
-            build_vital_preset_dict("Too Much Unison", "chords", **vital_sketch(params={"osc_1_unison_voices": 12.0}))
-        self.assertTrue(any("unison" in e.lower() for e in ctx2.exception.errors))
+    def test_design_choices_warn_and_never_block(self) -> None:
+        def warnings(role="bass", **kwargs):
+            data = build_vital_preset_dict("Free Design", role, **kwargs)
+            self.assertEqual(validate_vital_preset(data, role=role), [])
+            return data, vital_preset_warnings(data, role=role)
 
-        # A wide bass with full reverb is a mix choice, not a contract error.
-        build_vital_preset_dict(
-            "Wide Bass", "bass",
-            **vital_sketch(params={"osc_1_unison_voices": 2.0, "osc_1_stereo_spread": 0.8, "reverb_on": 1.0, "reverb_pre_low_cutoff": 8.0}),
-        )
+        self.assertEqual(warnings(**vital_sketch())[1], [])
 
-        with self.assertRaises(VitalValidationError) as ctx4:
-            no_cc1 = [m for m in vital_sketch()["modulations"] if m["source"] != "mod_wheel"]
-            build_vital_preset_dict("No CC1", "bass", **vital_sketch(modulations=no_cc1))
-        self.assertTrue(any("mod_wheel" in e for e in ctx4.exception.errors))
+        # A static sound: no controllers, no macros.
+        data, found = warnings(**vital_sketch(modulations=[], macro_names=None))
+        self.assertEqual(len(found), 2)
+        self.assertTrue(found[0].startswith("CC 1 (mod_wheel)") and found[1].startswith("CC 74 (slide)"), found)
+        self.assertEqual(data["macro1"], "MACRO 1")
+        self.assertEqual(data["comments"], "Original Pazo bass patch.")
 
-        with self.assertRaises(VitalValidationError) as ctx5:
-            build_vital_preset_dict("Mono Chords", "chords", **vital_sketch(params={"polyphony": 1.0}))
-        self.assertTrue(any("polyphony" in e for e in ctx5.exception.errors))
+        # One macro is enough; a knob that lies about itself is pointed out.
+        one = [*vital_sketch()["modulations"][:2], {"source": "macro_control_2", "destination": "osc_1_pan", "amount": 0.3}]
+        self.assertIn("Macro 2 is routed but has no name", warnings(**vital_sketch(modulations=one, macro_names=None))[1])
+        self.assertIn("Macro 1 is named 'Ghost' but moves nothing", warnings(**vital_sketch(modulations=one, macro_names=["Ghost", "Pan"]))[1])
+
+        # Wide unison, full oversampling, a macro that rests open, a mono chord stab.
+        data, found = warnings("chords", **vital_sketch(params={
+            "osc_1_unison_voices": 16.0, "oversampling": 3.0, "macro_control_1": 0.5, "polyphony": 1.0}))
+        self.assertEqual(data["settings"]["macro_control_1"], 0.5)
+        self.assertEqual(len(found), 1)
+        self.assertIn("polyphony 1", found[0])
+
+    def test_pitch_bend_range_is_free_and_says_what_casal_needs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "octave.vital"
+            created = create_vital_preset(path, "Octave Slide", "bass", **vital_sketch(params={"pitch_bend_range": 12}))
+            self.assertEqual(len(created["warnings"]), 1)
+            self.assertIn("±12 st", created["warnings"][0])
+            self.assertNotIn("warnings", created["summary"])
+            edited = edit_vital_preset(path, params={"env_1_release_ms": 90})
+            self.assertIn("±12 st", edited["warnings"][0])  # an edit keeps it
+            odd = edit_vital_preset(path, params={"pitch_bend_range": 48})
+            self.assertIn("1 to 24", odd["warnings"][0])
 
     def test_sound_design_is_open(self) -> None:
         # No source at all: the author must design the sound
@@ -250,7 +270,7 @@ class VitalAuthoringTest(unittest.TestCase):
         self.assertEqual(len(data["settings"]["lfos"]), 8)
 
         default_data = build_vital_preset_dict("Default Comment", "pad", **vital_sketch(macro_names=None))
-        self.assertIn("M1=Energy", default_data["comments"])
+        self.assertEqual(default_data["comments"], "Original Pazo pad patch.")
         self.assertNotIn("\n", default_data["comments"])
 
     def test_non_numeric_value_error_names_range_and_tempo_index(self) -> None:
@@ -305,3 +325,14 @@ class VitalAuthoringTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_parameter_discovery_includes_later_lfos_and_effect_controls():
+    rows = list_vital_parameters(prefix="lfo_8_")["parameters"]
+    frequency = next(row for row in rows if row["key"] == "lfo_8_frequency")
+    assert frequency["min_raw"] == -7
+    assert frequency["max_raw"] == 9
+    assert all(row["key"].startswith("lfo_8_") for row in rows)
+    chorus = list_vital_parameters(prefix="chorus_", search="feedback")["parameters"]
+    assert len(chorus) == 1 and chorus[0]["key"] == "chorus_feedback"
+    assert chorus[0]["min_raw"] == -0.95

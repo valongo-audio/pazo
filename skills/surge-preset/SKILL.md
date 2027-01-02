@@ -5,41 +5,30 @@ description: "Open-ended sound design, reference matching and audio validation o
 
 # Surge XT Preset Authoring
 
-Design original `.fxp` presets from scratch with `pazo-mcp` (`create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters`, `validate_asset`, `validate_audio`, `compare_preset_audio`), standalone or for Pazo. The sound is yours to invent; validation checks only integration and mix health.
+Design original `.fxp` presets from scratch with `pazo-mcp` (`create_surge_preset`, `edit_surge_preset`, `describe_surge_preset`, `list_surge_parameters`, `validate_asset`, `validate_audio`, `compare_preset_audio`), standalone or for Pazo. The whole synth is yours: the tools reject only what cannot work and warn about the rest.
 
 ## Prerequisites
 
 Call `doctor` first unless the environment was already checked in this conversation.
 
 - Required: Surge XT (`"surge"` in `doctor().available_synths`); if missing, give `doctor`'s fix hint and stop.
-- Recommended: `Surge XT AU` on macOS for offline `validate_audio`/`compare_preset_audio` (Linux/Windows report `status: "unavailable"`; static checks still run), and `Surge XT User Patches` for `list_catalog(category="surge_presets")`.
-- Optional: Additional Content (`list_catalog(category="surge_wavetables")`, installed via `pazo install-surge-content` or `pazo setup --surge-extra-content`); built-in `.wt` wavetables work without it. Note any `doctor` audio-validation notice.
+- **Version:** `doctor().surge` and `list_surge_parameters()` select it automatically (1.3.4/revision 22 for unknown or mixed installs, 1.4.2/revision 32 when supported). Pass `target_version` for a recipient with another one. An edit keeps the preset's own (`describe_surge_preset().patch_revision`).
+- Recommended: `Surge XT AU` on macOS for offline `validate_audio`/`compare_preset_audio` (Linux/Windows report `status: "unavailable"`; static checks still run), and `Surge XT User Patches` for the catalog.
+- Optional: Additional Content (`list_catalog(category="surge_wavetables")`, installed with `pazo install-surge-content`); built-in wavetables work without it.
 
 ## Brief & Questions
 
-Before any parameter or file, get from the request:
-
-- Role: `bass`, `chords`, `arpeggio`, `melody` or `pad`.
-- Genre and tempo (envelope timing, delay feel, filter bite).
-- Character: 3–4 concrete adjectives (*warm, woody, resonant, intimate*, not *nice*).
-- Movement over a note and a phrase, from the brief, not habit.
-- Dynamics: what soft notes and accents do (level, timbre, attack, or nothing).
-- Space: dry or with built-in FX, as the brief asks.
-- Reference: none, a WAV path, a local AU synth (only on macOS, through `pazo au-render`), or a described hardware family.
-- Destination and count (one patch, a pack, or one per `.casalsong` track).
-
-If role, character, or description-vs-reference is unclear, clarify before writing files. Called by `pazo`, ask that agent (`pazo`'s intake rule governs user questions). Called by a person, ask one round of 1–3 closed questions (recommended option first); state minor defaults in the summary.
+A short musical description is enough. Infer the character from the request and its context, and decide the rest yourself. Use genre, tempo, note range or references only when supplied or useful to the brief. Ask one focused question only if an ambiguity would materially change the result. State assumptions in the summary.
 
 ## Three Modes
 
-In every mode, pick the output path and each patch's identity first, then author all patches in parallel with `create_surge_preset` and validate them together.
+In every mode, decide the output path and what each sound is first, then author all patches in parallel with `create_surge_preset` and validate them together.
 
 ### Mode 1 — From a Musical Description
 
-1. Check `list_catalog(category="surge_presets")` (or `"surge_wavetables"` for installed tables) only when reuse makes sense; for custom sound design, synthesize patches and mathematical `.wt` wavetables from scratch.
-2. Decide each sound's identity: its source (one of 11 oscillator algorithms: `classic`, `modern`, `wavetable`, `window`, `fm2`, `fm3`, `string`, `twist`, `alias`, `sh_noise`, `sine`; scene FM, ring modulators, noise), whether it needs a filter and which model, the waveshaper, and its envelope. If another installed synth clearly suits the sound better, say so first.
-3. `list_surge_parameters()` lists unit suffixes (`_hz`, `_ms`, `_s`, `_pct`, `_db`), oscillator/filter/waveshaper/FX enums, `.wt` specs, role defaults and layout conventions.
-4. Author with `create_surge_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., fx=..., modulations=..., macro_names=...)`. Unmute the oscillators you want and shape the patch.
+1. To reuse something installed, check `list_catalog(category="surge_presets")` or `"surge_wavetables"`; for sound design, start from scratch. If another installed synth clearly suits the sound better, say so first.
+2. `list_surge_parameters()` gives the unit suffixes (`_hz`, `_ms`, `_s`, `_pct`, `_db`), the oscillator, filter, waveshaper and FX types, what each oscillator's `oscN_param0..6` mean, and the `.wt` and IR specs. `effect="reverb2"` lists one effect's controls with raw units; `search` narrows the rest.
+3. Author with `create_surge_preset(output_path=..., preset_name=..., role=..., comments=..., params=..., wavetables=..., fx=..., modulations=..., formulae=..., macro_names=...)`. `formulae` are original Lua modulators.
 
 ### Mode 2 — From a Reference (WAV, Local AU, or Hardware Family)
 
@@ -48,28 +37,32 @@ Capture the recognizable timbral DNA of a reference without cloning or sampling 
 ### Mode 3 — For a `.casalsong`
 
 1. Read its `name`, `bpm`, `key`, `description`/`tags`/`energy`, and each track's `name`, `voice` and actual MIDI note range.
-2. Make one preset per track, not per part. Take the role from name and voice (`Bass` → `bass`, `Chords` → `chords`, `Arp` → `arpeggio`, `Melody`/`Lead` → `melody`, `Pad` → `pad`) and state any ambiguous call.
-3. Fit octave to the track's note range, and make `CC 1`, `CC 74`, velocity and `±2 st` pitch bend do something musical where the song uses them.
+2. Make one preset per track: a track has one synth for the whole song. Take `role` from how the track plays (`Bass` → `bass`, `Arp` → `arpeggio`, `Lead` → `melody`…), and the sound from the music.
+3. Design for the notes and lanes the song really has: its note range, its velocities, each `cc1..cc3` lane that is on (its `controller` must move something in the preset) and its `bendRange`.
 
-## Quality Bar
+## Designing the Sound
 
-Valid is not enough. An excellent preset:
+Every parameter is open. Before the first call, decide what this sound is: what makes it, how it starts, what it does while held, how it ends, what happens between notes, and how it answers the player. Then choose the synth's means for that idea, not the ones you used last: a patch with the skeleton of your previous one needs a reason in the brief.
 
-- Sounds finished at rest (`CC 1 = 0`, `CC 74 = 0`, Macros at `0.0`), not like a raw sketch; which shaping and effects get it there is the brief's call.
-- Follows from the brief: source, filter (or none), envelope and space fit the genre, character and role.
-- Responds audibly to `CC 1` and `CC 74` (`validate_audio` checks it); what they change is yours, and whether a song drives them is the music's call.
-- Responds to velocity as the part needs: timbre, level, attack, or deliberately nothing.
-- Names each Macro for what it audibly does.
+- `role` only sets how the instrument plays (mono or poly, voices, velocity to level, initial `filter_config`), and you can override it. It never implies an oscillator, filter, envelope or effect. A drone, a percussion or an effect takes the role that plays like it.
+- Lists and tables here, in the references and in `list_surge_parameters` say what exists, never what is recommended.
+- There are two scenes, each with its own oscillators, filters, envelopes, LFOs and insert effects. `scene_mode` `2` layers them, `1` splits the keyboard at `split_key`. Scene B takes the same names with `b_` in front (`b_osc1_type`, `b_filter1_cutoff_hz`).
+- Use as much or as little as the idea needs. One dry, static, mono oscillator can be a finished sound; so can two full scenes.
+- Measure, compare with the brief and refine: the first version is rarely the best one.
 
-## Synth Strengths & UI Organization
+## MIDI & Macros
 
-Every parameter is open. `create_surge_preset` / `edit_surge_preset` enforce only these conventions (details in `references/CONTRACT.md`):
+- Casal plays Surge XT on one channel with notes, velocity, pitch bend and CC lanes. Its `surge-xt` profile sends `CC 1`, which is `mod_wheel`, and `CC 74`, which Pazo maps to `macro3` inside the preset (no MIDI Learn). Casal labels them Intensity and Character; the preset decides what they do.
+- Route both by default when someone will play or sequence the preset: they are its two hands-on controls. Leave out one that would add nothing to this sound, and say so.
+- Macros: none to eight (`macroN`), for what a user would want to turn. Name each in `macro_names`. They rest at `0.0`. Macros 1, 2 and 4–8 answer `CC 41`, `42` and `44`–`48`, so any Casal CC lane can move one.
+- `pitch_bend_range` is `2` by default, which every Casal profile expects. Another range suits wide slides or dives, and then the Casal track needs the same one: `settings.slide.bendRange` in a song file, or, over Link, the user sets **Settings → Pitch bend range** in Casal.
+- Do not route `timbre`: it answers `CC 74` only with MPE on, and Casal plays one channel.
 
-- Neutral start: Scene A only (`scene_active = 0`; Scene B is unused), no filter, no waveshaper. The role sets only how it plays (play mode, polyphony, `vca_velsense`).
-- Every unmuted oscillator needs `oscN_type` in the call, or `wavetables={N: ...}` (embeds a pure-math `.wt`; `oscN_type` defaults to `wavetable`, an explicit `window` is kept). Noise and ring modulators count as sources.
-- Macros 1–4: free names (`macro_names`), each wired to something audible, resting at `0.0`. Macros 5–8 are optional and named only when wired.
-- FX rack: `Send 1` (`fx5`) Reverb 2 and `Send 2` (`fx6`) Delay, silent until you raise `send1`/`send2`. The other slots are yours.
-- `comment`: one line on the sound and what each Macro does.
+## What the Tools Check
+
+- **Rejected, because it cannot work:** no oscillator, noise or ring modulator unmuted in a scene that plays; an unmuted oscillator without `oscN_type` or `wavetables={N: ...}` in the call; a per-voice source (velocity, envelopes, `lfo1..6`) on a global or FX parameter, which crashes Surge XT; a name Surge XT does not have; MPE on; another author or a third-party brand.
+- **`warnings`, because it may be what you want:** `CC 1` or `CC 74` that moves nothing, a macro routed without a name or named without a route, a pitch bend range other than `2`, a chord or pad role that is mono or has fewer than four voices, a routed LFO at zero magnitude. Fix it or mention it; never add a route only to silence a warning.
+- **Start of a new patch:** Scene A plays with Osc 1 unmuted and no filter or waveshaper. `s1` holds a reverb and `s2` a delay, silent until `send1`/`send2` rise; any slot takes any effect.
 
 ## Output Destination
 
@@ -79,30 +72,29 @@ Every parameter is open. `create_surge_preset` / `edit_surge_preset` enforce onl
 
 ## Validation
 
-- Use `validate_asset` for static `.fxp` checks after hand edits. Always validate all authored presets in one `validate_audio(items=[{"path": "...", "role": "<role>"}, ...])` call, so Surge XT AU is reused across the batch.
-- Fix only failing presets (a silent output, or a velocity, `CC 1` or `CC 74` lane that changes nothing audible) with `edit_surge_preset`, and re-run `validate_audio` on those until `status == "passed"`. Level, peaks and stereo come back as data: the DAW's fader and tools set them.
-- If `validate_audio` returns `status == "unavailable"`, tell the user that static checks passed but audio was not checked, with the returned `reason`.
-- You do not hear audio: never claim how a preset sounds. Report output paths and only measured metrics from `validate_audio` and `compare_preset_audio` (RMS, peak, centroid/band/stereo/tail deltas, distance terms) and leave the listening verdict to the user.
+- Validate all authored presets in one `validate_audio(items=[{"path": "...", "role": "<role>"}, ...])` call, so Surge XT AU is reused across the batch. `validate_asset` is the static check, for hand edits.
+- Only silence fails: fix it with `edit_surge_preset` and validate again until `status == "passed"`. `responses` says whether velocity, `CC 1` and `CC 74` change anything audible; if the song or the brief counts on one that does not, fix that too.
+- Level, peaks, stereo width and `held_note` (spectral movement in a three-second note, with natural phases) are data for judging the patch against the brief, not targets.
+- If it returns `status == "unavailable"`, tell the user that static checks passed but audio was not checked, with the returned `reason`.
+- You do not hear audio: never claim how a preset sounds. Report output paths, remaining warnings and only measured metrics from `validate_audio` and `compare_preset_audio`, and leave the listening verdict to the user.
 
 ## Non-Negotiable Rules
 
 1. Synthesize from scratch: never read, edit or copy factory or third-party Surge XT libraries (`patches_factory/`, `patches_3rdparty/`).
-2. Set `author="Valongo Audio"`. No third-party synth, brand, artist or album names in filenames, `preset_name`, `category`, `comments`.
-3. Zero-config MIDI (`mpeEnabled = 0`): Channel 1 only; pitch bend `±2 st` (`a_pbrange_up = 2`, `a_pbrange_dn = 2`); active `mod_wheel` (`CC 1`, Casal's intensity lane) and `Macro 3` (`CC 74`, Casal's character lane) modulations, routed wherever suits the sound.
-4. With `mpeEnabled = 0` the `Timbre` modsource ignores `CC 74`, so Pazo maps `CC 74` to `Macro 3`. Route `macro3` (`cc74` and `slide` mean the same), not `timbre`. State any MIDI or contract conflict with the request up front; never work around it silently.
-5. Tidy patch: mute unused oscillators and switch off unused filters and FX slots, so it opens legible.
+2. Set `author="Valongo Audio"`. No third-party synth, brand, artist or album names in filenames, `preset_name`, `category`, `comments`. `comments` is one line on the sound and its controls.
+3. Say up front what in the request Surge XT or Casal cannot do; never work around it silently.
 
 ## Deep References
 
 Read before authoring or troubleshooting (also `format_guide("surge")`):
 
-- `references/CONTRACT.md`: Casal ↔ Surge XT MIDI contract, enforced conventions, role defaults, audio checks.
-- `references/AUTHORING.md`: parameter scales, `a_vca_velsense` polarity, modsource IDs, gain staging, the synthesis palette.
-- `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family (it holds the hardware-family DNA tables).
+- `references/AUTHORING.md`: scales, traps, modulation sources, the second scene, FX slots, wavetables, version differences, and everything the synth offers.
+- `references/CONTRACT.md`: MIDI map, what is rejected or warned about, role defaults, audio measurements.
+- `references/QUICK-MODE.md` only when Quick Mode applies; `references/REFERENCE-MATCHING.md` only when the brief gives a reference or names a hardware family.
 
 ## Live Editing
 
-With an optional DAW MCP, when the user asks to change the sound of an open Surge XT, prefer live VST3 parameter sculpting (read params first) over writing disk files; otherwise propose the change in one line and wait for the OK. Live tweaks edit memory only; `create_surge_preset`/`edit_surge_preset` writes `.fxp` to disk without hot-reloading.
+For a requested edit of an open Surge XT, discover a connected MCP's actual parameter access, capture the current values, apply and read back the requested change. Keep disk preset authoring in Pazo and use its validation. If live access is unavailable, edit the original preset with Pazo and tell the user to reload it. See Pazo's `references/LIVE-EDITING.md` for live state, undo and saving.
 
 ## Quick Mode
 
